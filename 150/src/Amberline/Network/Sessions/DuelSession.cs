@@ -1161,6 +1161,9 @@ public sealed partial class DuelSession
         return kicks;
     }
 
+    /// <summary>NOT RETAIL (Amber Classic): a map ping the team is shown: who, where, the unit it is on (0 for the ground), and whether it is the fall back one.</summary>
+    public Action<SessionParticipant, Position2, uint, bool>? MapPinged { get; set; }
+
     private bool HandleMapPing(
         List<SessionOutboundPacket> output,
         SessionParticipant participant,
@@ -1188,6 +1191,9 @@ public sealed partial class DuelSession
         participant.LastPing = new Position2(request.Position.X, request.Position.Z);
         if (!_pingRate.TryTake(participant.PlayerId, now))
             return false;
+
+        // The bots hear the pings their team is shown, no more: the kind too, since a fall back ping is not a call to come.
+        MapPinged?.Invoke(participant, new Position2(request.Position.X, request.Position.Z), request.TargetNetId, request.Category == MapPingCategory.Danger);
 
         foreach (var recipient in _participants)
         {
