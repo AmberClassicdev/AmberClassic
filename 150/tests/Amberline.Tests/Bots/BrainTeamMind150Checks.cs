@@ -260,7 +260,9 @@ public static partial class BrainChecks
         for (uint target = 1; target <= 1000; target++)
         {
             if (mind.Heeds(target, 0.65, 1000.0)) yes++;
-            TestAssert.Equal(mind.Heeds(target, 0.65, 1000.0), mind.Heeds(target, 0.65, 1030.0), "the same answer within the window");
+            var first = mind.Heeds(target, 0.65, 1000.0);
+            for (var t = 1001.0; t < 1039.0; t++) TestAssert.Equal(first, mind.Heeds(target, 0.65, t), "the same answer for 40 s");
+            for (var t = 1040.0; first && t < 1100.0; t++) TestAssert.True(mind.Heeds(target, 0.65, t), "a siege taken up is seen through");
             TestAssert.True(mind.Heeds(target, 1.0, 1000.0), "a hard team always does");
         }
         TestAssert.True(yes is > 580 and < 720, $"{yes} of 1000");

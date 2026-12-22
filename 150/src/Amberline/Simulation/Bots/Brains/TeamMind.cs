@@ -31,15 +31,25 @@ public sealed partial class TeamMind(Team team, WalkGrid? walk, BotTuning? tunin
     /// <summary>The walk between two points over the map's grid.</summary>
     public double Walk(Position2 from, Position2 to) => walk?.Walk(from, to) ?? MinimalBrain.Distance(from, to);
 
-    /// <summary>Whether players of this skill take up the team's call for a structure or a boss: one draw for all of them, kept for 40 s.</summary>
+    private readonly Dictionary<uint, (double Draw, double Until, double Asked)> _heeded = new();
+
+    /// <summary>
+    /// Whether players of this skill take up the team's call for a structure or a boss: one draw for all of them. A call let pass is drawn
+    /// again after 40 s; one taken up is seen through for as long as the team makes it.
+    /// </summary>
     public bool Heeds(uint target, double chance, double now)
     {
         if (chance >= 1.0) return true;
-        var h = unchecked((target ^ (uint)_team * 0x9E3779B9u) * 2654435761u + (uint)Math.Max(0.0, now / 40.0) * 2246822519u);
-        h ^= h >> 15;
-        h = unchecked(h * 2654435761u);
-        h ^= h >> 13;
-        return (h & 0xFFFF) / 65536.0 < chance;
+        if (!_heeded.TryGetValue(target, out var was) || now - was.Asked > 10.0 || now >= was.Until && was.Draw >= chance)
+        {
+            var h = unchecked((target ^ (uint)_team * 0x9E3779B9u) * 2654435761u + (uint)Math.Max(0.0, now) * 2246822519u);
+            h ^= h >> 15;
+            h = unchecked(h * 2654435761u);
+            h ^= h >> 13;
+            was = ((h & 0xFFFF) / 65536.0, now + 40.0, now);
+        }
+        _heeded[target] = was with { Asked = now };
+        return was.Draw < chance;
     }
 
     /// <summary>Takes in what one of the team's bots sees; the fights are read again every 0.2 s and the map every second.</summary>
