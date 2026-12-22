@@ -146,11 +146,11 @@ public sealed partial class MatchRuntimeNetwork : IDisposable
     /// wall-to-simulation accumulation; this boundary never double-scales or
     /// invents elapsed time while servicing native events.
     /// </summary>
-    public void Tick(double dt)
+    public void Tick(double dt, double? owedSeconds = null)
     {
         EnsureUsable();
         _instantCastsThisStep = 0;
-        _runtime.Tick(dt);
+        _runtime.Tick(dt, owedSeconds);
         var send = System.Diagnostics.Stopwatch.GetTimestamp();
         if (dt > 1e-12) SendReconnectStates();
         SendReplicationBatches(force: false);
