@@ -1233,7 +1233,11 @@ public sealed partial class UtilityBrain : IBrain
             Move(o, relic.Position, acts);
             return;
         }
-        if (o.Map == CrystalScar && o.Capture != 0)
+        if (o.Map == CrystalScar && Minded(o))
+        {
+            if (PlayPoint(o, acts)) return;
+        }
+        else if (o.Map == CrystalScar && o.Capture != 0)
         {
             if (o.Self.Casting)
             {
