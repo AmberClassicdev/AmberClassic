@@ -5,6 +5,7 @@ using Amberline.Data;
 using Amberline.Network.Protocol;
 using Amberline.Network.Replication;
 using Amberline.Network.Sessions;
+using Amberline.Simulation.Buffs;
 using Amberline.Simulation.Combat;
 using Amberline.Simulation.Neutral;
 using Amberline.Simulation.Spells;
@@ -157,6 +158,50 @@ public static class Map10VilemawChecks
         TestAssert.Equal(0, lair.Failures.Count, "no script failure: " + string.Join("; ", lair.Failures));
     }
 
+    // Riot's server replicated Vilemaw's action state as 0x0A from its spawn (OnReplication 0xC1, LoLReplay 1.0.0.151 spectators 0b45a6be, 8c52f4f3
+    // and 6204835c): it can cast and is immovable, it neither attacks nor moves, as the Baron. Leashed.luaobj 1.0.0.150 then gives up a target out of
+    // an immovable monster's attack range (TimerAttack: GetAmImmovable -> Retreat) and Vilemaw leaves the fight until somebody hits it again.
+    [Check("map10.vilemaw-gives-up-a-target-that-left-and-ignores-passers-by", Serial = true, TimeoutSeconds = 300)]
+    public static void GivesUpATargetThatLeftAndIgnoresPassersBy()
+    {
+        using var lair = Lair.Open(liveCamp: true);
+        var (vilemaw, hero, other) = (lair.Vilemaw, lair.Order, lair.Chaos);
+        lair.Place(other, 0.0, 3000.0);
+        lair.Place(hero, 0.0, 650.0);
+        lair.RunUntil(3.0, () => false);
+        TestAssert.Equal(0, lair.AllCasts(), "Vilemaw does not attack before it is hit");
+        lair.Wake(hero);
+        lair.RunUntil(4.0, () => false);
+        TestAssert.True(lair.AllCasts() > 0, "Vilemaw fights the champion that hit it");
+        TestAssert.Equal("engage", vilemaw.NeutralState, "Leashed is in the fight");
+        TestAssert.Equal(hero.NetId, vilemaw.AttackTarget ?? 0u, "and holds the champion");
+        lair.RunUntil(10.0, () => false);
+        TestAssert.Equal("engage", vilemaw.NeutralState, "the fight goes on while the champion stays in range");
+
+        vilemaw.Health = vilemaw.MaxHealth * 0.5;
+        lair.Place(hero, 0.0, 3000.0);
+        lair.RunUntil(3.0, () => false);
+        TestAssert.True(vilemaw.AttackTarget is null, "the champion out of attack range is given up");
+        TestAssert.True(vilemaw.NeutralState != "engage", $"Vilemaw left the fight ({vilemaw.NeutralState})");
+        TestAssert.True(Override(vilemaw, "idle1") is null, "and idles again");
+        TestAssert.True(vilemaw.Health >= vilemaw.MaxHealth * 0.55, "Retreat runs TimerRegen once: 5% of its health");
+
+        // Casts() reads the Order client, which does not see Vilemaw while its champion is away: the passer-by's own body tells.
+        lair.Place(other, 0.0, 650.0); // a champion that never touched it
+        var timeline = lair.RunUntil(10.0, () => Stacks(other) > 0 || Override(vilemaw, "idle1") is not null);
+        TestAssert.True(Stacks(other) == 0 && Override(vilemaw, "idle1") is null, "a champion that walks by is left alone; " + timeline);
+        var before = lair.AllCasts();
+        lair.Place(other, 0.0, 3000.0);
+        lair.Place(hero, 0.0, 650.0); // and so is the one that fought it, until the next hit
+        lair.RunUntil(5.0, () => false);
+        TestAssert.Equal(before, lair.AllCasts(), "the champion that came back is left alone");
+        lair.Wake(hero);
+        lair.RunUntil(4.0, () => false);
+        TestAssert.True(lair.AllCasts() > before, "a new hit starts the fight again");
+        TestAssert.Equal(0x0Au, CharacterState.ActionWord(vilemaw), "the action state Riot replicated: can cast, immovable");
+        TestAssert.Equal(0, lair.Failures.Count, "no script failure: " + string.Join("; ", lair.Failures));
+    }
+
     private static string? Override(Entity unit, string animation) =>
         unit.ScriptAnimationOverrides.TryGetValue(animation, out var value) ? value : null;
 
@@ -196,7 +241,10 @@ public static class Map10VilemawChecks
         public Entity Chaos { get; }
         public IReadOnlyList<string> Failures => Runtime.Spells.UnitScripts!.ScriptFailures.Select(failure => failure.ToString()!).ToList();
 
-        public static Lair Open(string orderChampion = "Annie")
+        public int AllCasts() => Casts("TT_SpiderbossAttack") + Casts("TT_SpiderbossAttack2") + Casts("TT_SpiderbossAttack3") + Casts("TT_SpiderbossVortex");
+
+        /// <param name="liveCamp">Take Vilemaw from the match's own jungle, whose monsters the match's Leashed.luaobj host steps.</param>
+        public static Lair Open(string orderChampion = "Annie", bool liveCamp = false)
         {
             var map10 = GameDataPaths.Default.ForMap(GameMaps.TwistedTreeline2012);
             GameData.ConfigureDefault(map10);
@@ -222,10 +270,19 @@ public static class Map10VilemawChecks
             var grid = runtime.Navigation;
             var sink = new ProtocolNeutralPacketSink(packet => runtime.Delivery.Enqueue(packet), runtime.SyncIds, runtime.World.Allocate,
                 new NavigationBounds(grid.MinX, grid.MaxX, grid.MinZ, grid.MaxZ), (x, z) => grid.HeightAt(new Position2(x, z)));
-            var scheduler = new JungleScheduler(runtime.World, runtime.GameData, sink, [7], grid);
-            scheduler.BindUnitCharacter = (unit, character) => runtime.Spells.UnitScripts!.BindUnit(unit, character);
-            scheduler.Start(0.0);
-            scheduler.Tick(600.5);
+            var scheduler = liveCamp ? runtime.Jungle! : new JungleScheduler(runtime.World, runtime.GameData, sink, [7], grid);
+            if (!liveCamp)
+            {
+                scheduler.BindUnitCharacter = (unit, character) => runtime.Spells.UnitScripts!.BindUnit(unit, character);
+                scheduler.Start(0.0);
+            }
+            // The match's own camps come with its clock, in coarse steps; waves stay out of the lair and off the check.
+            if (liveCamp)
+            {
+                runtime.Waves!.AutomaticSpawningEnabled = false;
+                for (var tick = 0; tick < 2600 && scheduler.MembersForCamp(7).Count == 0; tick++) runtime.Tick(0.25);
+            }
+            else scheduler.Tick(600.5);
             var vilemaw = scheduler.MembersForCamp(7).Single().Entity;
             TestAssert.Equal("TT_Spiderboss", vilemaw.Name, "Vilemaw at 10:00");
             vilemaw.Created = true;
