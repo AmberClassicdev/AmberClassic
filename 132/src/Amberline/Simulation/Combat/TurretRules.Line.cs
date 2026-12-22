@@ -13,7 +13,8 @@ public static partial class TurretRules
     /// most champions), not the movement one (35.74 and 55.74 for the minions). Measured again on 22 December 2026 (235 Summoner's Rift games,
     /// 27 883 shots at standing minions): 354 shots pass the reach with the movement radius, 6 pass the reach with the gameplay radius, and 51
     /// shots at champions fall between the two. 13 Twisted Treeline and 3 Winter Rift recordings agree (23
-    /// shots between, none past). The Crystal Scar has no recorded turret shot to measure.
+    /// shots between, none past). The other maps have no recorded turret shot to measure and keep the movement radius
+    /// (<see cref="ReachUsesGameplayRadius"/>).
     /// The method was checked on caster minions hitting a turret: they stop at 690, 550 + 88.4 + the minion's radius. This replaces the 800 of
     /// 17 December 2026 (game 584: Ezreal at 823 from the turret's centre was not shot; the recorded rule reaches him).
     /// </summary>
@@ -21,11 +22,20 @@ public static partial class TurretRules
 
     /// <summary>
     /// Whether a lane turret answers a champion's call for help up to its whole attack reach. Recorded 1.0.0.132 games (22 December 2026, 244
-    /// switches to a champion that had just hit a champion): 30 were on an aggressor beyond the 750 + its radius the call was limited to.
+    /// switches to a champion that had just hit a champion): 30 were on an aggressor beyond the 750 + its radius the call was limited to, and
+    /// 4 of 8 on the Winter Rift. The other maps keep the limit: the Twisted Treeline has 5 recorded switches, none beyond it, and the Harrowing
+    /// rift, the Crystal Scar and Map3 (the tutorial, and ARAM, which 1.0.0.132 did not have) have none.
     /// </summary>
-    public const bool HelpUsesAttackReach = true;
+    public static bool HelpUsesAttackReach => Data.GameData.Default.Paths.MapId is GameMaps.Normal or GameMaps.Winter;
 
-    /// <summary>Whether a lane turret's reach adds its own radius to the target's gameplay radius (<see cref="CombatService.AttackReach"/>).</summary>
+    /// <summary>
+    /// Whether a lane turret's reach takes the target's gameplay radius: on the three maps with recorded turret shots
+    /// (<see cref="LaneTurretRange"/>). The others keep the movement radius.
+    /// </summary>
+    public static bool ReachUsesGameplayRadius =>
+        Data.GameData.Default.Paths.MapId is GameMaps.Normal or GameMaps.TwistedTreeline or GameMaps.Winter;
+
+    /// <summary>Whether a lane turret's reach adds its own radius to the target's (<see cref="CombatService.AttackReach"/>).</summary>
     public const bool ReachAddsTurretRadius = true;
 
     /// <summary>

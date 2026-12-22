@@ -16,5 +16,8 @@ public static partial class TurretRules
     public const bool ReachAddsTurretRadius = false;
 
     /// <summary>Whether a lane turret answers a champion's call for help up to its whole attack reach: not on this line.</summary>
-    public const bool HelpUsesAttackReach = false;
+    public static bool HelpUsesAttackReach => false;
+
+    /// <summary>Whether a lane turret's reach takes the target's gameplay radius instead of its movement one: not on this line.</summary>
+    public static bool ReachUsesGameplayRadius => false;
 }

@@ -118,7 +118,8 @@ public sealed partial class CombatService
         attacker.UnitType == UnitType.Turret
             ? TurretRules.ReachAddsTurretRadius && TurretRules.IsLaneTurret(attacker)
                 ? attacker.AttackRange + attacker.Radius +
-                    (target.UnitType is UnitType.Turret or UnitType.Structure ? target.Radius : target.CombatRadius)
+                    (target.UnitType is not (UnitType.Turret or UnitType.Structure) && TurretRules.ReachUsesGameplayRadius
+                        ? target.CombatRadius : target.Radius)
                 : FountainSightCap(attacker, attacker.AttackRange + target.Radius +
                     (target.UnitType is UnitType.Turret or UnitType.Structure ? attacker.Radius : 3.0))
             : attacker.AttackRange + attacker.CombatRadius + target.CombatRadius;

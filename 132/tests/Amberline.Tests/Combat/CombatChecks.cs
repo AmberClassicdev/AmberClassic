@@ -634,6 +634,36 @@ public static class CombatChecks
     }
 
     /// <summary>
+    /// The two turret rules measured on 22 December 2026 apply only on the maps whose recordings show them: the gameplay radius on Summoner's Rift,
+    /// the Twisted Treeline and the Winter Rift, the whole reach for a call for help on the first and the last. On the others (the Harrowing rift,
+    /// Map3 with ARAM on it, the Crystal Scar) a turret keeps 750 + 88.4 + the movement radius, and 750 + that radius for a call.
+    /// </summary>
+    [Check("combat.lane-turret-reach-changes-only-on-the-recorded-maps", Serial = true)]
+    public static void LaneTurretReachChangesOnlyOnTheRecordedMaps()
+    {
+        try
+        {
+            foreach (var (map, gameplay, help) in new[]
+                     { (GameMaps.Normal, true, true), (GameMaps.TwistedTreeline, true, false), (GameMaps.Winter, true, true),
+                       (GameMaps.Harrowing, false, false), (GameMaps.Tutorial, false, false), (GameMaps.CrystalScar, false, false) })
+            {
+                GameData.ConfigureDefault(GameDataPaths.Default.ForMap(map));
+                var name = MapDefinitions.TurretTiers.First(pair => pair.Value != TurretTier.Fountain).Key;
+                var tower = new Entity(1, EntityKind.Turret, UnitType.Turret, Team.Chaos, Position2.Zero)
+                    { Name = name, AttackRange = 750, AcquisitionRange = 750, Radius = 88.4, CombatRadius = 88.4 };
+                TestAssert.True(TurretRules.IsLaneTurret(tower), $"map {map}: {name} is a lane turret");
+                var minion = new Entity { UnitType = UnitType.Minion, Team = Team.Order, Radius = 35.74, CombatRadius = 48 };
+                TestAssert.Near(750.0 + 88.4 + (gameplay ? 48 : 35.74), CombatService.AttackReach(tower, minion), 1e-9, $"map {map}: the reach");
+                TestAssert.Equal(help, TurretRules.HelpUsesAttackReach, $"map {map}: the call for help");
+            }
+        }
+        finally
+        {
+            GameData.ConfigureDefault(GameDataPaths.Default);
+        }
+    }
+
+    /// <summary>
     /// The camps the scheduler really spawns take the recorded time between two hits (CombatRules.RecordedPeriodDelay). Read from the spawned
     /// units, so a name the rule misspells fails here.
     /// </summary>
