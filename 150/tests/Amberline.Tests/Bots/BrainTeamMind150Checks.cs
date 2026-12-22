@@ -143,6 +143,34 @@ public static partial class BrainChecks
         TestAssert.Near(TeamMind.Judge(Side(2), Side(1)), TeamMind.Expect(Side(2), Side(1), []), 0.001, "nobody missing: the fight in sight");
     }
 
+    private static UnitView Grown(UnitView u)
+    {
+        (u.Health, u.MaxHealth, u.HealthAtAttack, u.Level, u.AttackDamage, u.Armor, u.SpellBlock) = (1500, 1500, 1500, 11, 90, 60, 40);
+        return u;
+    }
+
+    [Check("brain.team-mind-follows-its-wave-to-a-turret")]
+    public static void TeamMindFollowsItsWaveToATurret()
+    {
+        // Eight of its minions at the middle turret, four of ours by them, and the five enemies last seen ten seconds ago or more, far away.
+        var o = AfterLanes();
+        for (var i = 0; i < 8; i++) o.Minions.Add(Minion((uint)(20 + i), Team.Order, 7000 + 20 * i));
+        for (var i = 0; i < 5; i++) o.Enemies.Add(Grown(Hero((uint)(77 + i), 9800 + 20 * i, health: 600)));
+        foreach (var u in o.Allies.Append(o.Self.Unit)) Grown(u);
+        var mind = new TeamMind(Team.Order, null);
+        mind.See(o);
+        o.Enemies.Clear();
+        o.Time += 12.0;
+        mind.See(o);
+        TestAssert.Equal((TeamMind.Errand.Press, 901u), (mind.OrdersOf(Me).Kind, mind.OrdersOf(Me).Target), "the turret their wave is at, with nobody in sight");
+        // The five stand at the turret: four do not go.
+        for (var i = 0; i < 5; i++) o.Enemies.Add(Grown(Hero((uint)(77 + i), 7600 + 20 * i, health: 600)));
+        o.Time += 20.0;
+        var other = new TeamMind(Team.Order, null);
+        other.See(o);
+        TestAssert.True(other.OrdersOf(Me).Kind != TeamMind.Errand.Press, "not into five who stand there");
+    }
+
     [Check("brain.team-mind-ends-the-game")]
     public static void TeamMindEndsTheGame()
     {
