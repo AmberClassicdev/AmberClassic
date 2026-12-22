@@ -90,13 +90,13 @@ public static class BbSivirChecks
             TestAssert.Near(retail.Cast, cast.DesignerCastTime, 1e-6, $"{spells[slot]} designer cast time is retail's");
             TestAssert.Near(retail.Total, cast.DesignerTotalTime, 1e-6, $"{spells[slot]} designer total time is retail's");
             TestAssert.True(cast.DesignerTotalTime > 0.0, $"{spells[slot]} designer total time {cast.DesignerTotalTime}");
-            // A self-centred area cast lists the enemies its area holds (SpellSystem.AreaCastTargets, batch 111, the reveal rule): On the Hunt's
-            // radius holds the foe 300 away and not the far one; the aimed and the self casts list nothing.
-            var listed = slot == 3 ? new[] { match.Foe } : slot is 1 or 2 ? new[] { match.Hero } : Array.Empty<Entity>();
+            // A self-centred area cast lists the units its flags admit in its area (BbChampionModule.ListedInArea, recorded 1.0.0.132 games): On the
+            // Hunt takes Sivir and her allied champions, so the foe 300 away is not listed; the aimed cast lists nothing.
+            var listed = slot == 3 ? new[] { match.Hero, match.Ally } : slot is 1 or 2 ? new[] { match.Hero } : Array.Empty<Entity>();
             // Recorded 1.0.0.132 games: a spell cast on itself names its caster as the one target.
             TestAssert.True(slot != 3 || data.CastRadius is >= 300.0 and < 10000.0, $"{spells[slot]} radius {data.CastRadius} holds the foe, not the far one");
             TestAssert.Equal(listed.Length, cast.Targets.Count, $"{spells[slot]} target list");
-            if (listed.Length > 0) TestAssert.Equal(listed[0].NetId, cast.Targets[0].NetId, $"{spells[slot]} lists the foe in its area, or Sivir herself");
+            TestAssert.True(listed.All(unit => cast.Targets.Any(target => target.NetId == unit.NetId)), $"{spells[slot]} lists Sivir herself, and her ally in the area of On the Hunt");
             TestAssert.Equal(0u, cast.MissileNetId, $"{spells[slot]} itself has no missile");
             if (slot == 0)
             {
@@ -107,7 +107,8 @@ public static class BbSivirChecks
                 TestAssert.Equal(1, child.Rank, "the child takes the parent's rank");
                 TestAssert.True(child.MissileNetId != 0u, "the child carries the missile");
                 TestAssert.Near(0.0, child.ManaCost, 1e-9, "the child costs nothing");
-                TestAssert.Near(0.0, child.Cooldown, 1e-9, "and has no cooldown of its own");
+                // Recorded 1.0.0.132 games: 2 388 of 2 388 Spiral Blade children name their own cooldown, reduction applied.
+                TestAssert.Near(childData.Cooldowns[0], child.Cooldown, 1e-6, "and names its own cooldown");
                 TestAssert.Near(childData.CastDelay, child.DesignerCastTime, 1e-6, "the child's own designer cast time");
             }
             match.Advance(1.0);
