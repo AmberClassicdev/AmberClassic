@@ -375,10 +375,11 @@ public static class BuffLifecycleChecks
 
         // Batch 910: every moving unit takes the movement soft caps (BuffLifecycle.RecomputeMovementSpeed); this fixture's 100 is below 220,
         // so each speed reads 110 + raw / 2.
-        var expectedSlowed = HeroStatCalculator.ApplyMovementSoftCaps(100.0 * (1.0 + 0.20) * (1.0 + 0.15) *
-                             (1.0 - 0.40) * (1.0 - 0.20 * 0.35));
+        // The additive slow is summed with the additive haste (MovementSpeedCalculator: recorded games, Majestic Roar).
+        var expectedSlowed = HeroStatCalculator.ApplyMovementSoftCaps(100.0 * (1.0 + 0.20 - 0.40) * (1.0 + 0.15) *
+                             (1.0 - 0.20));
         TestAssert.Near(expectedSlowed, npc.Speed, 1e-9,
-            "NPC movement uses additive haste, independent multipliers, and 35 percent slow stacking");
+            "NPC movement sums additive haste and slow, then applies the independent multipliers");
         TestAssert.True(npc.MovementSpeedBaseline is 100.0,
             "the first movement effect captures the unmodified NPC speed");
         TestAssert.Equal(4, context.Effects.Events.Count(value => value == "movement-speed:51"),
@@ -454,11 +455,11 @@ public static class BuffLifecycleChecks
         context.Lifecycle.TickBuffs(crippleTarget, 1.0);
         // Batch 910: every moving unit takes the movement soft caps (BuffLifecycle.RecomputeMovementSpeed); this fixture's 100 is below 220,
         // so each speed reads 110 + raw / 2.
-        TestAssert.Near(HeroStatCalculator.ApplyMovementSoftCaps(100.0 * (1.0 - 0.30) * (1.0 - 0.20 * 0.35)), crippleTarget.Speed,
+        TestAssert.Near(HeroStatCalculator.ApplyMovementSoftCaps(100.0 * (1.0 - 0.20) * (1.0 - 0.30)), crippleTarget.Speed,
             1e-9, "Cripple decay recomputes from baseline with the second slow");
         context.Lifecycle.TickBuffs(crippleTarget, 1.0);
-        TestAssert.Near(HeroStatCalculator.ApplyMovementSoftCaps(100.0 * (1.0 - 0.20) * (1.0 - 0.20 * 0.35)), crippleTarget.Speed,
-            1e-9, "Cripple's later decay keeps the strongest slow ordering");
+        TestAssert.Near(HeroStatCalculator.ApplyMovementSoftCaps(100.0 * (1.0 - 0.20) * (1.0 - 0.20)), crippleTarget.Speed,
+            1e-9, "Cripple's later decay keeps the additive slow beside it");
         context.Lifecycle.RemoveBuff(crippleTarget, cripple.Slot);
         context.Lifecycle.RemoveBuff(crippleTarget, secondSlow.Slot);
         TestAssert.Near(HeroStatCalculator.ApplyMovementSoftCaps(100.0), crippleTarget.Speed, 1e-9,

@@ -1884,6 +1884,7 @@ public static class BotControllerChecks
         var ordersAtWindowStart = seats.Select(_ => 0).ToArray();
         var damageAtWindowStart = seats.Select(_ => 0.0).ToArray();
         var deadInWindow = seats.Select(_ => false).ToArray();
+        var walkedInWindow = seats.Select(_ => 0.0).ToArray();
         var idleSeconds = seats.Select(_ => 0.0).ToArray();
         var previousPositions = seats.Select(seat => seat.Hero!.Position).ToArray();
         var windowStart = 0.0;
@@ -1911,6 +1912,9 @@ public static class BotControllerChecks
                 // A short route can start and finish between samples.
                 // Empty waypoints at both ends do not mean the bot stood still.
                 var idle = IsIdleSinceSample(hero, previousPositions[index]);
+                // A teleport home is one jump, not a walk.
+                var walked = Math.Sqrt(DistanceSquared(previousPositions[index], hero.Position));
+                if (walked < 1000.0) walkedInWindow[index] += walked;
                 previousPositions[index] = hero.Position;
                 idleSeconds[index] = idle ? idleSeconds[index] + 1.0 : 0.0;
                 TestAssert.True(idleSeconds[index] <= idleLimitSeconds,
@@ -1925,15 +1929,17 @@ public static class BotControllerChecks
                 TestAssert.True(orders <= maximumOrdersPerMinute,
                     $"{hero.ChampionName} issued {orders} orders in the minute from {windowStart:F0} s");
                 // A standing attack order keeps attacking without new orders, so
-                // dealing damage counts as activity as well.
-                var active = orders > 0 ||
+                // dealing damage counts as activity as well. So does the walk back
+                // to the lane after a recall: one order, about 45 s on the way.
+                var active = orders > 0 || walkedInWindow[index] > 1000.0 ||
                     hero.MatchStatistics.TotalDamageDealt > damageAtWindowStart[index];
                 if (windowStart >= 120.0 && !deadInWindow[index])
                     TestAssert.True(active,
-                        $"{hero.ChampionName} neither ordered nor attacked in the minute from {windowStart:F0} s");
+                        $"{hero.ChampionName} neither ordered, walked nor attacked in the minute from {windowStart:F0} s");
                 ordersAtWindowStart[index] = runtime.Bots!.OrdersIssued(seats[index].PlayerId);
                 damageAtWindowStart[index] = hero.MatchStatistics.TotalDamageDealt;
                 deadInWindow[index] = !hero.Alive;
+                walkedInWindow[index] = 0.0;
             }
             windowStart += 60.0;
         }
