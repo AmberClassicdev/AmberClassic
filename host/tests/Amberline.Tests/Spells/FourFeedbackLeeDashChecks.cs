@@ -77,7 +77,7 @@ public static partial class ChampionLiveRegressionChecks
         }
 
         var teleportId = lee.TeleportId;
-        var stopAnimation = SpellPackets.StopAnimation(lee.NetId).Plaintext.ToArray();
+        var stopAnimation = SpellPackets.StopAnimation(lee.NetId, blend: true).Plaintext.ToArray();
         var animationStopped = false;
         // 19 October 2026: the dash is the script's BlindMonkQTwoDash move; it is over when Lee's forced move is released.
         for (var frame = 0; frame < 60 && lee.ForcedMove is not null; frame++)
