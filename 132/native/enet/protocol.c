@@ -1528,7 +1528,12 @@ enet_protocol_check_outgoing_commands (ENetHost * host, ENetPeer * peer, ENetLis
        }
        else
        {
-          if (outgoingCommand -> packet != NULL && outgoingCommand -> fragmentOffset == 0)
+          /* AMBERLINE 1.0.0.132: the throttle never drops an unsequenced packet (0x65, 0x68, 0xCD). In 42 recorded 1.0.0.132 games, where
+             late acknowledgements would have made this rule drop 82 % of 21,719 unsequenced packets (modelled from the recorded delays, 22
+             games), 0.08 % of their group numbers are missing, against 0.23 % elsewhere. The loop below also discards every unsequenced
+             command queued behind the first one it drops, their sequence numbers being all zero. */
+          if (outgoingCommand -> packet != NULL && outgoingCommand -> fragmentOffset == 0 &&
+              (outgoingCommand -> command.header.command & ENET_PROTOCOL_COMMAND_MASK) != ENET_PROTOCOL_COMMAND_SEND_UNSEQUENCED)
           {
              peer -> packetThrottleCounter += ENET_PEER_PACKET_THROTTLE_COUNTER;
              peer -> packetThrottleCounter %= ENET_PEER_PACKET_THROTTLE_SCALE;
