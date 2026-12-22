@@ -3,7 +3,7 @@ using Amberline.Simulation.Bots.Brains;
 
 namespace Amberline.Tests.Bots;
 
-/// <summary>Owner, 22 December 2026: Elise, Wukong and Nautilus jungle as their players did in Riot's games (UtilityBrain.Jungle150.cs).</summary>
+/// <summary>Owner, 22 December 2026: Elise, Wukong, Nautilus and Diana jungle as their players did in Riot's games (UtilityBrain.Jungle150.cs).</summary>
 public static partial class BrainChecks
 {
     private static Observation JungleOf(string champion)
@@ -18,6 +18,7 @@ public static partial class BrainChecks
         {
             "Elise" => ["EliseHumanQ", "EliseHumanW", "EliseHumanE", "EliseR"],
             "MonkeyKing" => ["MonkeyKingDoubleAttack", "MonkeyKingDecoy", "MonkeyKingNimbus", "MonkeyKingSpinToWin"],
+            "Diana" => ["DianaArc", "DianaOrbs", "DianaVortex", "DianaTeleport"],
             _ => ["NautilusAnchorDrag", "NautilusPiercingGaze", "NautilusSplashZone", "NautilusGrandLine"],
         };
         for (var i = 0; i < 4; i++)
@@ -95,6 +96,7 @@ public static partial class BrainChecks
         TestAssert.Equal("E", Kept(JungleOf("Elise")), "Cocoon is for champions");
         TestAssert.Equal("W", Kept(JungleOf("MonkeyKing")), "so is Decoy");
         TestAssert.Equal("Q", Kept(JungleOf("Nautilus")), "and Dredge Line");
+        TestAssert.Equal("E", Kept(JungleOf("Diana")), "and Moonfall");
         TestAssert.Equal("", Kept(JungleOf("MonkeyKing"), new UtilityBrain(0, NoHand with { JungleHabits = false })), "switched off");
         TestAssert.Equal("", Kept(JungleOf("Jax")), "no other jungler is concerned");
     }
@@ -125,6 +127,7 @@ public static partial class BrainChecks
         TestAssert.Equal("WQEWWRWQW", Order("Elise"), "Elise: W, Q, E, then W");
         TestAssert.Equal("EQWEEREQE", Order("MonkeyKing"), "Wukong: E, Q, W, then E");
         TestAssert.Equal("WEQEEREWE", Order("Nautilus"), "Nautilus: W, E, Q, then E");
+        TestAssert.Equal("WQEQQRQWQ", Order("Diana"), "Diana: W, Q, E, then Q");
     }
 
     [Check("brain.utility-150-jungle-wukong-opens-at-blue")]

@@ -250,7 +250,8 @@ public sealed partial class UtilityBrain : IBrain
         var upgrades = upgrade.Ready && upgrade.Rank > 0 && upgrade.Name.StartsWith("UPGRADE", StringComparison.Ordinal);
         if (me.Dead || o.Self.Casting || o.Self.AttackWindup || (_option == Option.Retreat && !(upgrades && Tuning.CastSense)) || o.Time - _turretPlaced < 1.5) return false;
         // 1.0.0.150 (owner, 22 December 2026: "Heimer's R goes off anyhow"): only where it is worth its cooldown (UpgradeNow), a chase included.
-        if (upgrades && UpgradeNow(o))
+        // Pressed once: a second press 0.4 s later, while the first is still being cast, is refused (5 times in that game).
+        if (upgrades && (!Tuning.CastSense || o.Time - _slotTried[upgrade.Slot] >= 1.0) && UpgradeNow(o))
         {
             acts.Add(BrainAction.Cast(upgrade.Slot, me.Position, me.Id));
             _slotTried[upgrade.Slot] = o.Time;
@@ -2815,6 +2816,7 @@ public sealed partial class UtilityBrain : IBrain
             _scores[(int)Option.Retreat] = Math.Min(_scores[(int)Option.Retreat], 0.5);
         }
         if (_turnOn == 0) MindFight(o, ref bestAllin, ref bestTrade);
+        LureScore(o, ref bestAllin, ref bestTrade);
         RageScore(o, ref bestAllin, ref bestTrade);
         _scores[(int)Option.Allin] = bestAllin;
         _scores[(int)Option.Trade] = bestTrade;
@@ -4656,7 +4658,7 @@ public sealed partial class UtilityBrain : IBrain
         foreach (var e in o.Enemies)
         {
             var d = Distance(e.Position, me.Position);
-            if (e.Dead || e.Kind != UnitKind.Hero || e.Health >= HuntHealth * e.MaxHealth || d >= nearest) continue;
+            if (e.Dead || e.Kind != UnitKind.Hero || e.Health >= HuntHealth * e.MaxHealth || d >= nearest || (Tuning.CastSense && e.Buffs.Contains(Trail))) continue;
             nearest = d;
             _prey = e.Id;
             _preyAt = e.Position;
