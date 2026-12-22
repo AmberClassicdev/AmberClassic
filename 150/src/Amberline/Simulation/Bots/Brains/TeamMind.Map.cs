@@ -271,11 +271,12 @@ public sealed partial class TeamMind
                 if (_racing && o.Structures.Any(x => x.Kind == UnitKind.Nexus && x.Team != _team && MinimalBrain.Distance(u.Position, x.Position) < 2500.0)) continue;
                 // Not one who stands at their turret: the one falling there is worth the one lost here.
                 if (!basic && OrdersOf(u.Id) is { Kind: Errand.Press or Errand.Boss } busy && MinimalBrain.Distance(u.Position, busy.At) < 2500.0) continue;
+                // (Not a team of three on its siege lane, _siege: with this and the rules below for the Rift, map 10 fell from 7 won of 8 to 2.)
                 // Nor one who goes for more than is lost here, unless he is at hand: with five of them at our bottom turret, two of ours and fifteen
                 // minions at the opposite inhibitor's turret turned back, and it stood.
-                if (OrdersOf(u.Id).Kind == Errand.Press && _pressWorth >= (s.Kind == UnitKind.Turret && !basic ? 1.0 : Worth(s, false)) && eta > 8.0 &&
+                if (_siege < 0 && OrdersOf(u.Id).Kind == Errand.Press && _pressWorth >= (s.Kind == UnitKind.Turret && !basic ? 1.0 : Worth(s, false)) && eta > 8.0 &&
                     s.Kind != UnitKind.Nexus) continue;
-                held.Add(Strength(u, eta < falls - 4.0 ? 0.0 : eta));
+                held.Add(Strength(u, _siege >= 0 ? Math.Min(eta, 4.0) : eta < falls - 4.0 ? 0.0 : eta));
                 if (free.Contains(u.Id)) sent.Add(u.Id);
                 if (!all && Judge(held, them) >= 0.2) { won = true; break; }
             }
@@ -520,9 +521,9 @@ public sealed partial class TeamMind
             else if (!sure && !passing) continue;
             // The structure it is already at is finished before another is looked at: a team two steps from a turret with thirteen minions turned
             // to the middle and back within thirty seconds, and took neither.
-            var score = Worth(s, lane.Next.Kind == UnitKind.Turret && Along(lane.Route, s.Position) > 0.75) / (done + 12.0) * (s.Id == _press ? arrive < 5.0 ? 3.0 : _steady ? 2.5 : 1.6
+            var score = Worth(s, lane.Next.Kind == UnitKind.Turret && Along(lane.Route, s.Position) > 0.75) / (done + 12.0) * (s.Id == _press ? arrive < 5.0 && _siege < 0 ? 3.0 : _steady ? 2.5 : 1.6
                 // One down, the next of its lane is the same siege.
-                : lane.Id == _pressLane && o.Time < _pressUntil + 8.0 && arrive < 10.0 ? 2.0
+                : _siege < 0 && lane.Id == _pressLane && o.Time < _pressUntil + 8.0 && arrive < 10.0 ? 2.0
                 // And one it already stands at is worth more than its time says: nobody has to walk.
                 : _steady && arrive < 5.0 ? 1.5 : 1.0) * (sure || finish ? 1.0 : part);
             if (score <= bestScore) continue;
@@ -599,7 +600,7 @@ public sealed partial class TeamMind
             var kept = _boss == camp.Index && o.Time < _bossUntil;
             var going = fit.Where(u => free.Contains(u.Id) || (u.Player && MinimalBrain.Distance(u.Position, camp.Position) < 2000.0))
                 .Select(u => (Unit: u, Eta: Math.Max(0.0, Walk(u.Position, camp.Position) - 500.0) / Math.Max(200.0, u.MoveSpeed)))
-                .Where(x => x.Eta <= (Laning ? 9.0 : 20.0) && !(x.Eta > 12.0 && Aside(x.Unit, x.Eta, -1, false))).ToList();
+                .Where(x => x.Eta <= (Laning ? 9.0 : treeline ? 14.0 : 20.0) && !(x.Eta > 12.0 && Aside(x.Unit, x.Eta, -1, false))).ToList();
             // Dragon falls to two who last (its damage and theirs are weighed below); Baron wants the team.
             if (going.Count < (baron ? treeline ? 3 : 4 : 2)) continue;
             var boss = camp.Monsters.OrderByDescending(m => m.Hp).First();
