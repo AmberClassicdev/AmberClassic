@@ -680,6 +680,7 @@ internal sealed partial class BbHookRouter : IBbHookSink
         }
         finally
         {
+            effects.EffectTargetAtOrigin = false;
             effects.EffectPackage = 0;
             effects.EffectFourthNetId = 0;
             effects.EffectTargetAtOrigin = false;

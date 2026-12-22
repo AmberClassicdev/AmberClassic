@@ -108,7 +108,8 @@ public static class JayceChecks
         match.Foe.Position = new Position2(7500, 7000);
         TestAssert.True(match.Cast(0, match.Foe), "To the Skies casts");
         match.Advance(1.5);
-        TestAssert.True(match.Hero.Position.X > 7350, $"Jayce lands by the target ({match.Hero.Position.X})");
+        // Riot's 1.0.0.150/151 replays: he stops 50 before the two bodies touch.
+        TestAssert.Near(7500.0 - 50.0 - match.Hero.CombatRadius - match.Foe.CombatRadius, match.Hero.Position.X, 4.0, "Jayce lands by the target");
         TestAssert.Near(Effect("JayceToTheSkies", 1, 1), HitsOn(match, "Foe").Single().Dealt, 0.05, "Effect1 physical damage, no bonus AD");
         TestAssert.True(Buff(match.Foe, "JayceSlow") is not null, "the target is slowed");
     }
@@ -168,7 +169,8 @@ public static class JayceChecks
         var basics = HitsOn(match, "Foe").Where(hit => hit.Kind == "Basic").ToList();
         TestAssert.True(basics.Count >= 3, $"three shots land ({basics.Count})");
         var scale = Effect("JayceHyperCharge", 4, 1) / 100.0;
-        TestAssert.Near(match.Hero.AttackDamage * scale, basics[0].Raw, 1.0, "a charged shot deals Effect4 percent of attack damage");
+        foreach (var basic in basics.Take(3))
+            TestAssert.Near(match.Hero.AttackDamage * scale, basic.Raw, 1.0, "each charged shot deals Effect4 percent of attack damage, the one that ends the buff too");
         TestAssert.True(Buff(match.Hero, "JayceHyperCharge") is null, "the buff ends after Effect1 shots");
         TestAssert.True(match.Hero.ScriptAttackOverride is null, $"and the override with it ({match.Hero.ScriptAttackOverride?.SpellName})");
     }

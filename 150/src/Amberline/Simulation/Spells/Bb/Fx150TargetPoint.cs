@@ -22,6 +22,8 @@ internal static class Fx150TargetPoint
     {
         "Ahri_Orb_tar.troy", "VoidlingFlash.troy", "akali_shadowDance_tar.troy", "blindmonk_resonatingstrike_tar_sound.troy",
         "bloodLust_flame.troy", "irelia_gotasu_tar.troy", "monkeyKing_Q_unit_tar.troy", "xenZiou_ult_cas.troy", "Jayce_Jump_Reticle.troy", "zyra_seed_death_sound.troy",
+        // Bound to a marker by their script and sent bound without a direction (113 of 113, 26 of 26, 9 of 9 in 1.0.0.150); ours leave unbound at the marker's point.
+        "JarvanDemacianStandard_hit.troy", "wallofpain__new_beam.troy", "LuxMaliceCannon_beam.troy",
     };
 
     // Creates of 1.0.0.132 scripts that name a target object (the caster, mostly) and that Riot's 150/151 server sent with target 0: 4 200 of

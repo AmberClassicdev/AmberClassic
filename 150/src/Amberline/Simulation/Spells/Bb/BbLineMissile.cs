@@ -95,6 +95,7 @@ internal sealed class BbLineMissile : ISharedSpellProjectile, ILaunchAnnouncer
         _castInfo = castInfo;
         _missileNetId = castInfo.MissileNetId;
         _delay = Math.Max(0.0, delay);
+        _delay += host.Spells.WindupLead(caster, _delay);
         _aim = aim;
         _range = data.LineRangeAt(rank);
         _endsAtTargetPoint = BbChampionModule.RawCount(data, "SpellData*LineMissileEndsAtTargetPoint") != 0;

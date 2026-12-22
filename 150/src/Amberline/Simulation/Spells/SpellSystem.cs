@@ -180,6 +180,18 @@ public sealed partial class SpellSystem
     private double SendLead => _stepOpen ? 0.0 : 1.0 / 30.0;
 
     /// <summary>
+    /// 1.0.0.150: what a cast's windup counts on top of its cast time, so its cast frame comes a cast time after the packet that announces it: the
+    /// step the packet waits for (<see cref="SendLead"/>), 0 for a cast with no windup. Riot's 1.0.0.150 and 151 replays, from the cast answer
+    /// to the end of the channel: Recall's cast frame 0.48 to 0.54 s (2 603, cast time 0.5; 0.47 here before), Gragas's W 1.41 to 1.47 (122,
+    /// 1.44; 1.40), Galio's R 2.24 to 2.29 (14 of 15, 2.25; 2.20). Heroes only: the replays above measure theirs, and a Dominion guardian that
+    /// waits for its cast frame before its next shot would fire every 1.533 s instead of 1.5. AMBERLINE_CAST_LEAD=0 in the server's environment counts from the press again.
+    /// </summary>
+    internal double WindupLead(Entity caster, double windup) =>
+        windup > 1e-9 && caster.UnitType == UnitType.Hero && CountsWindupFromPacket ? SendLead : 0.0;
+
+    private static bool CountsWindupFromPacket { get; } = Environment.GetEnvironmentVariable("AMBERLINE_CAST_LEAD") != "0";
+
+    /// <summary>
     /// Reconstruction (batch 419, batch 418 evidence): an effect the wire sent unbound because its unit was dead (ReplicationDelivery.OnWire) is killed
     /// at that unit's corpse end, CombatService.CorpseReapSeconds after the death, as a placemarker's effect is (BbBuffRuntime.OnUnitDeath).
     /// </summary>

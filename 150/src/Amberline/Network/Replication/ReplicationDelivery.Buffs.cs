@@ -49,7 +49,7 @@ public sealed partial class ReplicationDelivery
         // whose count was above 1, against 10 062 count packets with an unchanged count for GravesPassiveGrit, 1 908 VolibearWStats,
         // 1 099 JaxRelentlessAssaultAS, Warwick's passive and Poppy's W alike. A single-count renewal goes by the script's add type
         // (BuffPayload.RenewsByCount150), a common control a native puts back (NearSight 880, Slow, Silence, Fear) by the count packet.
-        return held.Count != add.Count || add.Count > 1 || RenewsByCount(add)
+        return held.Count != add.Count || add.Count > 1 || RenewsByCount(add, packet)
             ? SpellPackets.UpdateBuffCount(add.TargetNetId, add.Slot, add.Count, add.Duration,
                 add.CasterNetId, add.RunningTime)
             : SpellPackets.RenewBuff(add.TargetNetId, add.Slot, add.Duration, add.CasterNetId, 0f);
@@ -184,9 +184,10 @@ public sealed partial class ReplicationDelivery
     /// Whether a single-count renewal of the buff in this add's slot goes out as the count packet: Riot's choice by the script's add type, else the
     /// silent form for a buff that paints an activation particle of its own on the client.
     /// </summary>
-    private bool RenewsByCount(BuffAdd add)
+    private bool RenewsByCount(BuffAdd add, PlaintextPacket packet)
     {
-        if (World.Get(add.TargetNetId)?.Buffs.FirstOrDefault(buff => buff.Slot == add.Slot) is not { } live) return false;
+        if (World.Get(add.TargetNetId)?.Buffs.FirstOrDefault(buff => buff.Slot == add.Slot) is not { } live)
+            return packet.RenewsByCount150; // gone before this flush: its remove follows
         return live.Payload.RenewsByCount150 ?? (live.Payload.ClientActivationFx || live.Type is BuffType.NearSight or BuffType.Silence or BuffType.Fear or BuffType.Stun);
     }
 

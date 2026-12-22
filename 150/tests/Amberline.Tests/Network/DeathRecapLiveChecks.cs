@@ -409,7 +409,8 @@ public static class DeathRecapLiveChecks
             // playtest B4 / retail sweep, 27 Sept 2026: R first installs the
             // 0.25-second applicator; its later removal creates the clone.
             TestAssert.True(owner.Buffs.Any(buff => buff.Name == "HallucinateApplicator"));
-            match.Runtime.Tick(.25);
+            // The applicator ends on the pass after its 0.25 s: the clone comes 0.26 to 0.51 s after the cast frame on Riot's servers.
+            match.Runtime.Tick(.5);
             var clone = match.Runtime.World.Entities.Values.Single(unit => unit.Kind == EntityKind.ShacoClone);
             owner.SpellRanks[3] = 3;
             if (itemProc)
