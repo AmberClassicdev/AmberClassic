@@ -18,7 +18,12 @@ SelfExecuteBuildingBlocks = {
   { Function = BBMath, Params = { Src1Var = "Floor", Src1Value = 0, Src2Value = 100, MathOp = MO_DIVIDE, DestVarTable = "CharVars", DestVar = "RFloor" } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "RTurned", SrcValue = false } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DravenRDoublecast", IsHiddenOnClient = true, BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_Aura, Duration = 40, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
-  { Function = BBSpellCast, Params = { CasterVar = "Owner", TargetVar = "Nothing", PosVar = "TargetPos", EndPosVar = "TargetPos", OverrideCastPosition = false, SlotType = ExtraSlots, SlotNumber = 1, OverrideForceLevel = 0, OverrideForceLevelVar = "Level", OverrideCoolDownCheck = true, FireWithoutCasting = true, UseAutoAttackSpell = false, ForceCastingOrChannelling = false, UpdateAutoAttackTimer = false } },
+  -- The axes start on the ground 250 ahead of him and are aimed at the point 350 ahead, wherever the player clicked: the 38 throws of Riot's
+  -- 1.0.0.151 replays, without exception (the 151 notes do not change the spell; Draven is in no 150 replay).
+  { Function = BBGetOffsetAngle, Params = { UnitVar = "Owner", OffsetPointVar = "TargetPos", OutputAngleVar = "ThrowAngle" } },
+  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 250, OffsetAngle = 0, OffsetAngleVar = "ThrowAngle", PositionVar = "ThrowStart" } },
+  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 350, OffsetAngle = 0, OffsetAngleVar = "ThrowAngle", PositionVar = "ThrowAim" } },
+  { Function = BBSpellCast, Params = { CasterVar = "Owner", TargetVar = "Nothing", PosVar = "ThrowAim", EndPosVar = "ThrowAim", OverrideCastPosition = true, OverrideCastPosVar = "ThrowStart", SlotType = ExtraSlots, SlotNumber = 1, OverrideForceLevel = 0, OverrideForceLevelVar = "Level", OverrideCoolDownCheck = true, FireWithoutCasting = true, UseAutoAttackSpell = false, ForceCastingOrChannelling = false, UpdateAutoAttackTimer = false } },
   { Function = BBSetSpell, Params = { SlotNumber = 3, SlotType = SpellSlots, SlotBook = SPELLBOOK_CHAMPION, SpellName = "DravenRDoublecast", TargetVar = "Owner" } },
   -- The recast is ready 0.75 s after the throw: Riot's 151 server sends SetSpell DravenRDoublecast, then the slot cooldown 0.75 (0x83),
   -- in that order (replay 079770ba, 24/11/2012). A cooldown sent before the SetSpell is the one of the spell being replaced.

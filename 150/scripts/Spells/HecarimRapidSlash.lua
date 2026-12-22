@@ -9,7 +9,17 @@
 -- Rampage is an Instacast record (SpellData Flags bit 2): the 150 client draws no clip for such a cast, so the server plays the record's
 -- AnimationName (Spell1_Upperbody) in the cast frame, as Riot's 4.17 server did with this spell (RiotZed, A.castAnimation). Lock false: a locked
 -- play would keep Hecarim from attacking until an unlock (the Jayce trap of 0.1.17).
+-- Standing still he plays the whole-body clip: Idle1 to Idle4 are replaced by Spell1_Fullbody in the cast's frame and given back 0.5 to 0.77 s later
+-- (Riot's 1.0.0.150 to 152 replays, 1124 casts), the life of a 0.5 s buff, held here by this script's own hidden one. Spirit of Dread does the same with
+-- Spell2_Fullbody for 1 s (HecarimWAnimation.lua). Casting one while the other's clip is up ends both at once: the later cast takes the earlier
+-- buff off, whose end gives the four clips back (200 of 205 with W first, 88 of 89 with Q first).
 SelfExecuteBuildingBlocks = {
+  { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Idle1", OverrideAnim = "Spell1_Fullbody", OwnerVar = "Owner" } },
+  { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Idle2", OverrideAnim = "Spell1_Fullbody", OwnerVar = "Owner" } },
+  { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Idle3", OverrideAnim = "Spell1_Fullbody", OwnerVar = "Owner" } },
+  { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Idle4", OverrideAnim = "Spell1_Fullbody", OwnerVar = "Owner" } },
+  { Function = BBSpellBuffRemove, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "HecarimWAnimation", ResetDuration = 0 } },
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "HecarimRapidSlash", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Internal, Duration = 0.5, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, IsHiddenOnClient = true, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
   -- Blend false: Riot's 150/151 servers send this clip with the flags 0x80 (Spell1_Upperbody 901 of 901, Spell4b_Upperbody 50 of 50 in the replays).
   { Function = BBPlayAnimation, Params = { AnimationName = "Spell1_Upperbody", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = false } },
   { Function = BBSpellEffectCreate, Params = { EffectName = "Hecarim_Q.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "root_b", TargetBoneName = "root_b", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
@@ -46,4 +56,10 @@ SelfExecuteBuildingBlocks = {
     { Function = BBGetSpellEffect, Params = { DestVar = "MaxStacks", Effect = 2 } },
     { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "HecarimRapidSlash2", BuffAddType = BUFF_STACKS_AND_RENEWS, BuffType = BUFF_CombatEnchancer, Duration = 6, MaxStack = 0, MaxStackVar = "MaxStacks", NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
   } },
+}
+OnBuffDeactivateBuildingBlocks = {
+  { Function = BBClearOverrideAnimation, Params = { ToOverrideAnim = "Idle1", OwnerVar = "Owner" } },
+  { Function = BBClearOverrideAnimation, Params = { ToOverrideAnim = "Idle2", OwnerVar = "Owner" } },
+  { Function = BBClearOverrideAnimation, Params = { ToOverrideAnim = "Idle3", OwnerVar = "Owner" } },
+  { Function = BBClearOverrideAnimation, Params = { ToOverrideAnim = "Idle4", OwnerVar = "Owner" } },
 }
