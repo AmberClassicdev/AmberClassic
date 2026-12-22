@@ -86,7 +86,6 @@ print(len(files))
 '
 
 # DIAGNOSTICS: KIT_DRY_RUN=1 prints the Wine commands instead of running them; KIT_CACHE=<dir> takes the downloads from there (checks only).
-# KIT_DXVK=1 is a tester switch: it runs with Proton's DXVK instead of wined3d (never the default).
 # KIT_GUI=1 (set by the AppImage): the output is zenity --progress input (a number is the bar's percent, a "# " line its text).
 GUI="${KIT_GUI:-0}"
 
@@ -174,9 +173,7 @@ wine_run() { # wine_run <program> [arguments]: a Windows path, never a Unix path
     return 0
   fi
   cd "$HOME"
-  wined3d=1
-  if [ "${KIT_DXVK:-0}" = 1 ]; then wined3d=0; fi
-  WINEPREFIX="$PREFIX" GAMEID=umu-default PROTONPATH="$KIT/$PROTON" PROTON_VERB=$verb PROTON_USE_WINED3D=$wined3d PROTON_USE_XALIA=0 \
+  WINEPREFIX="$PREFIX" GAMEID=umu-default PROTONPATH="$KIT/$PROTON" PROTON_VERB=$verb PROTON_USE_WINED3D=1 PROTON_USE_XALIA=0 \
     WINEDLLOVERRIDES="winemenubuilder.exe=d;d3dx9_39=n,b" python3 "$KIT/umu/umu-run" "$@" >> "$KIT/umu.log" 2>&1
 }
 

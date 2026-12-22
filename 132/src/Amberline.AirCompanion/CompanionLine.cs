@@ -145,7 +145,7 @@ internal static class CompanionLine
     /// (<see cref="AramShopFiles"/>). Returns what it did, for the start's log.
     /// </summary>
     internal static string PrepareGame(string gameRelease) => AramShopFiles.Apply(gameRelease) + "; scene: " + AramSceneFiles.Apply(gameRelease) +
-        "; hud: " + HudChatRestore.Apply(gameRelease);
+        "; hud: " + HudChatRestore.Apply(gameRelease) + "; dxvk: " + DxvkRemoval.Apply(gameRelease);
 
     /// <summary>NOT RETAIL (Amber Classic): readies the AIR client before each start: Proving Grounds' name on the autumn rift's tile
     /// (<see cref="AirMapNames"/>), the mastery presets in each summoner's preferences (<see cref="MasteryPresetFiles"/>), and (18 December 2026)
