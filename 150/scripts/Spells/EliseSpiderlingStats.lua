@@ -70,19 +70,6 @@ BuffOnUpdateActionsBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "Elise", CompareOp = CO_IS_DEAD }, SubBlocks = {
     { Function = BBSpellBuffRemoveCurrent, Params = { TargetVar = "Owner" } },
   } },
-  { Function = BBElse, Params = {}, SubBlocks = {
-    { Function = BBIfHasBuff, Params = { OwnerVar = "Elise", BuffName = "EliseR" }, SubBlocks = {
-      
-    } },
-    { Function = BBElse, Params = {}, SubBlocks = {
-      { Function = BBIfHasBuff, Params = { OwnerVar = "Owner", BuffName = "EliseSpiderlingFadeOut2" }, SubBlocks = {
-        
-      } },
-      { Function = BBElse, Params = {}, SubBlocks = {
-        { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Elise", BuffName = "EliseSpiderlingFadeOut", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Aura, Duration = 100, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
-      } },
-    } },
-  } },
 }
 OnBuffDeactivateBuildingBlocks = {
   { Function = BBSetBuffCasterUnit, Params = { CasterVar = "Elise" } },

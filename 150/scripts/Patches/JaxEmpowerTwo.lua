@@ -2,9 +2,13 @@
 -- named BUFFBONE_CSTM_WEAPON_1, a bone of the 150 Jax (1.0.0.150/151 replays: 446 of 446 of each).
 Patches = {
   { Global = "OnBuffActivateBuildingBlocks", Function = "BBSpellEffectCreate", Where = { EffectName = "armsmaster_empower_self_01.troy" },
-    Set = { BoneName = "BUFFBONE_CSTM_WEAPON_1" } },
+    Set = { BoneName = "BUFFBONE_CSTM_WEAPON_1", EffectIDVar = "SelfGlow" } },
   { Global = "OnBuffActivateBuildingBlocks", Function = "BBSpellEffectCreate", Where = { EffectName = "armsmaster_empower_buf.troy" },
     Set = { BoneName = "BUFFBONE_CSTM_WEAPON_1" } },
+  -- The 132 script keeps both glows in one variable and so removes the second only; Riot's server removed both with the buff (446 of 446 of each).
+  { Global = "OnBuffDeactivateBuildingBlocks", Append = {
+    { Function = BBSpellEffectRemove, Params = { EffectIDVar = "SelfGlow", EffectIDVarTable = "InstanceVars" } },
+  } },
   -- The blow's effect: the 132 script draws it twice into the variable of the weapon's glow, which the buff's end empties in the same frame,
   -- so our server took both off at once and it was never seen. Riot's 1.0.0.150/151 servers sent it once per blow and removed none of 379
   -- (the second create overwrote the first, whose number was lost): drawn once, in a variable nobody removes.
