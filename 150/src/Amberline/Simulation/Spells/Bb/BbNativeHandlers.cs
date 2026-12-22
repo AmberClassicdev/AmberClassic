@@ -922,13 +922,10 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         if (stacks < 1) return;
         // The add native reads BuffVarsTable with the default "NextBuffVars"; the buff gets a copy of that table.
         var vars = new BbTable();
-        // Reconstruction (batch 430): a spell's own self buff, added by its SelfExecute, also starts from the cast's InstanceVars (NextBuffVars
-        // wins on a shared key). CarpetBomb's SelfExecute sets TickDuration = Duration / TickAmount into InstanceVars, and its self buff's
-        // BuffOnUpdateActions reads it back as the BBExecutePeriodically period. Handed over only NextBuffVars, the period was 0 and the trail dropped
-        // a zone every server step (26 zones at the max range, where TickAmount 15 is the script's count). Retail's hand-off is not in the shipped
-        // files; the shipped script's own clock is the evidence.
-        if (_host.Frame is { Hook: "SelfExecute" } && name == _host.Frame.ScriptName && call.Scope.InstanceVars is { } cast)
-            foreach (var entry in cast.Entries) vars[entry.Key] = entry.Value;
+        // 1.0.0.150: only that table. The 132 line also handed a spell's own self buff the cast's InstanceVars (batch 430), for CarpetBomb, whose
+        // SelfExecute writes TickDuration there and whose buff names it as its BBExecutePeriodically period. Riot's server did not: with no
+        // period the first pass runs twice (at once, then as due) and each later pass once, and in the 77 Valkyries of the 1.0.0.151 replays
+        // that show it, the first pass always left two zones on one spot, the later ones one. Gate copies its InstanceVars into NextBuffVars itself.
         var varsName = call.Value("BuffVarsTable") ?? "NextBuffVars";
         foreach (var entry in BbBaseLibrary.GetTable(call.Scope, varsName, create: false).Entries) vars[entry.Key] = entry.Value;
         // MaxStack is read with the integer getter (the same in 126): the variable MaxStackVar names in MaxStackVarTable when

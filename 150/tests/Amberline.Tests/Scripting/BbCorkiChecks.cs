@@ -128,16 +128,17 @@ public static class BbCorkiChecks
         var distance = Math.Sqrt(dx * dx + dz * dz);
         TestAssert.Near(600.0, distance, 25.0, "the dash ends at the aimed point");
         // One zone per pass of his quarter-second update line while he flies (Riot 150/151 spectator replays: 2 to 4 corki_valkrie_impact_cas
-        // per Valkyrie, 0.26 s apart), not one per TickDuration.
-        TestAssert.True(peakZones is >= 2 and <= 4, $"a zone drops along the path on each of his passes (peak {peakZones})");
+        // per Valkyrie, 0.26 s apart), not one per TickDuration, and a second one on the first pass (see the check below).
+        TestAssert.True(peakZones is >= 3 and <= 5, $"a zone drops along the path on each of his passes, two on the first (peak {peakZones})");
         match.Advance(3.0);
         TestAssert.Equal(0, Zones(match).Count(), "every zone is gone after its 2.5 seconds");
     }
 
-    // Batch 430: SelfExecute sets TickAmount (15 at rank 1) and TickDuration = Duration / TickAmount into the cast's InstanceVars; the self buff's
-    // BuffOnUpdateActions reads TickDuration back as its period. That period is shorter than his quarter-second update pass, and the hook only runs
-    // on the pass: Riot's 150/151 spectator replays show 2 to 4 corki_valkrie_impact_cas per Valkyrie, 0.26 s apart, never 15. At the max range
-    // (800, the clamp of SelfExecute) that is 3 or 4 zones, one impact create each on the wire, and as many impact kills as each zone's own buff ends.
+    // SelfExecute sets TickDuration in the cast's InstanceVars, which the self buff never receives: its BBExecutePeriodically has no period, so each
+    // of his quarter-second update passes drops one zone and the first drops two (once at once, once as due). Riot's 1.0.0.151 replays: in all 77
+    // Valkyries read, two corki_valkrie_impact_cas on one spot, then one every 0.26 s. At the max range (800, the clamp of SelfExecute) that is 3 or
+    // 4 passes, one impact create on the wire per zone, and as many impact kills as each zone's own buff ends. The fire hurts once all the same
+    // (DangerZoneTarget lasts 0.49 s).
     [Check("scripting.bb-corki-valkyrie-max-range-drops-tickamount-zones")]
     public static void ValkyrieMaxRangeDropsTickAmountZones()
     {
@@ -160,7 +161,11 @@ public static class BbCorkiChecks
             .Select(packet => System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(packet.Packet.Plaintext.Span[25..])).ToHashSet();
         var kills = wire.Packets.Count(packet => packet.Packet.Plaintext.Span[0] == Amberline.Network.Protocol.FxPackets.KillOpcode &&
             impacts.Contains(System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(packet.Packet.Plaintext.Span[5..])));
-        TestAssert.True(zones.Count is 3 or 4, $"one zone per pass of his update line over the flight (saw {zones.Count})");
+        TestAssert.True(zones.Count is 4 or 5, $"one zone per pass of his update line over the flight, and a second on the first (saw {zones.Count})");
+        var spots = wire.Packets.Where(packet => EffectNamed(packet.Packet, "corki_valkrie_impact_cas"))
+            .Select(packet => Convert.ToHexString(packet.Packet.Plaintext.Span.Slice(37, 6))).ToArray();
+        TestAssert.Equal(spots[0], spots[1], "the first two zones lie on one spot");
+        TestAssert.Equal(creates - 1, spots.Distinct().Count(), "the later zones each have their own");
         TestAssert.Equal(zones.Count, creates, $"one impact create on the wire per zone (saw {creates})");
         TestAssert.Equal(zones.Count, kills, $"each zone's impact is killed with its buff (saw {kills} kills)");
         TestAssert.Equal(0, Zones(match).Count(), "every zone is gone after its 2.5 seconds");
