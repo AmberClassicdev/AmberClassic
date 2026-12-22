@@ -1031,7 +1031,7 @@ public sealed class BrainSeats
         }
         // The last-hit forecast needs the attackers, so it runs once every unit is in.
         foreach (var minion in o.Minions)
-            if (minion.Team != hero.Team) minion.HealthAtAttack = HealthAtAttack(hero, minion);
+            if (minion.Team != hero.Team) ForecastHits(hero, minion);
         return o;
     }
 
@@ -1227,18 +1227,26 @@ public sealed class BrainSeats
         return view;
     }
 
+    /// <summary>How far ahead the last-hit forecast looks, and the hand's delay between seeing the moment and clicking it.</summary>
+    private const double ForecastSeconds = 4.0, ClickDelay = 0.06, ForecastReach = 2000.0;
+
     /// <summary>
     /// Reconstruction (Sundial's Combat::health_at_attack, server.bot.utility.last-hits): the minion's health when a basic attack the
-    /// bot orders now would land: its wind-up and, for a ranged hero, the missile's flight; less one swing of every unit attacking
-    /// it whose next swing falls within that time. An estimate from what the bot's client shows (who attacks whom), not the
-    /// server's pending hits.
+    /// bot orders now would land, and the hits it will take in the next seconds. An estimate from what the bot's client shows (who attacks
+    /// whom, the shots in the air), not the server's rolls.
+    /// <para>1.0.0.150 (owner, 21 December 2026): a swing counted as soon as its wind-up could start in time, so the forecast fell too low, went
+    /// back up when the swing had not landed, and the bot struck a minion one hit too early. Each hit now counts when it lands.</para>
     /// </summary>
-    private double HealthAtAttack(Entity hero, UnitView minion)
+    private void ForecastHits(Entity hero, UnitView minion)
     {
+        minion.HealthAtAttack = minion.Health;
+        minion.Incoming.Clear();
         var distance = MinimalBrain.Distance(hero.Position, minion.Position);
-        var flight = hero.AttackRange > 300.0 && hero.MissileSpeed > 0.0 ? distance / hero.MissileSpeed : 0.0;
-        var lands = Math.Max(0.1, hero.AttackWindup) + flight;
-        var health = minion.Health;
+        if (distance > ForecastReach) return;
+        var reach = hero.AttackRange + hero.Radius + minion.Radius;
+        var flight = hero.AttackRange > 300.0 && hero.MissileSpeed > 0.0 ? Math.Min(distance, reach) / hero.MissileSpeed : 0.0;
+        var walk = Math.Max(0.0, distance - reach) / Math.Max(1.0, hero.Speed);
+        minion.LandsIn = ClickDelay + walk + Math.Max(0.1, hero.AttackWindup) + flight;
         double Taken(double damage, DamageType type) => type switch
         {
             DamageType.Physical => damage * 100.0 / (100.0 + Math.Max(0.0, minion.Armor)),
@@ -1248,27 +1256,27 @@ public sealed class BrainSeats
         // Amber Classic (owner, 17 December 2026: the bots "miss their last hits"): the hits already on their way count first, each when
         // it lands (the rest of its wind-up, then its shot's flight); before, a caster minion's shot in the air was not counted, so the bot
         // swung at a minion that died before its hit arrived.
-        var queued = new HashSet<uint>();
         foreach (var hit in _combat.PendingHitsOn(minion.Id))
         {
-            if (hit.SourceNetId == hero.NetId) continue;
-            queued.Add(hit.SourceNetId);
-            var arrives = Math.Max(0.0, hit.WindupRemaining) +
-                (hit.MissileSpeed > 0.0 ? MinimalBrain.Distance(hit.ProjectilePosition, minion.Position) / hit.MissileSpeed : 0.0);
-            if (arrives <= lands) health -= Taken(hit.Damage, hit.DamageType);
+            if (hit.SourceNetId == hero.NetId && hit.WindupRemaining > 0.0) continue;
+            minion.Incoming.Add((Math.Max(0.0, hit.WindupRemaining) +
+                (hit.MissileSpeed > 0.0 ? MinimalBrain.Distance(hit.ProjectilePosition, minion.Position) / hit.MissileSpeed : 0.0),
+                Taken(hit.Damage, hit.DamageType)));
         }
-        // Then the next swing of each other attacker that lands in time: its cooldown, its wind-up, its shot's flight.
+        // Then the next swings of each other attacker: its cooldown (which runs from the start of a swing), its wind-up, its shot's flight.
         foreach (var attacker in _world.Entities.Values)
         {
             if (!attacker.Alive || attacker.AttackTarget != minion.Id || ReferenceEquals(attacker, hero) || attacker.Team == minion.Team)
                 continue;
-            var shot = attacker.AttackRange > 300.0 && attacker.MissileSpeed > 0.0
-                ? MinimalBrain.Distance(attacker.Position, minion.Position) / attacker.MissileSpeed : 0.0;
-            var next = Math.Max(0.0, attacker.AttackCooldown) + Math.Max(0.0, attacker.AttackWindup) + shot;
-            if (next <= lands || (!queued.Contains(attacker.NetId) && attacker.AttackCooldown <= lands))
-                health -= attacker.AttackDamage * 100.0 / (100.0 + Math.Max(0.0, minion.Armor));
+            var from = MinimalBrain.Distance(attacker.Position, minion.Position);
+            var shot = attacker.AttackRange > 300.0 && attacker.MissileSpeed > 0.0 ? from / attacker.MissileSpeed : 0.0;
+            var swing = attacker.AttackDamage * 100.0 / (100.0 + Math.Max(0.0, minion.Armor));
+            var period = Math.Max(0.4, attacker.AttackPeriod);
+            for (var at = Math.Max(0.0, attacker.AttackCooldown) + Math.Max(0.0, attacker.AttackWindup) + shot; at <= ForecastSeconds; at += period)
+                minion.Incoming.Add((at, swing));
         }
-        return health;
+        minion.Incoming.Sort(static (a, b) => a.At.CompareTo(b.At));
+        minion.HealthAtAttack = minion.HealthAt(minion.LandsIn);
     }
 
     internal const int HealthPotion = 2003, SightWard = 2044;
