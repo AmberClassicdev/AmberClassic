@@ -1426,13 +1426,23 @@ public static class CombatChecks
             var openSpellBlock = turret.SpellBlock - TurretRules.BackdoorResistance;
             var near = new Position2(turret.Position.X + 500, turret.Position.Z);
             var far = new Position2(turret.Position.X + 1050, turret.Position.Z);
+            // 1.0.0.150: the search (TickRate 1.0) and the end of the bonus fall on the turret's own passes, 8 steps apart, whose phase the turret's
+            // net id picks (SpellSystem.StepSelfUpdate). So a search comes at most a second and a pass after the last one.
+            const double step = 1.0 / 30.0;
+            var search = 1.0 + HolderPass150.Lag + step + 1e-6;
             void Advance(double seconds)
             {
-                for (var elapsed = 0.0; elapsed < seconds - 1e-9; elapsed += 0.1)
+                for (var elapsed = 0.0; elapsed < seconds - 1e-9; elapsed += step)
                 {
-                    runtime.Spells.Tick(0.1);
-                    runtime.Buffs.TickBuffs(turret, 0.1);
+                    runtime.Spells.Tick(step);
+                    runtime.Buffs.TickBuffs(turret, step);
                 }
+            }
+            double Until(double armor, double limit)
+            {
+                var elapsed = 0.0;
+                for (; elapsed < limit && Math.Abs(turret.Armor - armor) > 1e-9; elapsed += step) Advance(step);
+                return elapsed;
             }
             Advance(1.0);
             TestAssert.Equal(rest, turret.Armor, "nothing of the map's own units is in the search");
@@ -1462,7 +1472,7 @@ public static class CombatChecks
             TestAssert.Equal(rest, turret.Armor, "a lane minion outside the 1000 search range does not qualify");
             minion.Position = near;
             minion.Visible = false;
-            Advance(1.3); // the second's search runs on the turret's own pass, up to 0.27 s later
+            Advance(search);
             TestAssert.Equal(open, turret.Armor,
                 "an unseen enemy lane minion qualifies: the search carries no visibility filter");
             TestAssert.Equal(openSpellBlock, turret.SpellBlock);
@@ -1470,17 +1480,16 @@ public static class CombatChecks
             Advance(3.0);
             TestAssert.Equal(open, turret.Armor, "renewal keeps one TurretBackdoorBonus");
             minion.Position = far;
-            Advance(6.8); // the last search that saw it is up to 1.1 s old: a second, on the turret's own pass
-            TestAssert.Equal(open, turret.Armor, "the buff lasts eight seconds from the search that saw it");
-            Advance(1.7);
-            TestAssert.Equal(rest, turret.Armor,
-                "OnBuffDeactivate puts the 150 back eight seconds after that search");
+            // Eight seconds from the last search that saw the minion, which was at most one search before it left, to the pass that ends the bonus.
+            var closed = Until(rest, 12.0);
+            TestAssert.True(closed >= 8.0 - search && closed <= 8.0 + HolderPass150.Lag + step + 1e-6,
+                $"OnBuffDeactivate puts the 150 back eight seconds after the last search that saw it ({closed:0.###} s after it left)");
             minion.Position = near; // returns between searches
-            // The search runs once a second on the turret's own pass, whose phase follows its net id (SpellSystem.StepSelfUpdate).
-            Advance(1.3);
-            TestAssert.Equal(open, turret.Armor, "the next TickRate 1.0 search picks it up");
+            var opened = Until(open, 12.0);
+            TestAssert.True(opened <= search, $"the next TickRate 1.0 search picks it up ({opened:0.###} s)");
+            // That search just ran, so the bonus ends at most one pass past eight seconds from here.
             minion.Alive = false;
-            Advance(8.5);
+            Advance(8.0 + HolderPass150.Lag + 2 * step);
             TestAssert.Equal(rest, turret.Armor, "minion death ends renewal");
         }
     }

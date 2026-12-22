@@ -63,7 +63,7 @@ public static partial class ChampionLiveRegressionChecks
         var box = ShacoScriptSupport.SpawnBox(runtime, hero, hero.Position + new Position2(0, 400));
         Advance(match, 1.9);
         TestAssert.False(box.Buffs.Any(buff => buff.Name == "Stealth"), "asleep and visible before two seconds");
-        Advance(match, 0.3);
+        Advance(match, 0.6); // on its own pass, at most 0.27 s after two seconds
         TestAssert.True(box.Buffs.Any(buff => buff.Name == "Stealth"), "stealthed after two seconds");
         var module = (BbChampionModule)runtime.Dependencies.ChampionDispatcher.FindModule("Shaco")!;
         TestAssert.Equal(0, module.ScriptFailures.Count, "no hook raised");
