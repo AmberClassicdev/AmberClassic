@@ -103,6 +103,8 @@ public sealed record BotTuning
     [Tunable(0.0, 2500.0)] public double AbyssSpend { get; init; } = 900.0;
     /// <summary>1.0.0.150 (22 December 2026): the team shares its bots out over the lanes' waves (TeamMind.Waves.cs); false: it walks as one group.</summary>
     public bool Waves { get; init; } = true;
+    /// <summary>1.0.0.150 (22 December 2026): it goes into the open base with its team (UtilityBrain.Base150.cs); false, for the bench: it waits at the door.</summary>
+    public bool Breaches { get; init; } = true;
     /// <summary>
     /// 1.0.0.150 (22 December 2026): the team's lines on a fight (<see cref="Brains.TeamMind"/>), in heroes' worth it expects to win by. It goes
     /// in at <see cref="TeamEngage"/> and stays in down to <see cref="TeamKeep"/>; it leaves at <see cref="TeamLeave"/> and keeps leaving up to
