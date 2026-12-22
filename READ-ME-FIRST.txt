@@ -1,0 +1,45 @@
+AMBERLINE 150 0.1.28: READ ME FIRST
+==================================
+
+Amberline hosts the game on patch 1.0.0.150 (October 2012) on your PC for your players.
+This zip holds no game or AIR client file. You need your own game folder (with
+DATA and LEVELS) and AIR client folder (with its assets folder), or the client zip
+(patch-1.0.0.150-client-bundle.zip).
+You need Windows 10 or 11, 64-bit, and nothing else.
+
+STARTING
+1. Unzip the whole zip into a folder.
+2. Double-click START-HERE.cmd. If Windows warns you, see WINDOWS WARNINGS below.
+3. Answer its questions: where the server runs, your game and AIR client folders (it
+   searches for them), and the install folder (press Enter for C:\Amberline 150). Amberline
+   keeps everything there and puts an Amberline 150 icon on your desktop. You can then
+   delete the zip.
+4. Follow the setup page that opens in your browser.
+5. Keep the Amberline window open while players play.
+
+IF YOU HAVE ONLY THE CLIENT ZIP
+When START-HERE asks for your game folder, paste the zip's path or drag the zip into its
+window. Amberline installs the game and the AIR client from it into the install folder,
+and its 2011 launcher next to it. The zip is not changed. The setup page also offers
+"Use the client zip", and so does Settings, Change the folders.
+
+UPDATING
+Choose Update now on Amberline's page. Or unzip the new zip, double-click its
+START-HERE.cmd and answer Y when it asks to update.
+Your settings and users stay. If the new version does not start, the old one comes back.
+Amberline asks GitHub once a day whether a new version is out. To stop this, clear the
+check box on the setup page or on the Updates page. It never installs anything by itself.
+
+WINDOWS WARNINGS
+- "Windows protected your PC": Amberline is not signed. Download the zip only from the
+  official Amberline releases page, and check its SHA-256 against the one listed there:
+  open PowerShell in its folder and type
+  Get-FileHash .\Amberline-150-0.1.28-win-x64.zip
+  Then choose More info, and Run anyway.
+- Windows 11's Smart App Control blocks unsigned programs, including Amberline. Amberline
+  never asks you to turn protections off.
+
+WHERE AMBERLINE KEEPS ITS DATA
+In the install folder: app, app.previous (the version before the last update), data, game
+and air. Its READ ME.txt says how to remove Amberline. Outside it, there is only the
+desktop icon and %LOCALAPPDATA%\Amberline 150\install.json.
