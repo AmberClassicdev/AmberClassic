@@ -24,6 +24,8 @@ public enum UnitKind : byte { Hero, Minion, Turret, Inhibitor, Nexus, Relic, Mon
 /// <summary>A unit as the bot's team sees it. Enemy units appear only while the team sees them; structures always appear.</summary>
 public sealed class UnitView
 {
+    /// <summary>What an allied brain seat is doing (<see cref="IBrain.Task"/>); for the trace only, empty for everyone else.</summary>
+    public string Task = "";
     public uint Id;
     public UnitKind Kind = UnitKind.Minion;
     public Team Team = Team.Order;
@@ -292,6 +294,12 @@ public sealed class Observation
     public List<string> EnemyChampions = new();
     /// <summary>The enemy heroes that are dead now (never "missing").</summary>
     public HashSet<uint> DeadEnemies = new();
+    /// <summary>1.0.0.150: seconds until each dead enemy hero is back, as the scoreboard's timers show.</summary>
+    public Dictionary<uint, double> EnemyRespawns = new();
+    /// <summary>1.0.0.150 (owner, 22 December 2026): the mind the bots of its team share; null when a brain is run alone (tests).</summary>
+    public TeamMind? Mind;
+    /// <summary>1.0.0.150 (owner, 22 December 2026): the map's walking distances and routes; null without the grid.</summary>
+    public WalkGrid? Walks;
     /// <summary>Amber Classic: what past games taught its team's bots (BotMemory); null to learn and use nothing.</summary>
     public BotMemory? Memory;
     /// <summary>Its team's minions and the enemy minions its team sees.</summary>

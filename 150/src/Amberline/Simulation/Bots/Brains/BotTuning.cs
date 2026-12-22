@@ -86,6 +86,12 @@ public sealed record BotTuning
     /// </summary>
     public double PersonThreat { get; init; } = 1.4;
     public double PersonBurst { get; init; } = 1.25;
+    /// <summary>
+    /// 1.0.0.150 (owner, 22 December 2026: the bots' overhaul): it plays with its team's mind (<see cref="Brains.TeamMind"/>), and how far off,
+    /// in heroes' worth either way, it reads the team's estimate of a fight.
+    /// </summary>
+    public bool TeamMind { get; init; } = true;
+    public double FightRead { get; init; } = 0.4;
     public string[] StrongJunglers { get; init; } = ["Warwick", "Udyr", "Nunu", "LeeSin", "Shyvana", "Jax", "XinZhao", "Trundle"];
 
     /// <summary>The jungler of <paramref name="champion"/> opens at a buff.</summary>
@@ -102,7 +108,7 @@ public sealed record BotTuning
         TradePause = 5.0, TradePauseSpread = 15.0, TradeWaveCost = 0.2, ManaReserve = 0.2, UltBelow = 0.4, RetreatLow = 0.35,
         OutnumberedHealth = 0.75, PokeHealth = 0.45, ThinkEvery = 2.5, DodgeChance = 0.3, DodgeReaction = 0.4,
         Teamwork = 0.3, CalcError = 0.35, Misjudge = 0.25, AimError = 140.0, MoveSlop = 160.0, LastHitSlip = 0.6,
-        PersonThreat = 1.5, PersonBurst = 1.35,
+        PersonThreat = 1.5, PersonBurst = 1.35, FightRead = 0.9,
     };
 
     public static BotTuning Normal { get; } = new();
@@ -113,7 +119,7 @@ public sealed record BotTuning
         TradeBurst = 3.5, TradeBurstSpread = 3.0, TradePause = 1.0, TradePauseSpread = 3.0, TradeWaveCost = 0.5, ManaReserve = 0.05,
         UltBelow = 0.7, RetreatLow = 0.2, OutnumberedHealth = 0.5, PokeHealth = 0.3, DodgeChance = 0.9, DodgeReaction = 0.15,
         Teamwork = 1.0, CalcError = 0.05, Misjudge = 0.03, AimError = 20.0, MoveSlop = 25.0, LastHitSlip = 0.04,
-        PersonThreat = 1.15, PersonBurst = 1.1,
+        PersonThreat = 1.15, PersonBurst = 1.1, FightRead = 0.08,
     };
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };

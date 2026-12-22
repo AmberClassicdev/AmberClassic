@@ -691,6 +691,17 @@ public sealed class BrainSeats
         };
     }
 
+    // 1.0.0.150 (owner, 22 December 2026): one mind a team, and the map's walking distances, shared by every seat.
+    private readonly Dictionary<Team, TeamMind> _minds = new();
+    private WalkGrid? _walks;
+    private WalkGrid? Walks => _walks ??= Walkable is { } walkable ? new WalkGrid(walkable) : null;
+
+    private TeamMind MindOf(Team team)
+    {
+        if (!_minds.TryGetValue(team, out var mind)) _minds[team] = mind = new TeamMind(team, Walks);
+        return mind;
+    }
+
     // --- the observation (Sundial's GameState::observe), from the seat's team view only ---
 
     internal Observation Observe(Seat seat, Entity hero, double now)
@@ -706,6 +717,8 @@ public sealed class BrainSeats
             Jungler = seat.Jungler,
             Brush = RiftMap(Map) ? Brush : [],
             Walkable = Walkable,
+            Walks = Walks,
+            Mind = MindOf(hero.Team),
         };
         o.Results.AddRange(seat.Results);
         foreach (var projectile in _spells.SharedProjectiles)
@@ -921,10 +934,16 @@ public sealed class BrainSeats
                                     ally.RoleLane = other.Jungler ? -1 : other.LaneId;
                                     ally.Jungler = other.Jungler;
                                     ally.Kit = other.Kit;
+                                    ally.Task = other.Brain.Task;
                                 }
                         o.Allies.Add(ally);
                     }
-                    else if (!unit.Alive) { o.EnemiesDead++; o.DeadEnemies.Add(unit.NetId); }
+                    else if (!unit.Alive)
+                    {
+                        o.EnemiesDead++;
+                        o.DeadEnemies.Add(unit.NetId);
+                        o.EnemyRespawns[unit.NetId] = Math.Max(0.0, unit.RespawnAt - now);
+                    }
                     else if (Sees(participant, unit))
                     {
                         var sighted = View(hero, unit, visible: true);
@@ -1182,7 +1201,11 @@ public sealed class BrainSeats
             view.HealthAtAttack = view.Health;
             return view;
         }
-        view.Targetable = unit.Alive && _combat.IsTargetable(unit, observer);
+        // 1.0.0.150 (22 December 2026): an invulnerable champion can be struck for nothing (Kayle's Intervention, as on Riot's server); its aura
+        // is there for all to see, so a bot spends nothing on it and turns to someone else until it ends.
+        view.Targetable = unit.Alive && _combat.IsTargetable(unit, observer) &&
+            !(unit.Kind == EntityKind.Hero && unit.Team != observer.Team &&
+              unit.AnyBuffOrStatus(buff => buff.Type == BuffType.Invulnerability || buff.Payload.Invulnerable));
         view.Health = unit.Health;
         view.MaxHealth = unit.MaxHealth;
         view.HealthAtAttack = unit.Health;

@@ -389,6 +389,8 @@ public sealed partial class UtilityBrain : IBrain
     private void UpdatePlan(Observation o)
     {
         var me = o.Self.Unit;
+        // 1.0.0.150 (owner, 22 December 2026): the team's mind draws the plan once for all its bots; a person's order still comes first.
+        if (Minded(o) && !(Plans(o) && OrderedPlan(o, out _, out _, out _))) { MindPlan(o); return; }
         if (!Plans(o)) { _plan = Plan.None; return; }
         var tt = Tt(o);
         var lanes = tt ? new[] { 0, 2 } : new[] { 0, 1, 2 };
@@ -1035,7 +1037,8 @@ public sealed partial class UtilityBrain : IBrain
         o.PersonThreat = Tuning.PersonThreat;
         o.PersonBurst = Tuning.PersonBurst;
         Mistakes(o);
-        _crash = CrashWanted(o);
+        if (Minded(o)) o.Mind!.See(o);
+        _crash = CrashWanted(o) || (Shoving(o) && (!o.Self.UsesMana || o.Self.Unit.Mana >= 0.3 * o.Self.Unit.MaxMana));
         CloseEngagement(o);
         _tether = null;
         _said.Clear();
@@ -1443,6 +1446,7 @@ public sealed partial class UtilityBrain : IBrain
             Task = _option.ToString().ToLowerInvariant();
         }
         else if (Drink(o, acts)) return;
+        if (MindJoin(o, acts)) return;
         if (Hunt(o, acts)) { if (Task != "brush") Task = "hunt"; return; }
         if (o.Self.AttackWindup && _option != Option.Retreat) return;
         // A defender coming back to its post from behind takes a ready last hit on the way.
@@ -1844,6 +1848,14 @@ public sealed partial class UtilityBrain : IBrain
             _lane = o.LaneId;
             _role = o.LaneId;
         }
+        // Past the lane phase the team's mind shares out the lanes (MindPlan).
+        if (Minded(o) && !o.Mind!.Laning)
+        {
+            o.LaneId = _lane;
+            o.Lane.Clear();
+            o.Lane.AddRange(o.Lanes[_lane]);
+            return;
+        }
         var me = o.Self.Unit;
         var push = new[] { 0.0, 0.1, 0.0 };
         var defend = new double[3];
@@ -1976,6 +1988,7 @@ public sealed partial class UtilityBrain : IBrain
     /// </summary>
     private void CoverTwoLanes(Observation o)
     {
+        if (Minded(o) && !o.Mind!.Laning) return;
         if (!Tt(o) || o.Jungler || !o.SideLanes.ContainsKey(0) || !o.SideLanes.ContainsKey(2) || !InLaningPhase(o))
         {
             _ttLane = -1;
@@ -2658,7 +2671,7 @@ public sealed partial class UtilityBrain : IBrain
         }
         // An all-in under way is kept while its hero stays in reach and it is not outnumbered (one dropped halfway kills nobody).
         // Team play (owner, 17 December 2026): an ally fighting an enemy hero within 2000 is joined when its side would match theirs.
-        if (hp >= 0.5 && !aggro && !Heimer(o) && !UnderEnemyTurret(o, me.Position, 0.0))
+        if (hp >= 0.5 && !aggro && !Heimer(o) && !UnderEnemyTurret(o, me.Position, 0.0) && !Minded(o))
             foreach (var ally in o.Allies)
             {
                 if (ally.Dead || Distance(ally.Position, me.Position) > 2000.0) continue;
@@ -2756,6 +2769,7 @@ public sealed partial class UtilityBrain : IBrain
             _allinTarget = _turnOn;
             _scores[(int)Option.Retreat] = Math.Min(_scores[(int)Option.Retreat], 0.5);
         }
+        if (_turnOn == 0) MindFight(o, ref bestAllin, ref bestTrade);
         _scores[(int)Option.Allin] = bestAllin;
         _scores[(int)Option.Trade] = bestTrade;
 
@@ -2770,6 +2784,10 @@ public sealed partial class UtilityBrain : IBrain
         {
             if (s.Team == me.Team || s.Dead || s.Guardian || (!s.Targetable && !lateReach) || (s.RoleLane >= 0 && s.RoleLane != o.LaneId && !lateReach)) continue;
             if (Distance(s.Position, me.Position) > (lateReach ? 4500.0 : 2000.0)) continue;
+            // 1.0.0.150 (owner, 22 December 2026): the team goes for one structure. Each bot took the nearest one, and three of them stood 80 s
+            // in the jungle at the same distance from two turrets, a step to one, a step to the other.
+            if (Minded(o) && !o.Mind!.Laning && (_errand.Kind == TeamMind.Errand.Press ? s.Id != _errand.Target
+                    : s.RoleLane >= 0 ? s.RoleLane != o.LaneId || Distance(s.Position, me.Position) > 2000.0 : Distance(s.Position, me.Position) > 2000.0)) continue;
             var under = o.Minions.Count(m => m.Team == me.Team && !m.Dead && Distance(m.Position, s.Position) < s.AttackRange + 150.0);
             var defenders = o.Enemies.Count(e => !e.Dead && Distance(e.Position, s.Position) < 1500.0);
             var attackers = 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, s.Position) < 1500.0);
@@ -2795,6 +2813,7 @@ public sealed partial class UtilityBrain : IBrain
             if (s.Kind == UnitKind.Turret && !dive && s.Targetable && o.EnemiesDead >= 1 && defenders == 0 && hp >= 0.5 &&
                 (under >= 1 || TurretFalls(o, s, attackers)))
                 dive = true;
+            if (!dive && s.Targetable && MindPresses(o, s, attackers, defenders, under)) dive = true;
             if (!dive && Stalled(o) && group >= GroupSize(o) && group >= defenders && hp >= 0.5) dive = true;
             // Amber Classic (owner, 18 December 2026, Twisted Treeline: "Ryze and Skarner go forward and back, they don't crush the wave that
             // would take them to the turret / nexus"): an enemy wave in front of the structure (within its reach + 700, and 1600 of the bot)
@@ -4748,6 +4767,8 @@ public sealed partial class UtilityBrain : IBrain
                 if (Progress(o, edge) <= 0.65) stand = edge;
             }
         }
+        // As deep as the team's mind says it is safe with the enemies it sees.
+        if (Minded(o) && _errand.Kind == TeamMind.Errand.Lane && Progress(o, stand) > _errand.Depth) stand = LanePoint(o, _errand.Depth);
         // A hurt bot holds where it would not back off again.
         bool BacksOff(Position2 p) => Threat(o, p, 0) >= 1.3 * me.Health ||
             (hp < 0.35 && o.Enemies.Any(e => !e.Dead && Distance(e.Position, p) < 1400.0));
@@ -4785,6 +4806,7 @@ public sealed partial class UtilityBrain : IBrain
                 // J4 level 2 when I hit 5"): in the laning phase, a retreat that is not about its life stops at the edge of the wave's
                 // experience (1250, here 1100) out of the enemy heroes' reach, rather than walking on toward its fountain.
                 if (Bait(o, acts)) break;
+                if (RetreatWhy is not ("mobbed" or "") && MindFlee(o, acts)) break;
                 if (XpHold(o) is { } edge)
                 {
                     if (Distance(edge, me.Position) > 80.0) MoveOnLane(o, edge, acts);
@@ -5076,6 +5098,11 @@ public sealed partial class UtilityBrain : IBrain
             if ((slips || left > 0.0) && (weakest is null || m.Health < weakest.Health)) weakest = m;
         }
         var heroesNear = o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 800.0);
+        if (Shoving(o) && _call.Stance is TeamMind.Stance.None or TeamMind.Stance.Engage or TeamMind.Stance.Even)
+        {
+            heroesNear = false;
+            if (kill is null && weakest is not null && nextStart > 0.25) next = later = null;
+        }
         if (kill is not null) Orbwalk(o, kill, acts);
         else if (next is not null || ((weakest is null || heroesNear) && later is not null))
         {
@@ -5357,6 +5384,10 @@ public sealed partial class UtilityBrain : IBrain
             var isBaron = objective == baron;
             var site = o.Camps.FirstOrDefault(c => c.Index == objective);
             if (site is null) continue;
+            // 1.0.0.150 (owner, 22 December 2026): the team's mind calls Dragon and Baron (three bots left a turret at 700 health for one).
+            // A person's call still counts.
+            if (Minded(o) && !(_errand.Kind == TeamMind.Errand.Boss && _errand.Target == objective) &&
+                !(o.Allies.Any(a => a.Player) && _callHeld.TryGetValue(objective, out var asking) && o.Time < asking)) continue;
             // Amber Classic (owner, 18 December 2026: "Renekton calls Dragon, the Dragon was dead"): a Dragon or Baron known to be down
             // (its kill is announced to both teams) is no trip until 30 s before it comes back.
             if (site.DownUntil > o.Time + 30.0) continue;
@@ -5597,6 +5628,7 @@ public sealed partial class UtilityBrain : IBrain
 
     private bool InLaningPhase(Observation o)
     {
+        if (Minded(o)) return o.Mind!.Laning;
         var h = unchecked(o.Self.Unit.Id * 2654435761u);
         h ^= h >> 15;
         h = unchecked(h * 2246822519u);
