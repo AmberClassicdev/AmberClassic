@@ -60,6 +60,8 @@
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Spells\Bb\BbNativeHandlers.Slots.cs" />
     <!-- 1.0.0.150 copy: an order held behind a cast's windup goes out on the first step past its cast frame, as Riot's 150 server did. -->
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Spells\SpellWindup.cs" />
+    <!-- 1.0.0.150 copy: a cone widens a unit by half its selection radius, not by its mesh (Riot's 150/151 replays). -->
+    <Compile Remove="$(HostRoot)src\Amberline\Simulation\Spells\Bb\Cone.cs" />
     <!-- 1.0.0.150 copy: a super minion also regenerates its record's BaseFactorHPRegen of its maximum health (Riot's 150/151 replays). -->
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Minions\WaveScheduler.cs" />
     <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
