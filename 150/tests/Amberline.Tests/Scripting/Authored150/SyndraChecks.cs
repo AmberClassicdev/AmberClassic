@@ -173,7 +173,7 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.True(HasBuff150(syndra, "SyndraRTimer"), "the spheres are away");
         match.Runtime.Tick(2.0);
         TestAssert.True(HasBuff150(syndra, "SyndraRTimer"), "still away after 2.5 s (3 s in Riot's replays)");
-        match.Runtime.Tick(0.7);
+        for (var step = 0; step < 30; step++) match.Runtime.Tick(1.0 / 30.0);     // it ends on a 0.26 s pass
         TestAssert.False(HasBuff150(syndra, "SyndraRTimer"), "the spheres are back");
         TestAssert.True(HasBuff150(syndra, "SyndraRVisual"), "the orbit is on Syndra again");
     }

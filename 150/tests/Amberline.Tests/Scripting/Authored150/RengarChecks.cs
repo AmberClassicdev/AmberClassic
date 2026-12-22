@@ -24,6 +24,121 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Near(5, r, 1e-3, "Thrill of the Hunt @f1@ is 5 seconds (Riot's 130 of 150 samples)");
     }
 
+    // Riot (15 replays, 1 157 casts): 0 at the cast, the rank's cooldown from the hit or from the buff's end 5 s later, no cast in between.
+    [Check("scripting.authored150-rengar-savagery-cooldown-runs-from-the-hit")]
+    public static void RengarQCooldown()
+    {
+        foreach (var hits in new[] { true, false })
+        {
+            using var match = new Match("Rengar", Team.Order, enemyChampion: "Annie");
+            var rengar = match.Hero(0);
+            var annie = match.Hero(1);
+            annie.Position = new Position2(rengar.Position.X + 120.0, rengar.Position.Z);
+            rengar.Mana = 0.0;
+            RealHealth150(match, annie);
+            TestAssert.True(Cast150(match, rengar, 0, rengar.Position), "Savagery is cast");
+            for (var i = 0; i < 30; i++) match.Runtime.Tick(1.0 / 30.0);
+            TestAssert.Near(0.0, rengar.SpellCooldowns[0], 0.01, "no cooldown while the attack is ready");
+            TestAssert.False(Cast150(match, rengar, 0, rengar.Position), "not cast twice");
+            if (hits) Attack150(match, 0, annie);
+            var waited = 0.0;
+            for (; waited < 6.0 && rengar.SpellCooldowns[0] < 1.0; waited += 1.0 / 30.0) match.Runtime.Tick(1.0 / 30.0);
+            Console.WriteLine($"hits {hits}: {rengar.SpellCooldowns[0]:0.00} s after {waited:0.00} s");
+            TestAssert.Near(8.0, rengar.SpellCooldowns[0], 0.1, "the rank's cooldown");
+            TestAssert.True(hits ? waited < 1.0 : waited is > 3.9 and < 4.4, "from the hit, or from the buff's end");
+            TestAssert.False(HasBuff150(rengar, "RengarQBuff"), "the attack is spent");
+        }
+    }
+
+    [Check("scripting.authored150-rengar-battle-roar-tooltip-shows-its-cooldown-before-it-is-learned")]
+    public static void RengarWCooldownTooltip()
+    {
+        using var match = new Match("Rengar", Team.Order, enemyChampion: "Annie");
+        var rengar = match.Hero(0);
+        for (var rank = 0; rank <= 5; rank++)
+        {
+            rengar.SpellRanks[1] = rank;
+            match.Runtime.Tick(0.6);
+            var now = 16.0 - Math.Max(rank, 1);
+            TestAssert.Near(now, rengar.ScriptSpellTooltips[1][1], 0.01, $"rank {rank}: @f2@ is the cooldown");
+            TestAssert.Near(rank == 5 ? now : now - 1.0, rengar.ScriptSpellTooltips[1][2], 0.01, $"rank {rank}: @f3@ is the next rank's");
+        }
+    }
+
+    // The same line of Syndra's Force of Will is @f1@ (Riot's 1.0.0.150 replay: 11.52, 10.56 ... with 4 % cooldown reduction).
+    [Check("scripting.authored150-syndra-force-of-will-tooltip-shows-its-cooldown")]
+    public static void SyndraWCooldownTooltip()
+    {
+        using var match = new Match("Syndra", Team.Order, enemyChampion: "Annie");
+        var syndra = match.Hero(0);
+        for (var rank = 1; rank <= 5; rank++)
+        {
+            syndra.SpellRanks[1] = rank;
+            match.Runtime.Tick(0.6);
+            TestAssert.Near(13.0 - rank, syndra.ScriptSpellTooltips[1][0], 0.01, $"rank {rank}: @f1@ is the cooldown");
+        }
+    }
+
+    // Undertow and Two-Shiv Poison add his bonus attack damage; their tooltips show it (Riot's 1.0.0.151 replays), never +0.
+    [Check("scripting.authored150-olaf-and-shaco-tooltips-show-their-bonus-attack-damage")]
+    public static void OlafShacoTooltips()
+    {
+        foreach (var (champion, slot) in new[] { ("Olaf", 0), ("Shaco", 2) })
+        {
+            using var match = new Match(champion, Team.Order, enemyChampion: "Annie");
+            var hero = match.Hero(0);
+            hero.Inventory = [new InventorySlot(1038), null, null, null, null, null];
+            match.Runtime.HeroStats.Refresh(hero);
+            for (var i = 0; i < 24; i++) match.Runtime.Tick(1.0 / 30.0);
+            TestAssert.Near(45.0, hero.ScriptSpellTooltips[slot][0], 0.01, champion + " with a B. F. Sword");
+        }
+    }
+
+    // Riot's replays (one of 1.0.0.150, twelve of 1.0.0.151, 1.0.0.152), armor taken out with the plain attacks on the same target:
+    // the empowered Q is Effect1 + 2.0 total AD, the empowered W and E hit exactly like the plain ones (118.9 and 118.9 in the 150 replay).
+    [Check("scripting.authored150-rengar-plain-and-empowered-damage-match-riot-and-the-tooltip")]
+    public static void RengarRatios()
+    {
+        for (var rank = 1; rank <= 5; rank++)
+            foreach (var empowered in new[] { false, true })
+                for (var slot = 0; slot < 3; slot++)
+                {
+                    using var match = new Match("Rengar", Team.Order, enemyChampion: "Annie");
+                    var rengar = match.Hero(0);
+                    var annie = match.Hero(1);
+                    rengar.Level = 9;
+                    for (var s = 0; s < 3; s++) rengar.SpellRanks[s] = rank;
+                    rengar.Inventory = [new InventorySlot(1038), new InventorySlot(1058), null, null, null, null];
+                    annie.Level = 18;
+                    annie.Position = new Position2(rengar.Position.X + 120.0, rengar.Position.Z);
+                    match.Runtime.Tick(0.6);
+                    RealHealth150(match, rengar);
+                    RealHealth150(match, annie);
+                    rengar.Mana = empowered ? 5.0 : 0.0;
+                    match.Runtime.Tick(0.3);
+                    var ad = rengar.AttackDamage;
+                    var bonusAd = ad - GameData.Default.StatsAtLevel(GameData.Default.Champion("Rengar"), rengar.Level).AttackDamage;
+                    TestAssert.Near(ad, rengar.ScriptSpellTooltips[0][0], 0.05, $"rank {rank}: Savagery @f1@ is his total attack damage");
+                    var expected = slot switch
+                    {
+                        0 => Mitigated150(RawEffect150("RengarQ", 1, rank) + (empowered ? 2.0 : 1.0) * ad, annie.Armor),
+                        1 => Mitigated150(RawEffect150("RengarW", 5, rank) + 0.8 * rengar.AbilityPower, annie.SpellBlock),
+                        _ => Mitigated150(RawEffect150("RengarE", 1, rank) + 0.7 * bonusAd, annie.Armor),
+                    };
+                    var full = annie.Health;
+                    TestAssert.True(Cast150(match, rengar, slot, slot == 2 ? annie.Position : rengar.Position, slot == 2 ? annie : null), "cast");
+                    if (slot == 0) { match.Runtime.Tick(0.1); Attack150(match, 0, annie); }
+                    // Battle Roar hits in the cast frame.
+                    var roar = full - annie.Health;
+                    var drops = Drops150(match, annie, 1.0);
+                    if (roar > 1.0) drops.Insert(0, (0.0, roar));
+                    var name = $"{"QWE"[slot]} rank {rank}{(empowered ? " empowered" : "")} (AD {ad:0.0}, bonus {bonusAd:0.0}, AP {rengar.AbilityPower:0.0})";
+                    Console.WriteLine($"{name}: expected {expected:0.0}, dealt {string.Join(", ", drops)}, @f1@ {rengar.ScriptSpellTooltips[0][0]:0.0}");
+                    TestAssert.True(drops.Count > 0, name + " hits");
+                    TestAssert.Near(expected, drops[0].Damage, 1.0, name);
+                }
+    }
+
     [Check("scripting.authored150-rengar-q-empowers-the-next-attack-and-gives-ferocity")]
     public static void RengarQ()
     {
@@ -257,7 +372,8 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Equal(1, Stacks150(rengar, "RengarTrophyStacks"), "shown on Rengar");
 
         item.InstanceVars["Trophies"] = 9.0;
-        match.Runtime.Tick(0.5);
+        // One pass of his to count the trophies, the next for the stats they give.
+        for (var i = 0; i < 20; i++) match.Runtime.Tick(1.0 / 30.0);
         match.Runtime.HeroStats.Refresh(rengar);
         TestAssert.Equal(9, Stacks150(rengar, "RengarTrophyStacks"), "nine trophies");
         TestAssert.Near(speed + 25.0, rengar.Speed, 1.0, "+25 movement speed from six trophies");
