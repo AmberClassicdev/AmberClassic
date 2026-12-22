@@ -1161,7 +1161,7 @@ public sealed class BrainSeats
             Dead = !unit.Alive,
             Lane = unit.MinionLane switch { "L" => 0, "C" => 1, "R" => 2, _ => -1 },
             Position = unit.Position,
-            Radius = unit.CombatRadius,
+            Radius = HitRadius.Of(unit),
             Class = unit.Kind == EntityKind.Hero ? BrainBuilds.ClassOf(unit.ChampionName) : null,
             Champion = unit.Kind == EntityKind.Hero ? unit.ChampionName : null,
             RoleLane = unit.Kind == EntityKind.Hero ? BotController.RoleLaneIndex(unit.ChampionName)

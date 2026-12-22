@@ -3,6 +3,7 @@ using Amberline.Core;
 using Amberline.Core.Buffs;
 using Amberline.Scripting.Lua;
 using Amberline.Simulation.Buffs;
+using Amberline.Simulation.Combat;
 using LuaValue = Amberline.Scripting.Lua.LuaValue;
 
 namespace Amberline.Simulation.Ai;
@@ -108,7 +109,7 @@ public sealed partial class LuaAiInstance
             var first = UnitOf(args, 0);
             var second = UnitOf(args, 1);
             if (first is null || second is null) return new[] { LuaValue.Of(float.MaxValue) };
-            return new[] { LuaValue.Of(Math.Max(0.0, Distance(first.Position, second.Position) - first.CombatRadius - second.CombatRadius)) };
+            return new[] { LuaValue.Of(Math.Max(0.0, Distance(first.Position, second.Position) - HitRadius.Of(first) - HitRadius.Of(second))) };
         });
 
         // GetAmImmovable(): Leashed asks it where a monster that cannot reach its target gives up (TimerAttack) and where one that
