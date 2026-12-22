@@ -4,11 +4,11 @@ namespace Amberline.Simulation.Combat;
 public sealed partial class CombatService
 {
     /// <summary>
-    /// Whether a single-target spell's damage to a champion or a minion calls the lane minions for help. Recorded 1.0.0.132 games (20 December 2026,
-    /// 60 Summoner's Rift games): when the recording player hit an enemy champion with spells only (no basic attack in the 2 s before), 27 to 47 % of
-    /// the enemy minions nearby that were hitting something else turned on the player within 3 s, against 7 % with no hit and 41 % with a basic
-    /// attack. Area and persistent spells already called for help; the line now lets single-target spells call too. Probable, not proven: the
-    /// games do not say which spells were single-target.
+    /// Whether a single-target spell's damage to a champion or a minion calls the lane minions for help: no. Recorded 1.0.0.132 games (22 December
+    /// 2026, 235 Summoner's Rift games), the share of the hit champion's minions nearby that turned on the aggressor within the next seconds: 14 % after
+    /// a targeted spell alone (108 cases), 56 % after a basic attack (210; 50 % for the same players), 26 % after another spell (1 100) and 6 %
+    /// with no hit (517). The measurement of 20 December that turned this on (27 to 47 %) mixed targeted spells with area ones. Area and
+    /// persistent spells keep calling. The 8 points between a targeted spell and no hit are not explained.
     /// </summary>
-    private const bool SingleTargetSpellsCallLaneHelp = true;
+    private const bool SingleTargetSpellsCallLaneHelp = false;
 }

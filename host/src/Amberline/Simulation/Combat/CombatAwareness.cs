@@ -60,7 +60,8 @@ public sealed partial class CombatService
                 _hooks.IsActionBlocked(responder) ||
                 responder.AnyBuffOrStatus(buff => buff.Type is BuffType.Fear or BuffType.Taunt || buff.Payload.IgnoreCallForHelp) ||
                 !IsTargetable(owner, responder)) continue;
-            var reach = TurretRules.IsFountainTurret(responder)
+            var reach = TurretRules.IsFountainTurret(responder) ||
+                        TurretRules.HelpUsesAttackReach && TurretRules.IsLaneTurret(responder)
                 ? AttackReach(responder, owner) : responder.AttackRange + owner.Radius;
             if (DistanceSquared(responder.Position, owner.Position) > reach * reach) continue;
             var current = responder.AttackTarget is uint id ? _world.Get(id) : null;

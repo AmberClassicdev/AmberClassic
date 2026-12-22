@@ -309,8 +309,10 @@ public sealed partial class CombatService : IEndOfGameEngine
             // swing sent yet, another target, or a 0x39 since) is a BasicAttackPos (0x1D) with the attacker's position, and the next swings at
             // the same target are 0x0D (98 % of the champions' 0x0D; 21 252 of the turrets'). A lane minion, camp monster or pet gets one
             // 0x1D when it starts on a target and nothing more until the 0x39 that ends it: 0 0x0D for 722 000 minion attacks. Its client
-            // starts the same attack again every period on its own (obj_AI_Minion, CombatPackets.StopAttack); a crit or a miss, which the
-            // repeat cannot show, is sent.
+            // starts the same attack again every period on its own (obj_AI_Minion, CombatPackets.StopAttack). A crit, a miss or a dodge inside
+            // the series sends no packet either: all but 3 of the critical or missed 0x1D recorded for minions and monsters follow a 0x39, and the
+            // damage packets show 472 crits, 19 misses and 86 dodges of monsters (3 misses and 102 dodges of minions) inside a series whose
+            // only packet was a normal swing (22 December 2026). Pets were not measured: theirs is still sent.
             var newSeries = !attacker.ClientAttackArmed || attacker.ClientSwingTargetNetId != target.NetId;
             var clientRepeats = attacker.UnitType is not (UnitType.Hero or UnitType.Turret);
             // Recorded games: the extra time byte is 0 or below (champions: 0 in 51 %, -1 to -4 hundredths in 47 %). Read as the swing's
@@ -318,7 +320,8 @@ public sealed partial class CombatService : IEndOfGameEngine
             var extra = -attacker.AttackLateSeconds;
             // A script's chain attack (Sivir's Ricochet) leaves as a cast instead (ICombatHooks.SendAttackAsCast); a miss or dodge keeps
             // the 0x0D.
-            var repeatedByClient = clientRepeats && !newSeries && result.Outcome == BasicAttackOutcome.Normal;
+            var recordedSeries = attacker is { UnitType: UnitType.Minion, MinionType: not null } or { Kind: EntityKind.Neutral };
+            var repeatedByClient = clientRepeats && !newSeries && (result.Outcome == BasicAttackOutcome.Normal || recordedSeries);
             if (!repeatedByClient && (attacker.UnitType != UnitType.Hero || result.Outcome is not (BasicAttackOutcome.Normal or BasicAttackOutcome.Critical) ||
                 !(sentAsCast = _hooks.SendAttackAsCast(attacker, target, missileNetId))))
             {

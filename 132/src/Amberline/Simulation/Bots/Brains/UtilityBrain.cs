@@ -4002,7 +4002,7 @@ public sealed partial class UtilityBrain : IBrain
 
     /// <summary>
     /// AsheSpiritOfTheHawk (1.0.0.132): a location missile (speed 1400, cast range 2500-5500 by rank) whose end adds AsheSpiritOfTheHawkBubble,
-    /// a 1000-radius sight bubble at that point for 8 s; it deals no damage. It is not cast at a hero already in sight (CastSpells skips it).
+    /// a 1000-radius sight bubble at that point for 5 s; it deals no damage. It is not cast at a hero already in sight (CastSpells skips it).
     /// Here, an enemy champion that was in sight within 1500 of Ashe and went out of it 0.3-3 s ago (into a brush, behind a wall, out of
     /// range): the hawk goes to the brush point it vanished into (RememberBrush) or where it was last seen, unless it was recalling or died.
     /// </summary>

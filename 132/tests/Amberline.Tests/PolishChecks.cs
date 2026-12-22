@@ -843,6 +843,25 @@ public static class PolishChecks
         TestAssert.Equal(attacker.NetId, minion.AttackTarget!.Value);
     }
 
+    /// <summary>Recorded 1.0.0.132 games (TurretRules.HelpUsesAttackReach): a lane turret answers a call for help up to its whole attack reach.</summary>
+    [Check("polish.turret-help-reaches-the-attack-reach")]
+    public static void TurretHelpReachesTheAttackReach()
+    {
+        foreach (var (offset, answers) in new[] { (-1.0, true), (1.0, false) })
+        {
+            var m = new Match(); var attacker = m.Hero(0); var victim = m.Hero(1);
+            var turret = m.Runtime.World.Entities.Values.First(e => e.Team == Team.Chaos && TurretRules.IsLaneTurret(e));
+            turret.Position = victim.Position; turret.Protected = false;
+            var reach = CombatService.AttackReach(turret, attacker);
+            TestAssert.Near(750.0 + turret.Radius + attacker.CombatRadius, reach, 1e-9, "the recorded reach");
+            victim.Position = turret.Position + new Position2(780, 0);
+            attacker.Position = turret.Position + new Position2(reach + offset, 0);
+            TestAssert.True(m.Runtime.Combat.ApplyHit(attacker.NetId, victim.NetId, 10, DamageType.True, DamageSourceKind.Basic));
+            TestAssert.Equal(answers, turret.HelpTarget == attacker.NetId || turret.AttackTarget == attacker.NetId,
+                $"an aggressor {offset:+0;-0} from the attack reach");
+        }
+    }
+
     [Check("polish.attack-reveal-timeout")]
     public static void AttackReveal()
     {
