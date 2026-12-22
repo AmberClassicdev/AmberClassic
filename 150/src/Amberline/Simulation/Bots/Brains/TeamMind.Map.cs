@@ -379,7 +379,9 @@ public sealed partial class TeamMind
             // to the middle and back within thirty seconds, and took neither.
             var score = Worth(s, lane.Next.Kind == UnitKind.Turret && Along(lane.Route, s.Position) > 0.75) / (done + 12.0) * (s.Id == _press ? arrive < 5.0 ? 3.0 : _steady ? 2.5 : 1.6
                 // One down, the next of its lane is the same siege.
-                : lane.Id == _pressLane && o.Time < _pressUntil + 8.0 && arrive < 10.0 ? 2.0 : 1.0) * (sure || finish ? 1.0 : part);
+                : lane.Id == _pressLane && o.Time < _pressUntil + 8.0 && arrive < 10.0 ? 2.0
+                // And one it already stands at is worth more than its time says: nobody has to walk.
+                : _steady && arrive < 5.0 ? 1.5 : 1.0) * (sure || finish ? 1.0 : part);
             if (score <= bestScore) continue;
             (best, bestLane, bestScore, team, _ending) = (s, lane.Id, score, going.Select(g => g.Unit).ToList(), end);
         }
