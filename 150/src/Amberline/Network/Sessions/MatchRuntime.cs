@@ -257,7 +257,9 @@ public sealed class MatchRuntime : IDisposable
     }
 
     /// <summary>Runs one source-ordered simulation step through the real driver.</summary>
-    public void Tick(double dt)
+    /// <param name="dt">Game time to run.</param>
+    /// <param name="owedSeconds">Game time the server loop owes the wall clock when it calls, dt included; null when no wall clock drives the match (tools, checks).</param>
+    public void Tick(double dt, double? owedSeconds = null)
     {
         if (!double.IsFinite(dt) || dt < 0.0)
             throw new ArgumentOutOfRangeException(nameof(dt));
@@ -271,13 +273,22 @@ public sealed class MatchRuntime : IDisposable
         }
         const double maximumStep = 1.0 / 30.0;
         const double epsilon = 1e-12;
+        // What the match still owes the wall clock after each step: the debt the server loop came with, less the steps run, plus the time
+        // this call has taken so far (its packets leave when it returns).
+        var began = System.Diagnostics.Stopwatch.GetTimestamp();
+        void Run(double step)
+        {
+            owedSeconds -= step;
+            Delivery.Behind = owedSeconds is { } owed ? Math.Max(0.0, owed) + System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalSeconds : 0.0;
+            RunSimulationStep(step);
+        }
         while (dt > maximumStep + epsilon)
         {
-            RunSimulationStep(maximumStep);
+            Run(maximumStep);
             dt -= maximumStep;
         }
         if (dt > epsilon)
-            RunSimulationStep(dt);
+            Run(dt);
     }
 
     /// <summary>
@@ -307,7 +318,7 @@ public sealed class MatchRuntime : IDisposable
             return;
         SendShopEnabled();
         // The routes of units the server walked away from the clients' drawing go out again before this step's flush (RouteDrift).
-        RouteDrift.Step(dt);
+        RouteDrift.Step(dt, Delivery.Lateness, Delivery.CatchingUp);
         // Visibility is a source simulation phase. Flush it before the
         // lifecycle monitor so each fixed/remaining step gets one observer
         // refresh, one fidelity publication, and one lifecycle scan. The
