@@ -104,4 +104,23 @@ public static class GarenReworkChecks
         match.Advance(0.3);
         TestAssert.Near(spinning, match.Hero.Speed, spinning * 0.02, "full speed again once the minion is away");
     }
+
+    // Two clear cases in Riot's replays (1.0.0.151, one game): 0.8 of the speed with a bonus on him, not 0.2 taken off the sum of his bonuses.
+    [Check("authored150.garen-judgment-through-minions-is-a-multiplicative-slow")]
+    public static void JudgmentThroughMinionsWithABonus()
+    {
+        using var match = Arena();
+        match.Foe.Position = new Position2(9000, 7000);
+        var plain = match.Hero.Speed;
+        match.Hero.Inventory = [new(3086), null, null, null, null, null];
+        match.Runtime.HeroStats.Refresh(match.Hero);
+        match.Advance(0.3);
+        TestAssert.True(match.Hero.Speed > plain * 1.04, "Zeal's movement speed is on him");
+        TestAssert.True(match.Cast(2), "E accepted");
+        match.Advance(0.3);
+        var spinning = match.Hero.Speed;
+        LaneMinion(match, new Position2(7050, 7000));
+        match.Advance(0.3);
+        TestAssert.Near(spinning * 0.8, match.Hero.Speed, 0.2, "0.8 of his speed, bonuses included");
+    }
 }
