@@ -314,6 +314,12 @@ public sealed class BuffPayload
     /// </summary>
     public bool ClientActivationFx { get; set; }
     /// <summary>
+    /// 1.0.0.150: whether a renewal of this buff goes out as the count update (132 0x1F, 150 0x1C) or as the replace (132 0x32, 150 0x2F). Riot's
+    /// servers chose by the script's add type (150/151 replays): only <c>BUFF_REPLACE_EXISTING</c> renews by the replace; the exceptions are in
+    /// <c>BbBuffRuntime.RenewalByCount150</c>. Null for an add no script made: ReplicationDelivery chooses.
+    /// </summary>
+    public bool? RenewsByCount150 { get; set; }
+    /// <summary>
     /// Extra seconds the wire copy of this buff is given over its script's duration. A buff the script re-adds every
     /// period with <c>BUFF_RENEW_EXISTING</c> must never drop out of the client between two re-adds: the client's copy
     /// runs out at the add's duration, and a renewal for a slot whose stack list is already empty is a no-op in both
