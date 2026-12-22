@@ -14,7 +14,9 @@
 -- when BBSpotSeenByTeam150 says that team sees her spot. A stealthed enemy champion within range still reveals her (same page).
 -- Every enemy champion within 1000 carries EvelynnWarning from her, which draws the yellow or red eye above him for her client and the
 -- "!" over her (EvelynnWarning.lua). The 1000 is this file's choice: the wiki gives no distance for the yellow eye.
+-- Riot's servers replace her Run by Run2 with the buff and give it back with its end (11 replays of 1.0.0.151 and 152, skins 0, 1 and 3).
 OnBuffActivateBuildingBlocks = {
+  {Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Run", OverrideAnim = "Run2", OwnerVar = "Owner"}},
   -- Unbound, at her feet, aimed at nothing, as Riot's 1.0.0.151 traffic sends it (182 of 182; evelyn_invis_exit_cas.troy the same with FacesTarget, 183 of 183).
   {Function = BBGetUnitPosition, Params = {UnitVar = "Owner", PositionVar = "InPos"}},
   {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Nothing", PosVar = "InPos", EffectName = "evelyn_invis_cas.troy", Flags = 0, EffectIDVar = "In",
@@ -25,6 +27,7 @@ OnBuffActivateBuildingBlocks = {
   {Function = BBSetVarInTable, Params = {DestVar = "RingOn", DestVarTable = "InstanceVars", SrcValue = false}},
 }
 OnBuffDeactivateBuildingBlocks = {
+  {Function = BBClearOverrideAnimation, Params = {ToOverrideAnim = "Run", OwnerVar = "Owner"}},
   {Function = BBGetUnitPosition, Params = {UnitVar = "Owner", PositionVar = "OutPos"}},
   {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Nothing", PosVar = "OutPos", EffectName = "evelyn_invis_exit_cas.troy", Flags = 0, EffectIDVar = "Out",
     TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
