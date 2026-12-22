@@ -37,6 +37,9 @@
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Spells\Bb\BbNativeHandlers.Movement.cs" />
     <!-- 1.0.0.150 copy: a follow dash ends on the followed unit (back distance 0 in Riot's 150 replays), not at the body shell. -->
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Movement\FollowDashArrival.cs" />
+    <!-- 1.0.0.150 copy: a route the client's update bends off a standing unit stays on floor (MovementSystem.BendOnFloor.cs): the bend reads no
+         cell and led champions through the Twisted Treeline nexus. -->
+    <Compile Remove="$(HostRoot)src\Amberline\Simulation\Movement\MovementSystem.ExeHost.cs" />
     <!-- 1.0.0.150 copy: a homing missile follows SpellData*MissileAccel (Syndra's Unleashed Power, SyndraRSpell). -->
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Spells\Bb\BbSpellProjectile.cs" />
     <!-- 1.0.0.150 copy: the capture guardian shoots OdinGuardianSpellAttack; the team attacks it took in 132 are not in the 150 client. -->
