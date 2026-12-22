@@ -1476,7 +1476,7 @@ public static class CombatChecks
             TestAssert.Equal(rest, turret.Armor,
                 "OnBuffDeactivate puts the 150 back eight seconds after that search");
             minion.Position = near; // returns between searches
-            // The search runs once a second on the turret's own pass, whose phase follows its net id (SpellSystem.FirstPassStep).
+            // The search runs once a second on the turret's own pass, whose phase follows its net id (SpellSystem.StepSelfUpdate).
             Advance(1.3);
             TestAssert.Equal(open, turret.Armor, "the next TickRate 1.0 search picks it up");
             minion.Alive = false;
