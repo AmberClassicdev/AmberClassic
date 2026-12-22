@@ -89,6 +89,13 @@ public sealed partial class UtilityBrain
     private void MindFight(Observation o, ref double bestAllin, ref double bestTrade)
     {
         if (!Minded(o) || _call.Stance == TeamMind.Stance.None) return;
+        if (BreakChannel(o, out var channeller))
+        {
+            if (OwnGuess.Contains(RetreatWhy)) { _scores[(int)Option.Retreat] = 0.0; RetreatWhy = ""; }
+            bestAllin = 0.92;
+            _allinTarget = channeller!.Id;
+            return;
+        }
         var me = o.Self.Unit;
         var hp = me.HealthFraction;
         var edge = ReadEdge(o);
@@ -114,7 +121,7 @@ public sealed partial class UtilityBrain
                 {
                     if (e.Dead || !e.Targetable || e.Kind != UnitKind.Hero) continue;
                     var away = Math.Max(0.0, Distance(e.Position, me.Position) - Strike(e));
-                    if (away > 900.0 || (UnderEnemyTurret(o, e.Position, 0.0) && !(edge > 0.6 && hp > 0.5) && !Dive(o, e))) continue;
+                    if (away > 900.0 || OffPoint(o, e) || (UnderEnemyTurret(o, e.Position, 0.0) && !(edge > 0.6 && hp > 0.5) && !Dive(o, e))) continue;
                     if (o.Lanes.Count == 3 && Distance(e.Position, o.EnemyFountain) < 1500.0) continue;
                     // A hero getting away for nothing is let go: only one it catches, one held, or one busy with a teammate.
                     var gone = away > 150.0 && !e.Immobile && e.Path.Count > 0 && e.MoveSpeed >= me.MoveSpeed - 10.0 &&
