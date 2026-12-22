@@ -201,7 +201,7 @@ public static class BbMalzaharChecks
         TestAssert.True(match.Cast(2, match.Foe), "Malefic Visions is accepted");
         match.Advance(4.7);     // on the match's 0.26 s pass
         var hits = HitsOn(match, "Foe");
-        TestAssert.Equal(8, hits.Count, "eight ticks: one every 0.45 seconds for four seconds");
+        TestAssert.True(hits.Count == 8, "eight ticks: one every 0.45 seconds for four seconds: " + string.Join(" ", hits.Select(h => h.At.ToString("0.00"))));
         var expected = Mitigated(CurseDamage[0] + 0.1 * ap, match.Foe.SpellBlock);
         foreach (var hit in hits)
             TestAssert.Near(expected, hit.Dealt, 0.05, "each tick is 10 plus 0.1 ability power, before resistance");

@@ -30,6 +30,7 @@ public static partial class ChampionLiveRegressionChecks
         var spot = new Position2(zyra.Position.X + 500.0, zyra.Position.Z);
         annie.Position = new Position2(spot.X + 300.0, spot.Z);
         RealHealth150(match, annie);
+        match.Runtime.Tick(0.5); // the first pass of her character script gives the charges
         TestAssert.True(Cast150(match, zyra, 1, spot), "a seed is planted");
         match.Runtime.Tick(0.3);
         TestAssert.Equal(1, WithBuff150(match, "ZyraSeed").Count, "one seed");
@@ -61,6 +62,7 @@ public static partial class ChampionLiveRegressionChecks
         var zyra = match.Hero(0);
         var annie = match.Hero(1);
         annie.Position = new Position2(zyra.Position.X + 700.0, zyra.Position.Z);
+        match.Runtime.Tick(0.5); // the first pass of her character script gives the charges
         TestAssert.True(Cast150(match, zyra, 1, new Position2(zyra.Position.X + 300.0, zyra.Position.Z + 30.0)), "a seed is planted");
         match.Runtime.Tick(0.3);
         RealHealth150(match, annie);
@@ -87,6 +89,7 @@ public static partial class ChampionLiveRegressionChecks
         var spot = new Position2(zyra.Position.X + 500.0, zyra.Position.Z);
         annie.Position = new Position2(1000.0, 13000.0);
         RealHealth150(match, annie);
+        match.Runtime.Tick(0.5); // the first pass of her character script gives the charges
         TestAssert.True(Cast150(match, zyra, 1, spot), "a seed is planted");
         match.Runtime.Tick(0.3);
         TestAssert.True(Cast150(match, zyra, 0, new Position2(spot.X + 150.0, spot.Z)), "Deadly Bloom grows it");
@@ -112,6 +115,7 @@ public static partial class ChampionLiveRegressionChecks
         // Born with an enemy champion in reach (35 plants of 35): a first thorn at once, a bare missile, and a full period before the first cast.
         for (var slot = 0; slot < 2; slot++) zyra.SpellCooldowns[slot] = 0.0;
         zyra.Mana = zyra.MaxMana;
+        GiveSeed150(match, zyra);
         TestAssert.True(Cast150(match, zyra, 1, new Position2(spot.X, spot.Z + 200.0)), "another seed");
         Run(0.3);
         TestAssert.True(Cast150(match, zyra, 0, new Position2(spot.X + 150.0, spot.Z + 200.0)), "Deadly Bloom grows it");
@@ -128,18 +132,32 @@ public static partial class ChampionLiveRegressionChecks
     private static bool PlantCameUp150(List<string> lines, string plant) =>
         lines.Any(l => l.Contains("PlayAnimation") && l.Contains($"[{plant}]") && l.Contains("len 16 "));
 
+    /// <summary>Lets the recharge give one more seed.</summary>
+    private static void GiveSeed150(Match match, Entity zyra)
+    {
+        match.Runtime.Tick(0.5);
+        int Charges() => zyra.Buffs.First(b => b.Name == "ZyraSeedCharge").Stacks;
+        var had = Charges();
+        for (var t = 0; t < 40 && Charges() <= had && had < 3; t++) match.Runtime.Tick(0.5);
+        TestAssert.True(had == 3 || Charges() == had + 1, "the recharge gives a seed: " + Charges());
+    }
+
     [Check("scripting.authored150-zyra-w-has-two-charges")]
     public static void ZyraWCharges()
     {
         using var match = new Match("Zyra", Team.Order, enemyChampion: "Annie");
         var zyra = match.Hero(0);
         match.Hero(1).Position = new Position2(1000.0, 13000.0);
+        match.Runtime.Tick(0.5);
+        // Learnt with one charge (Riot's ammunition count is one more); the second comes with the recharge.
+        TestAssert.Equal(2, zyra.Buffs.First(b => b.Name == "ZyraSeedCharge").Stacks, "one charge when learnt");
+        GiveSeed150(match, zyra);
         TestAssert.True(Cast150(match, zyra, 1, new Position2(zyra.Position.X + 300.0, zyra.Position.Z)), "first seed");
         match.Runtime.Tick(0.5);
         TestAssert.True(Cast150(match, zyra, 1, new Position2(zyra.Position.X + 300.0, zyra.Position.Z + 200.0)), "second seed");
         match.Runtime.Tick(0.5);
         TestAssert.Equal(2, WithBuff150(match, "ZyraSeed").Count, "two seeds");
-        TestAssert.True(zyra.SpellCooldowns[1] > 5.0, "then the slot waits for a charge: " + zyra.SpellCooldowns[1]);
+        TestAssert.False(Cast150(match, zyra, 1, new Position2(zyra.Position.X + 300.0, zyra.Position.Z - 200.0)), "no charge left");
     }
 
     [Check("scripting.authored150-zyra-r-damages-then-knocks-up")]
@@ -159,6 +177,12 @@ public static partial class ChampionLiveRegressionChecks
         var lifted = -1.0;
         for (var i = 0; i < 90 && lifted < 0; i++) { match.Runtime.Tick(1.0 / 30.0); if (HasBuff150(annie, "ZyraBrambleZoneKnockUp")) lifted = i / 30.0; }
         TestAssert.True(lifted > 1.5 && lifted < 2.0, "the vines snap as the carrier ends, 1170 / 650 = 1.8 s after the cast: " + lifted);
+        var air = 0;
+        while (air < 90 && HasBuff150(annie, "ZyraBrambleZoneKnockUp")) { match.Runtime.Tick(1.0 / 30.0); air++; }
+        TestAssert.Near(1.63, air / 30.0, 0.14, "1.5 s in the air and up to the next buff pass, as Riot's server sent it (1.5 to 1.7)");
+        match.Runtime.Delivery.Flush();
+        foreach (var (effect, times) in new[] { ("Zyra_r_outer", 6), ("Zyra_r_inner", 0), ("Zyra_ult_unit_ground_tar", 2), ("Global_Stun", 1) })
+            TestAssert.Equal(times, match.Captures[0].Packets.Count(packet => BbM3.EffectNamed(packet, effect)), effect);
     }
 
     private static string ZyraSlot150(Match match, Entity zyra, int slot) =>
@@ -258,12 +282,12 @@ public static partial class ChampionLiveRegressionChecks
         using var match = new Match("Zyra", Team.Order, enemyChampion: "Annie");
         var zyra = match.Hero(0);
         match.Hero(1).Position = new Position2(1000.0, 13000.0);
-        var vars = (match.Runtime.Dependencies.ChampionDispatcher.FindModule("Zyra") as Amberline.Simulation.Spells.Bb.BbChampionModule)!.CharVars(zyra);
         Position2? first = null;
         for (var i = 0; i < 5; i++)
         {
-            vars["SeedCharges"] = 2.0;
-            zyra.SpellCooldowns[1] = 0.0;
+            // The recharge is longer than a fifth of a seed's life: the charge is given by hand.
+            match.Runtime.Tick(0.5);
+            zyra.Buffs.First(buff => buff.Name == "ZyraSeedCharge").Stacks = 3;
             var spot = new Position2(zyra.Position.X + 300.0, zyra.Position.Z - 400.0 + i * 200.0);
             first ??= spot;
             TestAssert.True(Cast150(match, zyra, 1, spot), $"seed {i + 1}");
@@ -284,6 +308,7 @@ public static partial class ChampionLiveRegressionChecks
         var spot = new Position2(zyra.Position.X + 500.0, zyra.Position.Z);
         annie.Position = new Position2(spot.X + 300.0, spot.Z);
         RealHealth150(match, annie);
+        match.Runtime.Tick(0.5); // the first pass of her character script gives the charges
         TestAssert.True(Cast150(match, zyra, 1, spot), "a seed is planted");
         match.Runtime.Tick(0.3);
         TestAssert.True(Cast150(match, zyra, 0, new Position2(spot.X + 150.0, spot.Z)), "Deadly Bloom grows it");

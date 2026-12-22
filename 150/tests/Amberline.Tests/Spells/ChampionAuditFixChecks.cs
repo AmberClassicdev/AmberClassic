@@ -82,7 +82,7 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Near(5, ally.Experience, 0, "NID-04: immediate grant includes the 500-unit boundary");
         Advance(match, 4.8);
         TestAssert.Near(5, ally.Experience, 0);
-        Advance(match, .3);
+        Advance(match, .5);     // on the match's 0.26 s pass
         TestAssert.Near(10, ally.Experience, 0, "five-second grant");
         ally.Level = hero.Level; Advance(match, 5);
         TestAssert.Near(10, ally.Experience, 0, "equal-level ally is excluded");

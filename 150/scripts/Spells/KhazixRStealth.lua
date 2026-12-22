@@ -9,7 +9,7 @@ OnBuffActivateBuildingBlocks = {
   {Function = BBPushCharacterFade, Params = {TargetVar = "Owner", FadeAmount = 0.1, fadeTime = 0, IDVar = "ID", IDVarTable = "InstanceVars"}},
   {Function = BBSetStatus, Params = {TargetVar = "Owner", SrcValue = true, Status = SetStealthed}},
   {Function = BBSetStatus, Params = {TargetVar = "Owner", SrcValue = true, Status = SetGhosted}},
-  {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", PosVar = "Owner", EffectName = "khazix_r_self_cas.troy", Flags = 0, EffectIDVar = "Skin", EffectIDVarTable = "InstanceVars", TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
+  {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", PosVar = "Owner", EffectName = "khazix_r_self_cas.troy", Flags = 0, EffectIDVar = "Skin", EffectIDVarTable = "InstanceVars", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN,
     UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
 }
 OnBuffDeactivateBuildingBlocks = {

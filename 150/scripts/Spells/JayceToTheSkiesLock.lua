@@ -5,6 +5,8 @@ BuffOnMoveEndBuildingBlocks = {
   -- Two stops at the landing, flags 2 then 3: Riot's 150/151 servers send both (63 of the 65 flat leaps of the replays).
   {Function = BBUnlockAnimation, Params = {OwnerVar = "Owner", Blend = false}},
   {Function = BBUnlockAnimation, Params = {OwnerVar = "Owner", Blend = true}},
+  -- The reticle goes at the landing (65 of 65 in the 151 replays, 0.4 s after the cast).
+  {Function = BBSpellEffectRemove, Params = {EffectIDVar = "Reticle", EffectIDVarTable = "CharVars"}},
   {Function = BBGetSpellEffect, Params = {DestVar = "Radius", DataField = "CastRadiusSecondary", SpellName = "JayceToTheSkies"}},
   {Function = BBGetSpellEffect, Params = {DestVar = "BaseDamage", Effect = 1, SpellName = "JayceToTheSkies", LevelVar = "Level", LevelVarTable = "InstanceVars"}},
   {Function = BBGetSpellCoefficient, Params = {DestVar = "ADRatio", Coefficient = 1, SpellName = "JayceToTheSkies"}},

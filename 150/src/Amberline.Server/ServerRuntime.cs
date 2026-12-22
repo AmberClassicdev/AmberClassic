@@ -409,6 +409,8 @@ public sealed class ServerRuntimeHost
             // Clicks whose route left at once, and clicks whose answer waited for the step (ReplicationDelivery.SendClickRoute).
             ["click_routes"] = Amberline.Network.Replication.ReplicationDelivery.ClickRoutesSent - window.ClickRoutes,
             ["click_routes_held"] = Amberline.Network.Replication.ReplicationDelivery.ClickRoutesHeld - window.ClickRoutesHeld,
+            // Instant casts whose packets left at once (MatchRuntimeNetwork.SendInstantCast).
+            ["instant_casts"] = MatchRuntimeNetwork.InstantCastsSent - window.InstantCasts,
             ["alloc_mb"] = Math.Round((GC.GetTotalAllocatedBytes(precise: true) - window.Allocated) / 1048576.0, 1),
             ["heap_mb"] = Math.Round(GC.GetTotalMemory(false) / 1048576.0, 1),
             ["units"] = world.Count,
@@ -425,7 +427,7 @@ public sealed class ServerRuntimeHost
         public int Steps, StepsOverBudget, Gc0, Gc1, Gc2;
         public double StepMs, StepMaxMs, PumpMs, PumpMaxMs;
         public TimeSpan GcPause;
-        public long Allocated, ExeHostCalls, RouteResyncs, RouteLargeGaps, ClickRoutes, ClickRoutesHeld;
+        public long Allocated, ExeHostCalls, RouteResyncs, RouteLargeGaps, ClickRoutes, ClickRoutesHeld, InstantCasts;
         public double ExeHostMs;
         public double[] PhaseMs = new double[4];
 
@@ -437,6 +439,7 @@ public sealed class ServerRuntimeHost
             ExeHostMs = Amberline.Simulation.Movement.ExeHostTiming.Milliseconds, ExeHostCalls = Amberline.Simulation.Movement.ExeHostTiming.Calls,
             RouteResyncs = Amberline.Network.Replication.RouteDrift.Resyncs, RouteLargeGaps = Amberline.Network.Replication.RouteDrift.LargeGaps,
             ClickRoutes = Amberline.Network.Replication.ReplicationDelivery.ClickRoutesSent, ClickRoutesHeld = Amberline.Network.Replication.ReplicationDelivery.ClickRoutesHeld,
+            InstantCasts = MatchRuntimeNetwork.InstantCastsSent,
             PhaseMs = [.. Enum.GetValues<StepPhaseTiming.Phase>().Select(StepPhaseTiming.Milliseconds)],
         };
 
