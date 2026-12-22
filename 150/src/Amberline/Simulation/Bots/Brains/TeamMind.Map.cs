@@ -83,13 +83,13 @@ public sealed partial class TeamMind
             }
             foreach (var s in o.Structures)
             {
-                if (s.Dead || s.Guardian || (s.RoleLane != lane.Id && lanes.Count > 1)) continue;
+                if (s.Dead || s.Guardian || s.Shrine || (s.RoleLane != lane.Id && lanes.Count > 1)) continue;
                 var along = Along(lane.Route, s.Position);
                 if (s.Team == _team) { if (lane.Own is null || along > Along(lane.Route, lane.Own.Position)) lane.Own = s; }
                 else if (lane.Next is null || along < Along(lane.Route, lane.Next.Position)) lane.Next = s;
             }
             // The lane is open: what is left of the base, its turrets before the nexus.
-            lane.Next ??= o.Structures.Where(s => s.Team != _team && !s.Dead && !s.Guardian && s.RoleLane < 0)
+            lane.Next ??= o.Structures.Where(s => s.Team != _team && !s.Dead && !s.Guardian && !s.Shrine && s.RoleLane < 0)
                 .OrderBy(s => s.Kind == UnitKind.Nexus ? 1 : 0).ThenBy(s => MinimalBrain.Distance(s.Position, o.OwnFountain)).FirstOrDefault();
             var meeting = lane.TheirMinions > 0 && lane.OurMinions > 0 ? (lane.Ours + lane.Theirs) / 2.0
                 : lane.TheirMinions > 0 ? lane.Theirs : lane.OurMinions > 0 ? lane.Ours : 0.45;
@@ -160,7 +160,7 @@ public sealed partial class TeamMind
     /// </summary>
     private void Hold(Observation o, List<UnitView> alive, List<LaneNow> lanes, Dictionary<uint, Orders> orders, HashSet<uint> free)
     {
-        foreach (var s in o.Structures.Where(s => s.Team == _team && !s.Dead && !s.Guardian)
+        foreach (var s in o.Structures.Where(s => s.Team == _team && !s.Dead && !s.Guardian && !s.Shrine)
                      .OrderByDescending(s => s.Kind == UnitKind.Nexus ? 3 : s.RoleLane < 0 ? 2 : s.Kind == UnitKind.Inhibitor ? 1 : 0))
         {
             var raiders = o.Enemies.Where(e => !e.Dead && MinimalBrain.Distance(e.Position, s.Position) < 1700.0).ToList();
