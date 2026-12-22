@@ -162,7 +162,7 @@ public static class BbB884VolibearChecks
     }
 
     // Batch 910 (owner, 19 November 2026: every moving unit takes the movement soft caps): at rank 5 VolibearE's -1.0 on a non-hero and the fear's
-    // slow take a minion's or a monster's raw speed to 0 (batch 900), and the lower soft cap leaves 110 + 0 / 2, so the unit walks its fear.
+    // slow take a minion's or a monster's raw speed to 0 (batch 900; near 0 in 1.0.0.150), and the lower soft cap leaves about 110, so the unit walks its fear.
     [Check("scripting.b910-volibear-rank-5-majestic-roar-leaves-minions-and-monsters-moving")]
     public static void RankFiveMajesticRoarLeavesNpcsMoving()
     {
@@ -190,7 +190,8 @@ public static class BbB884VolibearChecks
                 failures.Add($"{name}: not slowed and feared; buffs {Names(unit)}");
                 return;
             }
-            if (Math.Abs(unit.Speed - 110.0) > 1e-6) failures.Add($"{name}: speed {unit.Speed:0.###} under the rank-5 roar, expected 110");
+            // 1.0.0.150: a further 49 %, not 50 (Patches/VolibearE.lua), so 1 % x 0.6 of the raw speed is left above the 110 of the soft cap.
+            if (unit.Speed is <= 110.0 or > 112.0) failures.Add($"{name}: speed {unit.Speed:0.###} under the rank-5 roar, expected just over 110");
             var from = unit.Position;
             match.Advance(1.5);
             var moved = Math.Sqrt(Math.Pow(unit.Position.X - from.X, 2) + Math.Pow(unit.Position.Z - from.Z, 2));
