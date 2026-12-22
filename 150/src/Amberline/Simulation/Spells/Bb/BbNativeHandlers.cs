@@ -1842,8 +1842,6 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         if (!Spells.Effects.IsReferenceReady(unit)) return;
         var loop = Flag(call, "Loop", false);
         var scaleTime = Sum(call, "ScaleTime");
-        // A held unlock (batch 912) goes out first: the client refuses a play while it still holds the lock.
-        Spells.ReleaseHeldUnlock(unit);
         // NOT RETAIL: Riot150Standup is this project's parameter (the 150 client has no script natives to read a name from). It sets the
         // flag bit Riot's 150 server sends with Kha'Zix's standup clips (SpellPackets.PlayRiot150Standup).
         Spells.Effects.PlayAnimation(unit, name, loop: loop, lockAnimation: lockAnimation,
@@ -1851,15 +1849,9 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
             extraFlags: Flag(call, "Riot150Standup", false) ? SpellPackets.PlayRiot150Standup : 0u);
         if (loop && !lockAnimation && _host.Frame.Hook == "CharOnActivate" && unit.UnitType == UnitType.Hero)
             unit.ActivationLoops.Add((name, Flag(call, "Blend", true)));
-        // Batch 912: a locked clip that ends by itself (no loop, a playback time) is remembered for the timed unlock below.
-        if (!loop && lockAnimation && scaleTime > 0.0) _lockedClips[unit.NetId] = (Spells.CurrentTime + scaleTime, unit.AnimationSerial);
-        else _lockedClips.Remove(unit.NetId);
         // Reconstruction (batch 476): a looped play by a channel's hook is that channel's loop (BbScriptChannels.NoteLoop).
         if (loop) _host.Channels.NoteLoop(unit);
     }
-
-    // Batch 912: the last scripted locked clip that ends by itself, per unit: its end and the AnimationSerial right after its play.
-    private readonly Dictionary<uint, (double End, uint Serial)> _lockedClips = new();
 
     private void UnlockAnimation(BbCall call)
     {
@@ -1869,20 +1861,9 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         // So the unlock is also that rest write (BbBuffRuntime.WriteStatus), before the wire guard: a hold must not outlive an unlock nobody sees.
         _host.Buffs.WriteStatus(unit, BbSetStatus.SetCanAttack, true, _host.HasFrame ? _host.Frame.Buff : null, _host.HasFrame ? _host.Frame.Hook : "");
         if (!Spells.Effects.IsReferenceReady(unit)) return;
-        // Batch 912 (owner, 19 November 2026: "After using Ahri W it cancels the animation after ~0.5s"): the timed unlock of the
-        // UnlockAnimation buff (AhriFoxFire adds it for 0.25 s under a 0.71 s Spell2) is held while that clip still plays and the unit
-        // stands idle: the 132 client's 0x2B always stops the clip (batch 912's client runs of 0x02, 0x03 and 0x00), so it goes out with the
-        // first order, cast or scripted play instead (SpellSystem.ReleaseHeldUnlock), and a unit left alone plays the clip to its end, as the
-        // 2011 Ahri spotlight shows. A unit walking or attacking is unlocked at once, as before; so is every other unlock (a dash's end).
-        // Reconstruction: the retail server's unlock is server code (the 126 client's copy of it sends the stop at once and fades the clip).
-        if (_host.HasFrame && _host.Frame is { Hook: "OnBuffDeactivate", Buff.Name: "UnlockAnimation" } && _lockedClips.Remove(unit.NetId, out var clip) &&
-            clip.Serial == unit.AnimationSerial && Spells.CurrentTime < clip.End - 0.05 && unit.Alive &&
-            unit.Waypoints.Count == 0 && unit.Target is null && unit.ForcedMove is null && unit.AttackTarget is null && unit.PendingCast is null)
-        {
-            unit.AnimationLocked = false;
-            Spells.HoldUnlock(unit, clip.End);
-            return;
-        }
+        // 1.0.0.150: the timed unlock of the UnlockAnimation buff goes out when it runs, over an idle unit too. The 132 server held it while the
+        // clip played (batch 912, Fox-Fire cut at 0.5 s), at a time when the blend bit was written inverted and a blended unlock cut the clip
+        // (SpellPackets.StopAnimation). Riot's 150/151 servers sent it for all 455 Fox-Fire gestures, 0 to 0.52 s after the cast.
         // The unlock native clears the animation lock (the 0x2B unlock the dashes already use).
         Spells.Effects.StopAnimation(unit, Flag(call, "Blend", true));
     }
