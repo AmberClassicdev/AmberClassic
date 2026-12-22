@@ -375,10 +375,11 @@ public static class BuffLifecycleChecks
 
         // Batch 910: every moving unit takes the movement soft caps (BuffLifecycle.RecomputeMovementSpeed); this fixture's 100 is below 220,
         // so each speed reads 110 + raw / 2.
-        var expectedSlowed = HeroStatCalculator.ApplyMovementSoftCaps(100.0 * (1.0 + 0.20) * (1.0 + 0.15) *
-                             (1.0 - 0.40) * (1.0 - 0.20 * 0.35));
+        // 1.0.0.150: the additive slow joins the haste's sum, a lone multiplicative one keeps its whole strength (MovementSpeedCalculator).
+        var expectedSlowed = HeroStatCalculator.ApplyMovementSoftCaps(100.0 * (1.0 + 0.20 - 0.40) * (1.0 + 0.15) *
+                             (1.0 - 0.20));
         TestAssert.Near(expectedSlowed, npc.Speed, 1e-9,
-            "NPC movement uses additive haste, independent multipliers, and 35 percent slow stacking");
+            "NPC movement sums the additive stat, haste and slow, and multiplies the multiplicative one");
         TestAssert.True(npc.MovementSpeedBaseline is 100.0,
             "the first movement effect captures the unmodified NPC speed");
         TestAssert.Equal(4, context.Effects.Events.Count(value => value == "movement-speed:51"),
@@ -443,7 +444,7 @@ public static class BuffLifecycleChecks
         var crippleTarget = context.Entity(62, EntityKind.Minion, UnitType.Minion, Team.Order);
         var secondSlow = context.Lifecycle.AddBuff(crippleTarget, "SecondSlow",
             BuffType.Slow, 10.0, caster.NetId,
-            new BuffPayload { MoveSpeedPercent = -0.20 })!;
+            new BuffPayload { MoveSpeedMult = -0.20 })!;
         var cripple = context.Lifecycle.AddBuff(crippleTarget, "Cripple",
             BuffType.CombatDehancer, 10.0, caster.NetId, new BuffPayload
             {

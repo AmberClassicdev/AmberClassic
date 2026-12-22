@@ -122,7 +122,7 @@ public static class SelfPlayChecks
             string Text(string engine, int fallen) => $$"""
                 { "outcome": "natural", "winner": "Order", "duration_seconds": 900, "kills": { "Order": 3, "Chaos": 20 }, "movement_engine": "{{engine}}",
                   "towers_taken": { "Order": 1, "Chaos": 0 },
-                  "structures_down": { "Order": { "Turret": 2, "Inhibitor": 0, "Nexus": 0 }, "Chaos": { "Turret": 4, "Inhibitor": 1, "Nexus": {{fallen}} } },
+                  "structures_lost": { "Order": 2, "Chaos": 5 }, "nexus_lost": { "Order": 0, "Chaos": {{fallen}} },
                   "teams": { "Order": { "GoldEarned": 30000 }, "Chaos": { "GoldEarned": 32000 } } }
                 """;
             File.WriteAllText(file, Text("client", 1));

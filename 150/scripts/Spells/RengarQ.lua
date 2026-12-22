@@ -48,5 +48,10 @@ SelfExecuteBuildingBlocks = {
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "RengarQBuff", BuffAddType = BUFF_REPLACE_EXISTING,
       StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1, Duration = 5, BuffVarsTable = "NextBuffVars",
       TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+  -- The plain cast's cooldown runs from the hit or the end of the buff (RengarQBuff.lua).
+  { Function = BBIf, Params = { Src1Var = "Empowered", Src1VarTable = "CharVars", Value2 = 1, CompareOp = CO_NOT_EQUAL }, SubBlocks = {
+    { Function = BBSetSlotSpellCooldownTimeVer2, Params = { Src = 0, SlotNumber = 0, SlotType = SpellSlots, SpellbookType = SPELLBOOK_CHAMPION,
+        OwnerVar = "Owner", BroadcastEvent = false } },
+  } },
   { Function = BBSetVarInTable, Params = { DestVar = "Empowered", DestVarTable = "CharVars", SrcValue = 0 } },
 }
