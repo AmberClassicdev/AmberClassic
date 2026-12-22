@@ -342,10 +342,12 @@ public sealed partial class TeamMind
                 // Not one who stands at their turret, nor one who goes for more than is lost here, unless he is at hand (Hold).
                 if (OrdersOf(u.Id) is { Kind: Errand.Press or Errand.Boss } busy && (!basic && MinimalBrain.Distance(u.Position, busy.At) < 2500.0 ||
                         busy.Kind == Errand.Press && _pressWorth >= (basic ? Worth(s, false) : 1.0) && eta > 8.0 && s.Kind != UnitKind.Nexus)) continue;
+                // Against a group, everyone at hand comes; for the rest, no more than it takes.
+                if (won && (raid.Count < 3 || eta > 6.0)) break;
                 held.Add(Strength(u));
                 sent.Add(u);
                 // Those who came for it stay for it unless it goes badly.
-                if (Odds(held) >= (On(u, Errand.Defend, s.Id) ? 0.05 : 0.25)) { won = true; break; }
+                won = won || Odds(held) >= (On(u, Errand.Defend, s.Id) ? 0.05 : 0.25);
             }
             if (sent.Count == 0 || !won && !basic) continue;
             var lane = s.RoleLane >= 0 ? s.RoleLane : lanes.OrderBy(l => MinimalBrain.Distance(PointAt(l.Route, Along(l.Route, raid[0].Position)), raid[0].Position)).First().Id;

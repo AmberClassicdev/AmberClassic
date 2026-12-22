@@ -205,6 +205,34 @@ public static partial class BrainChecks
         TestAssert.True(mind.OrdersOf(Me).Kind != TeamMind.Errand.Press, "not into five, with two of ours down");
     }
 
+    [Check("brain.team-mind-defends-as-one")]
+    public static void TeamMindDefendsAsOne()
+    {
+        // Three of them come down the middle to our turret there; four of ours stand by the next lane.
+        var o = AfterLanes();
+        var turret = Turret(800, Team.Order, 2500);
+        (turret.RoleLane, turret.Targetable) = (1, true);
+        o.Structures.Add(turret);
+        var four = o.Allies.Append(o.Self.Unit).ToList();
+        for (var i = 0; i < 4; i++) (Grown(four[i]).Position, four[i].MoveSpeed) = (new Position2(2400 + 60 * i, 1900), 330);
+        for (var i = 0; i < 3; i++) o.Enemies.Add(Grown(Hero((uint)(77 + i), 4700 + 30 * i, health: 600)));
+        var mind = new TeamMind(Team.Order, null);
+        mind.See(o);
+        var order = mind.OrdersOf(Me);
+        TestAssert.Equal((TeamMind.Errand.Defend, 800u, "meet"), (order.Kind, order.Target, order.Why), "called before the turret is struck");
+        TestAssert.True(order.At.X < 2000 && Math.Abs(order.At.Z) < 1, $"to a place behind it ({order.At.X:0}, {order.At.Z:0})");
+        foreach (var u in four) u.Position = new Position2(1500, 0);
+        o.Time += 1.0;
+        mind.See(o);
+        TestAssert.Equal("defend", mind.OrdersOf(Me).Why, "together there, they go in");
+        // Two against five give an outer turret up.
+        for (var i = 3; i < 5; i++) o.Enemies.Add(Grown(Hero((uint)(77 + i), 4700 + 30 * i, health: 600)));
+        o.Allies[0].Dead = o.Allies[1].Dead = true;
+        var few = new TeamMind(Team.Order, null);
+        few.See(o);
+        TestAssert.True(few.OrdersOf(Me).Kind != TeamMind.Errand.Defend, "nobody dies for an outer turret");
+    }
+
     [Check("brain.team-mind-ends-the-game")]
     public static void TeamMindEndsTheGame()
     {
