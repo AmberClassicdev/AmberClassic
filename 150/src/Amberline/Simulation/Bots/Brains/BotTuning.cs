@@ -93,6 +93,14 @@ public sealed record BotTuning
     /// </summary>
     public bool TeamMind { get; init; } = true;
     public double FightRead { get; init; } = 0.4;
+    /// <summary>
+    /// ARAM's stance (<c>TeamMind.Abyss.cs</c>), in heroes' worth the fight is expected to win: the team goes in at Engage, stays in down to Keep
+    /// and falls back to its turret at Leave. Spend: the gold with which a bot nearly dead goes down fighting (0: never).
+    /// </summary>
+    [Tunable(-0.5, 1.2)] public double AbyssEngage { get; init; } = 0.2;
+    [Tunable(-1.2, 0.4)] public double AbyssKeep { get; init; } = -0.5;
+    [Tunable(-2.5, -0.2)] public double AbyssLeave { get; init; } = -1.2;
+    [Tunable(0.0, 2500.0)] public double AbyssSpend { get; init; } = 900.0;
     /// <summary>1.0.0.150 (22 December 2026): the team shares its bots out over the lanes' waves (TeamMind.Waves.cs); false: it walks as one group.</summary>
     public bool Waves { get; init; } = true;
     /// <summary>
