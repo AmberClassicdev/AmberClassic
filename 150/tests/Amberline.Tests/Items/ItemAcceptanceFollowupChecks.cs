@@ -141,6 +141,7 @@ public static class ItemAcceptanceFollowupChecks
                 TestAssert.Near(usesMana ? 0 : 50, hero.Mana, 1e-9, context + " activation");
                 TestAssert.Near(1, hero.Health, 1e-9);
                 runtime.Buffs.TickBuffs(hero, 4);
+                runtime.Buffs.TickBuffs(hero, 0.25); // A buff whose end falls on a pass ends on the next one.
                 TestAssert.Near(usesMana ? Math.Min(hero.MaxMana, 375) : 50,
                     hero.Mana, 1e-9, context + " revival");
                 TestAssert.Near(Math.Min(hero.MaxHealth, 751), hero.Health, 1e-9,

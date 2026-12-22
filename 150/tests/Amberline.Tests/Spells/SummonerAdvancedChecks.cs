@@ -33,6 +33,7 @@ public static partial class SummonerAdvancedChecks
             // Summoner's Insight shortens the channel to 3.5 (the 132 TargetExecute's utilityMastery == 1 branch), so the buff
             // runs out inside this step and its OnBuffDeactivate writes the completed cooldown after the step's own decrement.
             Tick(runtime, 3.5);
+            Tick(runtime, 0.25); // The channel's end falls on a pass: its buff ends on the next one.
             TestAssert.Equal("SummonerTeleport", hero.SummonerSpells[slot]);
             TestAssert.Near(255, hero.SummonerCooldowns[slot], 1e-9,
                 "the 132 completion is 300 * (1 - Mastermind's 0.15); no 132 talent writes 126's TeleportCooldownBonus 5");
@@ -261,6 +262,7 @@ public static partial class SummonerAdvancedChecks
         Tick(resolveRuntime, 0.25);
         TestAssert.Near(baseSpeed, resolved.Speed, 1e-9,
             "Revive speed returns to base at twelve seconds");
+        Tick(resolveRuntime, 0.25); // Its end falls on a pass: the buff, with nothing left to give, ends on the next one.
         TestAssert.False(resolved.Buffs.Any(buff => buff.Name == "SummonerReviveSpeedBoost"),
             "Revive speed buff expiry");
 
