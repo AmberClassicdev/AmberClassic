@@ -113,7 +113,9 @@ public sealed class SelfPlay
     private readonly SelfPlayMode _mode;
     private readonly double _minutes;
     private readonly int _series, _jobs;
+    /// <summary>What the games depend on besides their settings: the simulation's code and the server's own scripts.</summary>
     private readonly string _build;
+    private readonly string _scripts;
     private readonly string? _journal;
     private readonly ConcurrentDictionary<string, SelfPlayGame> _known = new();
     private readonly object _writing = new();
@@ -122,7 +124,23 @@ public sealed class SelfPlay
     private SelfPlay(SelfPlayMode mode, double minutes, int series, int jobs, string? journal)
     {
         (_mode, _minutes, _series, _jobs, _journal) = (mode, minutes, series, jobs, journal);
-        _build = BuildId();
+        // The scripts as they are now, for every game of the run: a checkout that moves on halfway would mix two servers in one series.
+        var scripts = Environment.GetEnvironmentVariable("AMBERLINE_AUTHORED_SCRIPTS");
+        if (string.IsNullOrEmpty(scripts) || !Directory.Exists(scripts)) throw new ArgumentException("AMBERLINE_AUTHORED_SCRIPTS must name the server's scripts folder (150/scripts)");
+        _scripts = Directory.CreateTempSubdirectory("selfplay-scripts-").FullName;
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => { try { Directory.Delete(_scripts, true); } catch (IOException) { } };
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        hash.AppendData(File.ReadAllBytes(typeof(BotTuning).Assembly.Location));
+        foreach (var file in Directory.EnumerateFiles(scripts, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+        {
+            var (name, bytes) = (Path.GetRelativePath(scripts, file), File.ReadAllBytes(file));
+            var copy = Path.Combine(_scripts, name);
+            Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+            File.WriteAllBytes(copy, bytes);
+            hash.AppendData(Encoding.UTF8.GetBytes(name));
+            hash.AppendData(bytes);
+        }
+        _build = Convert.ToHexString(hash.GetHashAndReset())[..12];
         if (journal is null || !File.Exists(journal)) return;
         foreach (var line in File.ReadLines(journal))
             try
@@ -131,17 +149,6 @@ public sealed class SelfPlay
             }
             // The last line of a run that was cut off may be half written.
             catch (JsonException) { }
-    }
-
-    /// <summary>What the games depend on besides their settings: the simulation's code and the server's own scripts.</summary>
-    private static string BuildId()
-    {
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        hash.AppendData(File.ReadAllBytes(typeof(BotTuning).Assembly.Location));
-        if (Environment.GetEnvironmentVariable("AMBERLINE_AUTHORED_SCRIPTS") is { Length: > 0 } scripts && Directory.Exists(scripts))
-            foreach (var file in Directory.EnumerateFiles(scripts, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
-                hash.AppendData(File.ReadAllBytes(file));
-        return Convert.ToHexString(hash.GetHashAndReset())[..12];
     }
 
     // ---- One game ----
@@ -167,6 +174,7 @@ public sealed class SelfPlay
             foreach (var name in draw.Roster) start.ArgumentList.Add(name);
             // The version under test is the profiles', never a file or switch of this machine's.
             foreach (var name in new[] { "AMBERLINE_BOT_TUNING", "AMBERLINE_BOT_TRACE" }) start.Environment.Remove(name);
+            start.Environment["AMBERLINE_AUTHORED_SCRIPTS"] = _scripts;
             using var process = Process.Start(start)!;
             // Killed when the run no longer needs the game, or after half an hour (a match that hangs).
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
@@ -350,8 +358,21 @@ public sealed class SelfPlay
                 Say("NOT CONFIRMED on the control draws: the start's settings stay");
                 return 0;
             }
+            // Winning against itself may be no more than a way round its own faults: the new settings must hold against another player too.
+            var stranger = start with { TeamMind = false };
+            Say($"stranger: the new settings and the start's each play {control} pairs of the same draws against bots without a team's mind");
+            var gains = play.Pairs("control", 0, Enumerable.Repeat((found.Best, stranger), control)).Select(ScoreOf).ToList()
+                .Zip(play.Pairs("control", 0, Enumerable.Repeat((start, stranger), control)).Select(ScoreOf).ToList(), (now, before) => now - before).OfType<double>().ToList();
+            var (low, high) = SelfPlayStatistics.Interval(gains);
+            Say($"stranger: {gains.Count} draws, the new settings score {F(SelfPlayStatistics.Mean(gains))} more than the start's (95 %: {F(low)} to {F(high)})");
+            if (SelfPlayStatistics.Mean(gains) < 0.0)
+            {
+                Say("NOT CONFIRMED against another player: the start's settings stay");
+                return 0;
+            }
             var changes = new JsonObject();
             foreach (var knob in knobs.Where(k => k.Value(start) != k.Value(found.Best))) changes[knob.Name] = knob.Value(found.Best);
+            Say("Before keeping it, say what each change does in a real situation and whether a good player would do the same (150/tools/selfplay/README.md)");
             Say($"CONFIRMED: \"{basis}@{mode.Name}\": {changes.ToJsonString()}");
             if (write is not null) Write(write, $"{basis}@{mode.Name}", changes);
             return 0;

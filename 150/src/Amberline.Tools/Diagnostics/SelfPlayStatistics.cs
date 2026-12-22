@@ -38,9 +38,9 @@ public static class SelfPlayStatistics
     /// <summary>The 95 % interval of the mean of pairs whose number was fixed beforehand (Student's t).</summary>
     public static (double Low, double High) Interval(IReadOnlyList<double> pairs)
     {
-        if (pairs.Count < 2) return (-1.0, 1.0);
+        if (pairs.Count < 2) return (double.NegativeInfinity, double.PositiveInfinity);
         var half = Student95(pairs.Count - 1) * Math.Sqrt(Variance(pairs) / pairs.Count);
-        return (Math.Max(-1.0, Mean(pairs) - half), Math.Min(1.0, Mean(pairs) + half));
+        return (Mean(pairs) - half, Mean(pairs) + half);
     }
 
     /// <summary>The two-sided 95 % point of Student's t (Cornish-Fisher; within 0.01 from 5 degrees of freedom, the table below it).</summary>
