@@ -69,8 +69,10 @@ TargetExecuteBuildingBlocks = {
     { Function = BBSpellBuffAdd, Params = { TargetVar = "Attacker", AttackerVar = "Attacker", BuffName = "NautilusAnchorDrag", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Internal, Duration = 1, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0, IsHiddenOnClient = true } },
   } },
 }
--- The release's data gives this line a range of 25000 (the anchor's reach is CastRangeDisplayOverride); the line is ended here where
--- NautilusAnchorDrag aimed it (CharVars.AnchorStart, AnchorLength), at the wall or at full reach.
+-- The release's data gives this line a range of 25000 (the anchor's own reach is in NautilusAnchorDrag). The line ends where NautilusAnchorDrag
+-- aimed it, at the wall or at full reach: every unit whose centre the anchor passes before that point is hit, one right against the wall too,
+-- and none past it.
+LineMissileEndsAtTargetPoint150 = 1
 SpellOnMissileUpdateBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "AnchorHit", Src1VarTable = "CharVars", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
     -- The first update is the throw itself: he holds from here until the anchor lands.
@@ -78,12 +80,12 @@ SpellOnMissileUpdateBuildingBlocks = {
       { Function = BBSetVarInTable, Params = { DestVar = "AnchorThrown", DestVarTable = "CharVars", SrcValue = 1 } },
       { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "NautilusFacingFix", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Internal, Duration = 1, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0, IsHiddenOnClient = true } },
     } },
-    { Function = BBDistanceBetweenPoints, Params = { DestVar = "Flown", Point1Var = "MissilePosition", Point2Var = "AnchorStart",
-        Point2VarTable = "CharVars" } },
-    { Function = BBIf, Params = { Src1Var = "Flown", Src2Var = "AnchorLength", Src2VarTable = "CharVars", CompareOp = CO_GREATER_THAN_OR_EQUAL },
-      SubBlocks = {
+  } },
+}
+-- The anchor reached its end and hit no unit.
+SpellOnMissileEndBuildingBlocks = {
+  { Function = BBIf, Params = { Src1Var = "AnchorHit", Src1VarTable = "CharVars", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
       { Function = BBSetVarInTable, Params = { DestVar = "AnchorHit", DestVarTable = "CharVars", SrcValue = 1 } },
-      { Function = BBDestroyMissile, Params = { MissileIDVar = "MissileNetworkID" } },
       { Function = BBSpellBuffRemove, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "NautilusFacingFix" } },
     { Function = BBIf, Params = { Src1Var = "AnchorWall", Src1VarTable = "CharVars", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
       { Function = BBSetVarInTable, Params = { DestVar = "Destination", DestVarTable = "NextBuffVars", SrcVar = "AnchorEnd",
@@ -128,8 +130,8 @@ SpellOnMissileUpdateBuildingBlocks = {
     } },
     { Function = BBElse, Params = {}, SubBlocks = {
       -- The miss effect stands on the ground under the hook (Riot's 1.0.0.151 replays: Nautilus_Q_impact_miss 0 above the ground, 10 of 10);
-      -- MissilePosition is at the line's flight height, where BBSpellEffectCreate now raises an unbound effect.
-      { Function = BBGetGroundHeight, Params = { QueryPosVar = "MissilePosition", GroundPosVar = "End" } },
+      -- MissileEndPosition is at the line's flight height, where BBSpellEffectCreate now raises an unbound effect.
+      { Function = BBGetGroundHeight, Params = { QueryPosVar = "MissileEndPosition", GroundPosVar = "End" } },
       { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "NautilusSkin" } },
       { Function = BBIf, Params = { Src1Var = "NautilusSkin", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
         { Function = BBSpellEffectCreate, Params = { EffectName = "Nautilus_Q_impact_miss_submarine.troy", BindObjectVar = "Nothing", PosVar = "End", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
@@ -144,6 +146,5 @@ SpellOnMissileUpdateBuildingBlocks = {
         { Function = BBSpellEffectCreate, Params = { EffectName = "nautilus_q_impact_miss.troy", BindObjectVar = "Nothing", PosVar = "End", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
       } },
     } },
-  } },
   } },
 }

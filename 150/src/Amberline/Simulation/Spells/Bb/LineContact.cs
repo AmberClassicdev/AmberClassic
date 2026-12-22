@@ -26,13 +26,19 @@ internal sealed class LineContact
 
     private HashSet<uint> _ahead = new();
 
-    /// <summary>The units met between <paramref name="start"/> and <paramref name="end"/>, in the order the head reaches them. Called once a step.</summary>
-    public IReadOnlyList<Entity> Met(IEnumerable<Entity> units, Position2 start, Position2 end, double width, Func<Entity, bool> admits)
+    /// <summary>The line turned back: a unit that was past its end is behind the return, not a unit that walked past the head.</summary>
+    public void Turn() => _ahead.Clear();
+
+    /// <summary>
+    /// The units met between <paramref name="start"/> and <paramref name="end"/>, in the order the head reaches them, each with its distance from
+    /// <paramref name="start"/> along the line. Called once a step.
+    /// </summary>
+    public IReadOnlyList<(Entity Unit, double Along)> Met(IEnumerable<Entity> units, Position2 start, Position2 end, double width, Func<Entity, bool> admits)
     {
         var dx = end.X - start.X;
         var dz = end.Z - start.Z;
         var length = Math.Sqrt(dx * dx + dz * dz);
-        if (length <= 1e-9) return Array.Empty<Entity>();
+        if (length <= 1e-9) return Array.Empty<(Entity, double)>();
         var ahead = new HashSet<uint>();
         var met = new List<(Entity Unit, double Along)>();
         foreach (var unit in units)
@@ -50,6 +56,6 @@ internal sealed class LineContact
             met.Add((unit, along));
         }
         _ahead = ahead;
-        return met.OrderBy(item => item.Along).ThenBy(item => item.Unit.NetId).Select(item => item.Unit).ToArray();
+        return met.OrderBy(item => item.Along).ThenBy(item => item.Unit.NetId).ToArray();
     }
 }
