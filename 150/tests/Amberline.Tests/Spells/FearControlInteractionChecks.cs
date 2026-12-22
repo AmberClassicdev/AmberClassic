@@ -141,9 +141,13 @@ public static partial class ChampionLiveRegressionChecks
             var box = runtime.World.Entities.Values.Single(unit =>
                 unit.Kind == EntityKind.ShacoBox);
             var born = ShacoScriptSupport.Born(runtime, box);
-            // Monsoon pushes when its 0.25 s windup ends: press it a windup earlier than the push is wanted (the box is awake at 2 s).
-            for (var tick = 0; tick < 50 && runtime.Combat.CurrentTime - born < 1.70 - 1e-8; tick++)
-                runtime.Tick(.05);
+            // Monsoon pushes when its 0.25 s windup ends: press it a windup and a step before the box's waking pass, the first of its own passes
+            // (every 8 steps, the first of them 0 to 7 steps after its creation) at or past 2 s of life, while the victim still is in its reach.
+            for (var step = 0; step < 10 && double.IsInfinity(runtime.Spells.SelfUpdateNextAt(box)); step++) runtime.Tick(1.0 / 30.0);
+            var waking = runtime.Spells.SelfUpdateNextAt(box);
+            TestAssert.True(double.IsFinite(waking), $"{team}: the box has its own passes");
+            while (waking - born < 2.0 - 1e-6) waking += 8.0 / 30.0;
+            while (runtime.Combat.CurrentTime < waking - 0.30 - 1e-6) runtime.Tick(1.0 / 30.0);
             TestAssert.False(ShacoScriptSupport.IsAwake(box),
                 $"{team}: box has not awakened before Monsoon");
             match.Cast(2, 3, janna);
