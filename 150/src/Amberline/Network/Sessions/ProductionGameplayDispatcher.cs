@@ -527,6 +527,8 @@ internal sealed class ProductionGameplayDispatcher
                     if (!request.Value.IsSummoner && request.Value.Slot < SpellSystem.ChampionSlotCount &&
                         !_spells.CanUseSpell(context.Hero, request.Value.Slot, _spells.CurrentTime).Allowed)
                         return false;
+                    // 1.0.0.150: a charged spell's key can be let go while its press waits here; that release is kept for the charge it starts.
+                    if (!request.Value.IsSummoner) _spells.NoteChargePress(context.Hero, request.Value.Slot);
                     Hold(context, click: false);
                     return true;
                 }
@@ -592,7 +594,9 @@ internal sealed class ProductionGameplayDispatcher
             }
             if (SpellWindup.IsWindingUp(hero, settled: true)) continue;
             ReleaseHeld(hero);
-            Dispatch(held);
+            _spells.ReplayingHeldPress = true;
+            try { Dispatch(held); }
+            finally { _spells.ReplayingHeldPress = false; }
         }
     }
 
