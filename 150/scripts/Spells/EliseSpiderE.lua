@@ -5,6 +5,8 @@
 -- with EliseSpiderEIndicator again. Cast on an enemy she came down 0.80 to 1.04 s after the cast in those games; an EliseSpiderEDescent
 -- cast before the 3rd tick waited for it.
 OnBuffActivateBuildingBlocks = {
+  -- Idle1 is the hanging clip Ult_D while the buff lasts (Riot's servers, four games of 1.0.0.150 among ten: 146 of 148 buffs).
+  { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Idle1", OverrideAnim = "Ult_D", OwnerVar = "Owner" } },
   { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "InstanceVars", DestVar = "Start", SrcVar = "Now" } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "InstanceVars", DestVar = "Hidden", SrcValue = 0 } },
@@ -67,6 +69,7 @@ BuffOnUpdateActionsBuildingBlocks = {
   } },
 }
 OnBuffDeactivateBuildingBlocks = {
+  { Function = BBClearOverrideAnimation, Params = { ToOverrideAnim = "Idle1", OwnerVar = "Owner" } },
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Dragline", EffectIDVarTable = "InstanceVars" } },
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Indicator", EffectIDVarTable = "InstanceVars" } },
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "SpiderIndicator", EffectIDVarTable = "InstanceVars" } },
