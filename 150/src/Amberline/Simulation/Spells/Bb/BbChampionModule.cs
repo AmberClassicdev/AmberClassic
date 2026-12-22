@@ -1033,6 +1033,9 @@ public sealed class BbChampionModule : IChampionSpellModule
         // 0x04 bit, and Riot's server sent them with that bit alone and the record's own times, 0.125 / 0.5 (557 of 557, 150/151 replays).
         var announcedAsAttack = swingReplacement && !child.ForceCastingOrChannelling;
         var total = announcedAsAttack ? Math.Max(data.CastDelay, _data.DesignerTotalTime(data)) : data.TotalTime;
+        // An Instacast replacement names its record's cast time too, though its hit lands with the answer: Trundle's Rabid Bite (TrundleQ) 0.25 / 1.0,
+        // 329 of 329 in the 150 to 152 replays, the damage at the same instant (166 of 167).
+        var announcedCastTime = announcedAsAttack ? data.CastTime : data.CastDelay;
         SpellCastInfo Announce(uint missileId, Position3 at, Position3 end, IReadOnlyList<SpellCastTarget> targets)
         {
             // the reveal routine runs at the cast on the list the packet carries (the instant-cast call site serves the child
@@ -1046,7 +1049,7 @@ public sealed class BbChampionModule : IChampionSpellModule
             // beside LeonaZenithBlade's 12.48 = 13 x 0.96, LuluQMissile 0: 150/151 replays). Ours wrote 0.
             return Channelled(script, new(SpellSystem.ProtocolHash(name), hero.NetId, rank, hero.NetId, missileId, at, end, targets,
                 (float)ChildRecordCooldown(hero, data, rank), 0.0f, extraSlot,
-                ChampionSpellSupport.Raised(Ground(system, launchFrom), child.CastHeight), 1.0f, (float)data.CastDelay, 0.0f, (float)total, 0.0f)
+                ChampionSpellSupport.Raised(Ground(system, launchFrom), child.CastHeight), 1.0f, (float)announcedCastTime, 0.0f, (float)total, 0.0f)
                 {
                     Flags = (byte)((child.ForceCastingOrChannelling ? ChannellingFlag : (byte)0) |
                                    (child.OverrideCastPosition ? OverrideCastPositionFlag : (byte)0) |
