@@ -188,7 +188,9 @@ public static class Authored150DravenChecks
         TestAssert.True(hits.Count == 1, $"one hit ({string.Join(" | ", match.Log.Hits)})");
         TestAssert.Near(210, hits[0].Raw, 1.0, "210 + 0.5 bonus AD (no bonus) at rank 5");
         TestAssert.True(Buff(match.Foe, "DravenDoubleShotMissile") is not null, "the foe is slowed");
-        TestAssert.True(match.Foe.Position.Z > 7100, $"the foe is pushed off the line (z {match.Foe.Position.Z:0})");
+        // Riot's 1.0.0.150/151 servers: 170 square to the line of the throw, to the side the unit stands on.
+        TestAssert.Near(7210, match.Foe.Position.Z, 6.0, "the foe is pushed 170 off the line");
+        TestAssert.Near(7500, match.Foe.Position.X, 6.0, "and not along it");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 
