@@ -171,4 +171,112 @@ public static partial class BrainChecks
         mind.See(hidden);
         TestAssert.Equal(400.0, hidden.Structures[0].Health, "out of sight it keeps the health it was last seen with");
     }
+
+    [Check("brain.team-150-treeline-shares-the-altars")]
+    public static void TheTeamSendsOneBotToEachAltar()
+    {
+        Observation Map10(double time, bool foes = false)
+        {
+            var o = Rift(hp: 1.0, at: 3000);
+            o.Map = GameMaps.TwistedTreeline2012;
+            o.Time = time;
+            o.Lanes.Clear();
+            o.SideLanes[0] = [new(0, 3000), new(10000, 3000)];
+            o.SideLanes[2] = [new(0, -3000), new(10000, -3000)];
+            o.Self.Unit.Position = new Position2(3000, 2500);
+            o.Allies.Add(Ally(2, 3000, -2500));
+            var jungler = Ally(3, 3500, 900);
+            jungler.Jungler = true;
+            o.Allies.Add(jungler);
+            o.Altars.Add(new AltarView { Index = 0, Position = new Position2(3500, 0), LockedUntil = 120 });
+            if (foes) { o.Enemies.Add(Hero(88, 3600, health: 2500)); o.Enemies.Add(Hero(89, 3700, health: 2500)); }
+            return o;
+        }
+        int[] Sent(Observation o)
+        {
+            var mind = new TeamMind(Team.Order, null);
+            mind.See(o);
+            return [.. new uint[] { Me, 2, 3 }.Select(mind.AltarOf)];
+        }
+        TestAssert.True(Sent(Map10(300)).SequenceEqual([-1, -1, 0]), "the jungler beside it, and nobody else");
+        TestAssert.True(Sent(Map10(60)).All(a => a < 0), "nobody long before it opens");
+        TestAssert.True(Sent(Map10(300, foes: true)).All(a => a < 0), "nobody into a fight that is lost");
+        // The laner whose own turret has a wave of theirs at it clears the wave.
+        var wave = Map10(700);
+        wave.Allies.RemoveAt(1);
+        TestAssert.True(Sent(wave).Contains(0), "a laner goes for it with a quiet lane");
+        foreach (var (id, z) in new[] { (971u, 2500.0), (972u, -2500.0) })
+        {
+            var turret = Turret(id, Team.Order, 2500);
+            turret.Position = new Position2(2500, z);
+            wave.Structures.Add(turret);
+            for (var i = 0u; i < 3; i++)
+                wave.Minions.Add(new UnitView { Id = id * 10 + i, Kind = UnitKind.Minion, Team = Team.Chaos, Position = new Position2(3000, z), Health = 400, MaxHealth = 400 });
+        }
+        TestAssert.True(Sent(wave).All(a => a < 0), "not with their wave at his turret");
+        var ours = Map10(300);
+        ours.Altars[0].Owner = Team.Order;
+        TestAssert.True(Sent(ours).All(a => a < 0), "nobody to their own");
+        var person = Map10(300);
+        person.Allies[0].Player = true;
+        person.Allies[0].Position = new Position2(3500, 100);
+        TestAssert.True(Sent(person).All(a => a < 0), "a person on it takes it");
+    }
+
+    [Check("brain.team-150-treeline-comes-home-and-keeps-its-siege")]
+    public static void TheTeamComesHomeToAnOpenBaseAndKeepsItsLane()
+    {
+        // Two lanes, each with one turret of theirs; one inhibitor of ours down or not; two of them on their way to our nexus.
+        Observation Map10(double time, bool open, bool coming, double top, double bottom)
+        {
+            var o = Rift(hp: 1.0, at: 7000);
+            o.Map = GameMaps.TwistedTreeline2012;
+            o.Time = time;
+            o.Lanes.Clear();
+            o.SideLanes[0] = [new(0, 3000), new(10000, 3000)];
+            o.SideLanes[2] = [new(0, -3000), new(10000, -3000)];
+            o.Self.Unit.Position = new Position2(5000, 0);
+            o.Allies.Add(Ally(2, 5000, 100));
+            o.Allies.Add(Ally(3, 5000, -100));
+            foreach (var (id, lane, z, health) in new[] { (901u, 0, 3000.0, top), (902u, 2, -3000.0, bottom) })
+            {
+                var turret = Turret(id, Team.Chaos, 7000);
+                (turret.Position, turret.RoleLane, turret.Visible, turret.Health) = (new Position2(7000, z), lane, true, health);
+                o.Structures.Add(turret);
+            }
+            o.Structures.Add(new UnitView { Id = 903, Kind = UnitKind.Nexus, Team = Team.Order, Position = new Position2(0, 0), Health = 5000, MaxHealth = 5000 });
+            o.Structures.Add(new UnitView { Id = 904, Kind = UnitKind.Inhibitor, Team = Team.Order, Position = new Position2(500, 3000), RoleLane = 0, Dead = open, Health = 3000, MaxHealth = 3000 });
+            if (coming) { o.Enemies.Add(Hero(88, 2600, health: 600)); o.Enemies.Add(Hero(89, 2700, health: 600)); }
+            return o;
+        }
+        var mind = new TeamMind(Team.Order, null);
+        mind.See(Map10(1200, open: true, coming: true, 1300, 1300));
+        TestAssert.True(mind.AllHome, "two of them near an open base call everyone");
+        TestAssert.True(new uint[] { Me, 2, 3 }.All(id => mind.OrdersOf(id).Kind == TeamMind.Errand.Defend), "all three defend it");
+        mind = new TeamMind(Team.Order, null);
+        mind.See(Map10(1200, open: false, coming: true, 1300, 1300));
+        TestAssert.False(mind.AllHome, "not while the inhibitors stand");
+
+        // The one alone in their open base, its nexus nearly down: he finishes it, the two others come home.
+        var race = Map10(1200, open: true, coming: true, 1300, 1300);
+        race.Structures.Add(new UnitView { Id = 905, Kind = UnitKind.Nexus, Team = Team.Chaos, Position = new Position2(10000, 0), Visible = true, Health = 200, MaxHealth = 5000 });
+        race.Structures.Add(new UnitView { Id = 906, Kind = UnitKind.Inhibitor, Team = Team.Chaos, Position = new Position2(9500, 3000), RoleLane = 0, Dead = true, Health = 3000, MaxHealth = 3000 });
+        race.Allies[0].Position = new Position2(9500, 0);
+        mind = new TeamMind(Team.Order, null);
+        mind.See(race);
+        TestAssert.False(mind.OrdersOf(2).Kind == TeamMind.Errand.Defend, "he stays and ends the game");
+        TestAssert.True(mind.OrdersOf(3).Kind == TeamMind.Errand.Defend, "the others defend");
+
+        // The bottom turret is the weaker one; a top turret struck a little lower does not turn the team round.
+        mind = new TeamMind(Team.Order, null);
+        var lanes = new HashSet<int>();
+        for (var second = 0; second < 20; second++)
+        {
+            mind.See(Map10(1200 + second, open: false, coming: false, second < 5 ? 1300 : 700, 800));
+            lanes.Add(mind.SiegeLaneNow);
+        }
+        TestAssert.True(lanes.SetEquals([2]), $"it keeps the bottom lane ({string.Join(",", lanes)})");
+        mind.See(Map10(1300, open: false, coming: false, 700, 800));
+        TestAssert.Equal(0, mind.SiegeLaneNow, "after a minute without progress it takes the weaker one");
+    }
 }

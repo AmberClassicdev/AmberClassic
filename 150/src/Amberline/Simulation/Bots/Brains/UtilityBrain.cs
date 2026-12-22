@@ -1681,7 +1681,8 @@ public sealed partial class UtilityBrain : IBrain
         if (_rest == Rest.Healing)
         {
             if (!home) _rest = Rest.Lane;
-            else if ((hp >= 0.92 && mana >= 0.8) || o.Time - _restSince > 20.0)
+            else if ((hp >= 0.92 && mana >= 0.8) || o.Time - _restSince > 20.0 ||
+                     (hp >= 0.6 && Minded(o) && (o.Mind!.AllHome || Guards(o)) && o.Mind.OrdersOf(me.Id).Kind == TeamMind.Errand.Defend))
             {
                 _rest = Rest.Lane;
                 _lastTrip = o.Time;
@@ -1750,6 +1751,15 @@ public sealed partial class UtilityBrain : IBrain
         // Nor on the way to a structure or a boss the team goes for: the gold is as good after it.
         if (shopping && !outOfMana && hp >= 0.4 && Minded(o) && _errand.Kind is TeamMind.Errand.Press or TeamMind.Errand.Boss &&
             Distance(_errand.At, me.Position) < 4000.0) shopping = false;
+        // Nor in the seconds a won fight has bought, nor as the team turns from one siege to the next: two dead, a turret at hand, and two of
+        // four went home in full health to spend their gold.
+        if (Minded(o) && _errand.Kind is TeamMind.Errand.Press or TeamMind.Errand.Boss) _siegedAt = o.Time;
+        if (shopping && !outOfMana && hp >= 0.4 && Minded(o) && o.Lanes.Count == 3 && !o.Mind!.Laning &&
+            (o.Mind.Lead > 0 && o.Mind.Window > 8.0 || o.Time - _siegedAt < 6.0)) shopping = false;
+        // 1.0.0.150 (22 December 2026): the whole Treeline team called to its open base: a Recall is sooner there than the walk from the far side
+        // (Ryze stood two minutes at their base while the three of them took his).
+        var called = Minded(o) && _errand.Kind == TeamMind.Errand.Defend && (o.Mind!.AllHome || Guards(o) && Distance(_errand.At, o.OwnFountain) < 4500.0);
+        if (called && Distance(me.Position, _errand.At) > 5500.0 && !o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1500.0)) shopping = true;
         // Nor home at all from a nexus about to fall.
         if (Minded(o) && _errand is { Kind: TeamMind.Errand.Press, Why: "end" } && Distance(_errand.At, me.Position) < 1800.0) (healAt, shopping) = (0.0, false);
         if (_rest == Rest.Lane && !home && (withdraw || hp < healAt || shopping) && !(partnerFighting && hp >= 0.35))
@@ -4787,6 +4797,8 @@ public sealed partial class UtilityBrain : IBrain
         }
         // As deep as the team's mind says it is safe with the enemies it sees.
         if (Minded(o) && _errand.Kind is TeamMind.Errand.Lane or TeamMind.Errand.Press && Progress(o, stand) > _errand.Depth) stand = LanePoint(o, _errand.Depth);
+        // Called to a defence: by the place it was given, not where its minions stand.
+        if (Guards(o) && Distance(stand, _errand.At) > 700.0) stand = _errand.At;
         if (Brawls(o)) stand = AbyssStand(o, front);
         // A hurt bot holds where it would not back off again.
         bool BacksOff(Position2 p) => Threat(o, p, 0) >= 1.3 * me.Health ||
@@ -4817,6 +4829,13 @@ public sealed partial class UtilityBrain : IBrain
         // Heimerdinger holds by his turrets, 250 behind their middle on his fountain's side, when they stand within 1500 of his spot.
         if (_option is Option.Group or Option.Farm && Heimer(o) && TurretNest(o) is { } nest && Distance(nest, stand) < 1500.0)
             stand = Toward(nest, o.OwnFountain, 250.0);
+        // The short way to it, and no wave on the way.
+        if (Guards(o) && _option is not (Option.Retreat or Option.Allin or Option.Trade) && Distance(_errand.At, me.Position) > 1200.0)
+        {
+            Task = "to-defend";
+            Move(o, _errand.At, acts);
+            return;
+        }
         switch (_option)
         {
             case Option.Retreat:
@@ -5505,7 +5524,7 @@ public sealed partial class UtilityBrain : IBrain
                 break;
             }
         }
-        if (selected is null && o.Jungler && (rift || Tt(o)) && (_plan == Plan.None || CampOnTheWay(o))) return Jungle(o, out trip);
+        if (selected is null && o.Jungler && (rift || Tt(o)) && (_plan == Plan.None || CampOnTheWay(o)) && !WaveCalls(o)) return Jungle(o, out trip);
         if (selected is null) { _camp = 0; return false; }
         // Danger and stalled approaches end the attempt; the next waits a minute.
         var friends = 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1600.0);
@@ -6089,7 +6108,8 @@ public sealed partial class UtilityBrain : IBrain
             Task = "escape";
             return true;
         }
-        if (o.Time >= JungleUntil)
+        // 1.0.0.150 (22 December 2026): the Treeline's camps come back in 50 s, a wave's worth each: with a team mind, taken all game.
+        if (o.Time >= JungleUntil && !(Tt(o) && Minded(o)))
         {
             if (_request is not null) { Say(o, "request-late", "Je suis avec l'equipe maintenant", "I'm with the team now", 20.0); _request = null; }
             _camp = 0;
@@ -6380,13 +6400,22 @@ public sealed partial class UtilityBrain : IBrain
     /// </summary>
     private bool CampOnTheWay(Observation o)
     {
-        if (!Tt(o) || !o.Jungler || _plan != Plan.Group || _planWhy is not ("lead" or "inhib" or "time")) return false;
+        if (!Tt(o) || !o.Jungler || _plan != Plan.Group ||
+            (Minded(o) ? _errand.Kind != TeamMind.Errand.Lane : _planWhy is not ("lead" or "inhib" or "time"))) return false;
         if (o.Enemies.Any(e => !e.Dead && (Distance(e.Position, o.Self.Unit.Position) < 1500.0 ||
                 o.Allies.Any(a => !a.Dead && Distance(e.Position, a.Position) < 1400.0)))) return false;
         double Until(Dictionary<int, double> times, int camp) => times.TryGetValue(camp, out var t) ? t : 0.0;
         return o.Camps.Any(c => c.Own && c.Index != o.DragonCamp && c.Index != o.BaronCamp && c.Walk is > 0.0 and < 2500.0 && o.Time >= c.BackAt &&
             o.Time >= Until(_checkedUntil, c.Index) && o.Time >= Until(_retryUntil, c.Index) && CampClearable(o, c.Index));
     }
+
+    /// <summary>
+    /// The lane phase over, the Treeline team sends its jungler to a wave that comes at our side with nobody else by it: three minions or more
+    /// take a turret down, a camp waits.
+    /// </summary>
+    private bool WaveCalls(Observation o) => Tt(o) && Minded(o) && !o.Mind!.Laning && _errand.Kind == TeamMind.Errand.Lane && Progress(o, _errand.At) < 0.45 &&
+        o.Minions.Count(m => !m.Dead && m.Team != o.Self.Unit.Team && Distance(m.Position, _errand.At) < 1200.0) >= 3 &&
+        !o.Allies.Any(a => !a.Dead && !a.Recalling && Distance(a.Position, _errand.At) < 1800.0);
 
     /// <summary>How early the jungler comes to a camp whose return its team timed.</summary>
     private const double CampEarly = 6.0;
