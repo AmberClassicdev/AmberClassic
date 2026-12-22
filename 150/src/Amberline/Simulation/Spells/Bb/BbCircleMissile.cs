@@ -150,7 +150,7 @@ internal sealed class BbCircleMissile : ISharedSpellProjectile
     /// (1 392 at creation, 114 refreshes) has X = 150 and Y the orb's angle round Diana (three angles 2.09 apart per cast), and the Crescent
     /// Strike arcs X = 480 (DianaArcThrow), 550/600 (Inner), 445/230 (Outer), Y the start's angle round the end point; the velocity is 0 at
     /// creation. The third float is not a number Riot set (0xE0FFFFFF, or stray bytes): 0 here. The 132 client built the orbit from the cast
-    /// info, and ours carried the launch tangent there (radius 0 or below 1): Teddy, 20 December, "the orbs of Diana's W and her Q are invisible".
+    /// info, and ours carried the launch tangent there (radius 0 or below 1): the project owner, 20 December, "the orbs of Diana's W and her Q are invisible".
     /// A refresh keeps the launch radius and angle (Riot: the angle less the age times the angular velocity), the age advancing the client.
     /// </summary>
     private Position3 OrbitOnWire => new(_launchRadius, _launchAngle, 0.0);

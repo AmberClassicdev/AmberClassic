@@ -232,7 +232,7 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.True(enemy.Health < health, "the Heartseeker child's strikes still land");
     }
 
-    // Patch 150 (Teddy, 20 December 2026: Fiora's R "not perfect in VFX / SFX"): a force-cast child with no missile (Fiora's FioraDanceStrike,
+    // Patch 150 (the project owner, 20 December 2026: Fiora's R "not perfect in VFX / SFX"): a force-cast child with no missile (Fiora's FioraDanceStrike,
     // ForceCastingOrChannelling, flags 0x04) reaches its caster's own client as its cast answer, as Riot's servers sent it (TF's card pre-attacks,
     // 1.0.0.154 player replay; Fiora's strikes in the 1.0.0.151 spectator replays), naming Fiora as its one target like every self-targeted cast
     // answer of Riot's. FioraDanceStatus hides her health bar for the dance and shows it again (Riot's ShowHealthBar around the dance).

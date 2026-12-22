@@ -17,7 +17,7 @@ public static class Patch150SpawnOrderChecks
     /// 14aa14e8, October 2012). The 150 client's EndSpawn handler (case near 0x824130) runs the turret death (obj_AI_Turret vtable
     /// +0x268: Death animation and the FriendlyTurretDeath / EnemyTurretDeath global effect) on every turret it has not bound yet, and a
     /// later CreateTurret resets it. The server held the channel-3 creations for its 0xFF batch while the unencrypted EndSpawn and
-    /// StartGame left at once, so every tower and the fountain turrets exploded when a game started (Teddy's Twisted Treeline games of
+    /// StartGame left at once, so every tower and the fountain turrets exploded when a game started (the project owner's Twisted Treeline games of
     /// 20 December 2026: the client's r3dlog handles the CreateTurret after PKT_StartGame).
     /// </summary>
     [Check("network.150-turrets-created-before-end-spawn", Serial = true)]

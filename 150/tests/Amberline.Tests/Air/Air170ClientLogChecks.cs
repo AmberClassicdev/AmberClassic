@@ -9,7 +9,7 @@ using RtmpSharp.IO.AMF3;
 namespace Amberline.Tests.Air;
 
 /// <summary>
-/// 1.0.0.150 line: what the real AIR 1.70 client wrote in Teddy's log of 19 December 2026, held against the platform. The client methods
+/// 1.0.0.150 line: what the real AIR 1.70 client wrote in the project owner's log of 19 December 2026, held against the platform. The client methods
 /// named here were read in the 1.70 bundle (150/tools/air).
 /// </summary>
 public static class Air170ClientLogChecks

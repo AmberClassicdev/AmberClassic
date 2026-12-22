@@ -146,7 +146,7 @@ public static class Map3AramChecks
     /// <summary>
     /// The game server's own start order (Amberline.Server Program.Main, then BuiltinServerMatchFactory.Create): the process default is
     /// set for Map3, the game data and the navigation grid are loaded, and only then does the match composition learn the mode. Whatever
-    /// read Map3 before that read the Basic Tutorial; the ARAM match must still stand on ARAM's structures (Teddy's game of 19 December:
+    /// read Map3 before that read the Basic Tutorial; the ARAM match must still stand on ARAM's structures (the project owner's game of 19 December:
     /// the server ran the tutorial's four turrets, 1800 HP nexuses and 1500 HP dampeners under a client in ARAM).
     /// </summary>
     [Check("map3.aram-after-the-servers-start-order", Serial = true)]
