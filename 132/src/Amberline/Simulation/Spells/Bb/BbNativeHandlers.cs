@@ -999,6 +999,24 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         (Amberline.Simulation.Buffs.CharacterState.ActionWord(unit) & Amberline.Simulation.Buffs.CharacterState.NoRenderBit) != 0 &&
         _host.Router?.CharacterScriptPath(unit.Name) is { } path && path.EndsWith("/CharScriptTestCube.luaobj", StringComparison.Ordinal);
 
+    /// <summary>
+    /// Whether a create gives the effect a sight of its own (<c>FOWVisibilityRadius</c> above 0) and no team to give it to: the literal
+    /// <c>FOWTeam</c> is <c>TEAM_UNKNOWN</c> and <c>FOWTeamOverrideVar</c> is missing or names a variable the hook never set. Riot's 1.0.0.132
+    /// server sends such an effect to nobody (264 replays, 22 December 2026). Every particle whose shipped creates are all of this kind is absent:
+    /// JaxDodger 0 in 2346 Counter Strikes, voidflash 0 in 1270 Calls of the Void, KogMawVoidOoze_tar 0 in 493 Void Oozes,
+    /// Leblanc_displacement_blink_target 0 in 744 Distortions, swain_torment_tar 0 in 453 Torments (the default hit pass sends its own, flags 0).
+    /// Particles that also have a create with a team are sent by that one only: xenZiou_battle_cry_weapon_01 0 in 1089 of Wukong's Crushing
+    /// Blows, KarmaSpiritBondSoundGreen / Red 0 in 46 bonds on an enemy (KarmaSpiritBondC stores the team as TeamOfOwner and passes TeamOfAttacker)
+    /// and 144 on allies, Ahri_passive_tar 0 in 732 of her fox-fires that heal her. With a radius of 0 the missing team changes nothing.
+    /// </summary>
+    private static bool LacksFogTeam(BbCall call)
+    {
+        if (call.Value("FOWVisibilityRadius") is not double radius || radius <= 0.0) return false;
+        if (call.Value("FOWTeam") is double literal && (BbTeam)(int)literal != BbTeam.TEAM_UNKNOWN) return false;
+        return call.Value("FOWTeamOverrideVar") is not { } name ||
+            call.Table("FOWTeamOverrideVarTable", create: false)[name] is not double team || (BbTeam)(int)team == BbTeam.TEAM_UNKNOWN;
+    }
+
     private void SpellEffectCreate(BbCall call)
     {
         if (call.Value("EffectName") is not string effect) return;
@@ -1031,18 +1049,17 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         // creates, has no particle file). Sending the packet only fills the client log, so the name is dropped here; the script's
         // effect id stays 0 and BBSpellEffectRemove of it is a no-op.
         var known = Spells.Data.HasClientParticle(effect);
-        // Batch 401 (finding 127): a copied torch the server withholds (BbBuffRuntime.IsCopiedEffectCreate) is sent like an unknown name is
-        // dropped: no packet, the id stays 0, no frame entry. `known` stays the shipped-list fact for the sweep's tap. Warwick's Meditate_eff
-        // create in Hungering Strike is no longer one of them: the 1.0.0.132 replays show Riot's server sending it (see CopiedEffectCreates).
-        var copied = known && BbBuffRuntime.IsCopiedEffectCreate(_host.HasFrame ? _host.Frame.ScriptName : null, effect);
-        var sent = known && !copied;
+        // An effect with a sight of its own and no team to give it to goes to nobody (LacksFogTeam). A create that is withheld is dropped like an
+        // unknown name: no packet, the id stays 0, no frame entry. `known` stays the shipped-list fact for the sweep's tap.
+        var unowned = known && LacksFogTeam(call);
+        var sent = known && !unowned;
         // Who sees it: the other-team name, the team and single-client filters (BbNativeHandlers.Effects.cs).
         var audience = sent ? AudienceOfEffect(call, effect, bound, targetObject) : default;
         // DIAGNOSTICS: the spell sweep's FX rule reads every create a script runs, including the ones the drops below keep off the wire, with the
         // audience each one has (the caster's client may be outside it).
         EffectCreateTap?.Invoke(new EffectCreateEvent(effect, bound?.NetId ?? 0, targetObject?.NetId ?? 0, position, sourceOperand is BbTable,
             Premature(bound) || Premature(targetObject), known, audience.Allied, audience.OnlyHero, audience.EnemyName is not null,
-            bound is { } tapped && IsPlacemarkerCube(tapped), copied));
+            bound is { } tapped && IsPlacemarkerCube(tapped), unowned));
         // SendIfOnScreenOrDiscard has no counterpart on the sink (the server holds no camera); FOWVisibilityRadius goes with the effect (batch 931, the
         // extent of its point sight, ReplicationDelivery.CanRouteEffectCreate); FOWTeam names the own team of the other-team name
         // (BbNativeHandlers.Effects.cs) and (batch 473) the effect's own fog-of-war team, which gets an effect on no current unit wherever it is

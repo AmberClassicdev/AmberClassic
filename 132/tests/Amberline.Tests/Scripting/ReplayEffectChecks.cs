@@ -252,4 +252,34 @@ public static class ReplayEffectChecks
         }
         TestAssert.True(CastPackets("XinZhao", 1, 2.0).Any(packet => EffectNamed(packet, "xenZiou_battle_cry_weapon_01")), "Xin Zhao's Battle Cry keeps its weapon effect");
     }
+
+    // KarmaSpiritBond (an ally) passes the team it stored; KarmaSpiritBondC (an enemy) passes a name it never set, with a sight of 10, so its sound goes to
+    // nobody. Replays (5 games with Karma): 144 sounds, all on allies, 0 on 46 enemies. The bond's other effects are sent both ways.
+    [Check("scripting.replay-fx-an-effect-with-a-sight-and-no-team-is-not-sent")]
+    public static void AnEffectWithASightAndNoTeamIsNotSent()
+    {
+        foreach (var enemy in new[] { true, false })
+        {
+            using var match = new Match("Karma", foeChampion: "Orianna");
+            match.Runtime.Waves!.AutomaticSpawningEnabled = false;
+            match.Learn(3);
+            match.Refill();
+            match.Foe.Position = match.Hero.Position + new Position2(300, 0);
+            match.Ally.Position = match.Hero.Position + new Position2(0, 300);
+            var own = Observe(match, Team.Order, match.Hero);
+            var other = Observe(match, Team.Chaos, match.Foe, id: 9002);
+            match.Advance(0.2);
+            TestAssert.True(match.Cast(1, enemy ? match.Foe : match.Ally), "Spirit Bond is cast: " + match.CanCast(1).Reason);
+            match.Advance(1.0);
+            foreach (var (wire, color) in new[] { (own, "Green"), (other, "Red") })
+            {
+                var packets = wire.Packets.Select(item => item.Packet).ToArray();
+                TestAssert.Equal(enemy ? 0 : 1, packets.Count(packet => EffectNamed(packet, "KarmaSpiritBondSound" + color)), $"{color} sound, enemy {enemy}");
+                TestAssert.Equal(0, packets.Count(packet => EffectNamed(packet, "KarmaSpiritBondSound" + (color == "Red" ? "Green" : "Red"))), "never the other side's");
+                TestAssert.Equal(1, packets.Count(packet => EffectNamed(packet, "karma_spiritBond_ult_beam_teamID_" + (color == "Red" ? "enemy_red" : "ally_green"))), "the beam is sent");
+                TestAssert.Equal(1, packets.Count(packet => EffectNamed(packet, "karma_spiritBond_indicator_impact")), "the impact is sent");
+            }
+            TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
+        }
+    }
 }
