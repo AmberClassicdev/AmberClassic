@@ -2,8 +2,9 @@
 -- Skin: where the 1.0.0.150 client has a "_pool" effect of the same name, Pool Party Ziggs (skin 3 of the character file) gets it.
 -- A mine that lands where nobody can walk (a wall, a turret's footprint) does not open: it bursts at once, without the lying mine. Riot's
 -- 1.0.0.151 traffic: of 1296 mines, the 1213 that opened all landed on walkable cells, and the 83 that burst as they landed all in a wall (69) or
--- against a turret (14). The burst (ZiggsEMine) goes out first, then ZiggsQ_tar on the units it hits. The effects, ZiggsESlow and ZiggsESubsequent are
--- the preloads of the 150 stub. Reconstruction: that it deals and slows as a lying mine does, at the same 135.
+-- against a turret (14). The burst (ZiggsEMine) goes out first, then ZiggsQ_tar on every unit within 135 (hit from 54 to 134, not at 153 and more). It
+-- deals the mine's full damage, or 40 % on a unit already hit, and slows it for 1.5 s, as a lying mine does (damage and buff packets of the nine
+-- landings that hit someone).
 local Hit = {
   { Function = BBGetSpellEffect, Params = { DestVar = "Damage", SpellName = "ZiggsE", Effect = 1, LevelVar = "Level" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Ratio", SpellName = "ZiggsE", DataField = "Coefficient" } },
