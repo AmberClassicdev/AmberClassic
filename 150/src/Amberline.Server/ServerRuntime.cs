@@ -348,7 +348,7 @@ public sealed class ServerRuntimeHost
                 ? Math.Clamp((int)Math.Floor(_simulationAccumulator / FixedStepSeconds + 1e-9), 1, CatchUpSteps)
                 : 1;
             var tickStarted = Stopwatch.GetTimestamp();
-            _network.Tick(FixedStepSeconds * steps);
+            _network.Tick(FixedStepSeconds * steps, _simulationAccumulator);
             _simulationAccumulator -= FixedStepSeconds * steps;
             var tickMilliseconds = Stopwatch.GetElapsedTime(tickStarted).TotalMilliseconds;
             _health.Step(tickMilliseconds, steps);
