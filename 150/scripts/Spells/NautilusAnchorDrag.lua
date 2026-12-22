@@ -36,8 +36,6 @@ SelfExecuteBuildingBlocks = {
       { Function = BBSetVarInTable, Params = { DestVar = "AnchorWall", DestVarTable = "CharVars", SrcValue = 1 } },
     } },
   } },
-  { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "AnchorStart", PositionVarTable = "CharVars" } },
-  { Function = BBSetVarInTable, Params = { DestVar = "AnchorLength", DestVarTable = "CharVars", SrcVar = "Step" } },
   { Function = BBSetVarInTable, Params = { DestVar = "AnchorEnd", DestVarTable = "CharVars", SrcVar = "EndPos" } },
   { Function = BBSpellCast, Params = { CasterVar = "Owner", TargetVar = "Nothing", PosVar = "EndPos", EndPosVar = "EndPos",
       OverrideCastPosition = false, SlotNumber = 0, SlotType = ExtraSlots, OverrideForceLevel = 0, OverrideForceLevelVar = "Level",
