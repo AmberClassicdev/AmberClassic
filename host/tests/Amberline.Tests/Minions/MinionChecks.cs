@@ -52,16 +52,11 @@ public static partial class MinionChecks
             responder.MinionState = MinionAiState.Engage;
             // A damage event, not the aggressor's possibly unrelated order, sets its priority.
             aggressor.AttackTarget = null;
-            // The 132 line (recorded 1.0.0.132 games): a single-target spell calls the lane minions as a basic attack does, so its hit is the
-            // nominating one there.
-            if (!TestLine.Patch132)
-            {
-                runtime.Combat.ApplyHit(aggressor.NetId, victim.NetId, 1, DamageType.True, DamageSourceKind.Spell);
-                TestAssert.True(responder.HelpTarget is null, "single-target spells emit no lane help");
-                TestAssert.Equal(0.0, victim.LaneHelpCallRemaining, "excluded spells do not spend the cooldown");
-            }
-            runtime.Combat.ApplyHit(aggressor.NetId, victim.NetId, 1, DamageType.True,
-                TestLine.Patch132 ? DamageSourceKind.Spell : DamageSourceKind.Basic);
+            // Both lines (the 132 line on recorded 1.0.0.132 games, CombatService.SingleTargetSpellsCallLaneHelp).
+            runtime.Combat.ApplyHit(aggressor.NetId, victim.NetId, 1, DamageType.True, DamageSourceKind.Spell);
+            TestAssert.True(responder.HelpTarget is null, "single-target spells emit no lane help");
+            TestAssert.Equal(0.0, victim.LaneHelpCallRemaining, "excluded spells do not spend the cooldown");
+            runtime.Combat.ApplyHit(aggressor.NetId, victim.NetId, 1, DamageType.True, DamageSourceKind.Basic);
             var nominated = control is "lower" or "higher-before-consume";
             TestAssert.Equal(nominated ? (uint?)aggressor.NetId : null, responder.HelpTarget,
                 $"{team}/{pair}/{control}: nomination preserves equal/higher targets");
@@ -193,14 +188,9 @@ public static partial class MinionChecks
             nearest.AttackTarget = null;
             minion.LaneHelpCallRemaining = 0.0; // a new event after the one-second victim cooldown
             // playtest B4 #3 review, 27 Sept 2026: single-target spells only (2011 wiki).
-            if (!TestLine.Patch132)
-            {
-                runtime.Combat.ApplyHit(turret.NetId, minion.NetId, 1.0, sourceKind: DamageSourceKind.Spell);
-                TestAssert.True(minion.HelpTarget is null, "spell damage does not trigger lane help");
-            }
-            // The 132 line: a single-target spell calls as a basic attack does (recorded 1.0.0.132 games).
-            runtime.Combat.ApplyHit(turret.NetId, minion.NetId, 1.0,
-                sourceKind: TestLine.Patch132 ? DamageSourceKind.Spell : DamageSourceKind.Basic);
+            runtime.Combat.ApplyHit(turret.NetId, minion.NetId, 1.0, sourceKind: DamageSourceKind.Spell);
+            TestAssert.True(minion.HelpTarget is null, "spell damage does not trigger lane help");
+            runtime.Combat.ApplyHit(turret.NetId, minion.NetId, 1.0, sourceKind: DamageSourceKind.Basic);
             TestAssert.Equal(turret.NetId, minion.HelpTarget ?? 0,
                 "basic turret damage emits the conditional lane help event");
             enemyHero.AttackTarget = minion.NetId;
