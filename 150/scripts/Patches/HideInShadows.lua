@@ -3,7 +3,7 @@
 -- 132: 10-50 s) with 20% movement speed, and on coming out gains Effect1 percent attack speed for 5 seconds (132: attack speed while
 -- invisible, then twice the time spent invisible, at most 10 s). The cooldown it sets on coming out is 16 s (132: 11). The delay is
 -- HideInShadows_internal (its own patch).
--- The stealth buff also carries twitch_invis_stealth.troy, bound to Twitch with no target, killed with the buff: Riot's 1.0.0.151 traffic (replays,
+-- The stealth buff also carries twitch_invis_stealth.troy, bound to Twitch with no target, and never removed (0 of 168): Riot's 1.0.0.151 traffic (replays,
 -- 94 casts; 151 changed only Ambush's tooltip) sends it with every HideInShadows buff; neither the 132 script nor the 150 stub names it (the 150
 -- particle list has it).
 Patches = {
@@ -24,10 +24,7 @@ Patches = {
     Block = { Function = BBIncStat, Params = { Stat = IncPercentMovementSpeedMod, TargetVar = "Owner", Delta = 0.2 } } },
   { Global = "OnBuffActivateBuildingBlocks", Append = {
     { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "twitch_invis_stealth.troy", Flags = 0, EffectIDVar = "Stealth150",
-      EffectIDVarTable = "InstanceVars", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
+      SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
       FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false } },
-  } },
-  { Global = "OnBuffDeactivateBuildingBlocks", Append = {
-    { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Stealth150", EffectIDVarTable = "InstanceVars" } },
   } },
 }

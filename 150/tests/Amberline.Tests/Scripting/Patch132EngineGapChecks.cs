@@ -369,7 +369,7 @@ public static class Patch132EngineGapChecks
         for (var step = 0; step < 120; step++)
         {
             match.Runtime.Tick(Step);
-            beam ??= match.Runtime.World.Entities.Values.FirstOrDefault(unit => unit.Name == "MaokaiSproutling" && unit.Alive);
+            beam ??= match.Runtime.World.Entities.Values.FirstOrDefault(unit => unit.Name == "TestCubeRender" && unit.Alive);
         }
         TestAssert.True(beam is not null, "the Death Ray spawns its MaokaiSproutling beam unit");
         TestAssert.False(beam!.Alive, "the beam unit has ended itself (its 9999 true damage on itself)");

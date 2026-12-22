@@ -263,6 +263,65 @@ public static partial class ChampionLiveRegressionChecks
     }
 
     /// <summary>
+    /// Wriggle's Lantern places its ward on 1.0.0.150, whose client ships no WriggleLantern character: the unit is sent as WriggleLantern with
+    /// the SightWard character, as Riot's SpawnMinion of the 1.0.0.150 replays (150/scripts/Patches/WriggleLantern.lua). The item stays and cools
+    /// down 180 s, and the ward turns invisible after its placement.
+    /// </summary>
+    [Check("items-live-wriggles-lantern-places-a-sight-ward")]
+    public static void WrigglesLanternPlacesASightWard()
+    {
+        using var match = new Match("Morgana", Team.Order);
+        var hero = match.Hero(0);
+        hero.Position = new Position2(6500, 7000);
+        hero.Inventory = [new InventorySlot(3154), null, null, null, null, null];
+        var point = new Position2(7000, 7000);
+        TestAssert.True(match.TryCastGround(0, 4, point), "the lantern is used");
+        var ward = match.Runtime.World.Entities.Values.Single(unit => unit.IsWard);
+        TestAssert.Equal("SightWard", ward.Name, "ward character");
+        TestAssert.Equal("WriggleLantern", MinionWireNames.Of(ward, ward.Name), "the name the spawn packet sends");
+        TestAssert.True(ward.Team == Team.Order && ward.Position == point, "the ward stands at the clicked point, on its owner's team");
+        TestAssert.True(ward.Buffs.Any(buff => buff.Name == "WriggleLanternWard"), "the ward carries its lifetime row");
+        TestAssert.Near(180.0, hero.ItemCooldowns[0], 0.1, "the lantern's cooldown");
+        TestAssert.True(hero.Inventory[0]?.ItemId == 3154, "the lantern stays in its slot");
+        Run(2.5);
+        TestAssert.True(ward.Buffs.Any(buff => buff.Name == "SightWardStealth"), "the ward is stealthed after its placement");
+        Run(176.0);
+        TestAssert.True(ward.Alive, "the ward still stands after 178.5 s");
+        Run(3.0);
+        TestAssert.False(ward.Alive, "the ward is gone after 180 s");
+
+        void Run(double seconds)
+        {
+            for (var at = 0.0; at < seconds; at += 0.1) match.Runtime.Tick(0.1);
+        }
+    }
+
+    /// <summary>
+    /// The invisibility of a placed ward is SightWardStealth with a fade of 0.5 over 3 s, as in Riot's 1.0.0.150 replays (Stealth, the 1.0.0.132
+    /// buff, fades to 0.2): Spells/SightWardStealth.lua and the patches of the three ward buffs.
+    /// </summary>
+    [Check("items-live-ward-stealth-is-riots")]
+    public static void WardStealthIsRiots()
+    {
+        foreach (var item in new[] { 2044, 2043, 3154 })
+        {
+            using var match = new Match("Morgana", Team.Order);
+            match.Hero(0).Inventory = [new InventorySlot(item), null, null, null, null, null];
+            TestAssert.True(match.TryCastGround(0, 4, new Position2(7100, 7000)), $"item {item} places its ward");
+            var ward = match.Runtime.World.Entities.Values.Single(unit => unit.IsWard);
+            match.Clear();
+            for (var at = 0.0; at < 2.5; at += 0.1) match.Runtime.Tick(0.1);
+            match.Runtime.Delivery.Flush();
+            var fades = match.Captures[0].Packets.Select(packet => packet.Plaintext.ToArray())
+                .Where(bytes => bytes.Length == 15 && bytes[0] == 0xBB && BitConverter.ToUInt32(bytes, 1) == ward.NetId)
+                .Select(bytes => (Time: BitConverter.ToSingle(bytes, 7), Amount: BitConverter.ToSingle(bytes, 11))).ToArray();
+            TestAssert.True(fades is [(3.0f, 0.5f)], $"item {item}: one fade to 0.5 over 3 s ({string.Join(", ", fades)})");
+            TestAssert.True(ward.Buffs.Any(buff => buff.Name == "SightWardStealth") && ward.Buffs.All(buff => buff.Name != "Stealth"),
+                $"item {item}: the stealth buff ({string.Join(", ", ward.Buffs.Select(buff => buff.Name))})");
+        }
+    }
+
+    /// <summary>
     /// 1.0.0.132: the Scout add of Spells/SightWard.luaobj and Spells/VisionWard.luaobj (SelfExecute) is gated by BBIf
     /// <c>AvatarVars.Scout</c> CO_EQUAL true. Talent 424 (Scout, MaxRank 1, Talents/TalentTree.xml row 2, pointsToActivate 4) writes
     /// that flag; 126's wards had no such add.

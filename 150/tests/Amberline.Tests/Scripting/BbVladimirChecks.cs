@@ -148,10 +148,13 @@ public static class BbVladimirChecks
         match.Runtime.Delivery.Flush();
         var novas = caster.Packets.Select(item => item.Packet).Where(packet => EffectNamed(packet, "VladHemoplague_nova")).ToArray();
         TestAssert.True(novas.Length > 0, "the nova reaches the caster's client");
-        var (dx, dz) = EffectDelta(novas[0], 33, 49);
-        var expected = match.Foe.Position.X - match.Hero.Position.X;
-        TestAssert.Near(expected, dx, 2.5, $"the nova is drawn on the foe (source minus Vladimir, x; expected {expected:0.#}, got {dx:0.#})");
-        TestAssert.Near(0.0, dz, 2.5, "and on his line (z)");
+        // 1.0.0.150: Riot sent the burst with no target, its target point its own point (35 of 35 in the replays), so the place is read against the
+        // plague's mark, which stands on the foe.
+        TestAssert.Near(0.0, EffectDelta(novas[0], 33, 49).X, 2.5, "the nova's target point is its own point");
+        var mark = caster.Packets.Select(item => item.Packet).First(packet => EffectNamed(packet, "VladHemoplague_tar"));
+        short At(Amberline.Network.Protocol.PlaintextPacket packet, int offset) => System.Buffers.Binary.BinaryPrimitives.ReadInt16LittleEndian(packet.Plaintext.Span[offset..]);
+        TestAssert.Near(At(mark, 33) * 2.0, At(novas[0], 33) * 2.0, 2.5, "the nova is drawn on the foe (x)");
+        TestAssert.Near(At(mark, 39) * 2.0, At(novas[0], 39) * 2.0, 2.5, "the nova is drawn on the foe (z)");
     }
 
     /// <summary>

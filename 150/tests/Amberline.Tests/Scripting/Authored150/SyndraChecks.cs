@@ -10,6 +10,9 @@ namespace Amberline.Tests;
 /// <summary>NOT RETAIL: Syndra as written for Amberline (150/scripts), played in a headless match. Helpers in ZiggsChecks.cs.</summary>
 public static partial class ChampionLiveRegressionChecks
 {
+    private static bool Sent150(Match match, string effect) =>
+        match.Captures.Any(capture => capture.Packets.Any(packet => BbM3.EffectNamed(packet, effect)));
+
     private static List<Entity> Spheres150(Match match) => match.Runtime.World.Entities.Values
         .Where(u => u.Alive && u.Buffs.Any(b => b.Name.Equals("SyndraQSpell", StringComparison.OrdinalIgnoreCase))).ToList();
 
@@ -134,6 +137,25 @@ public static partial class ChampionLiveRegressionChecks
         Cast150(match, syndra, 1, small.Position, small);
         match.Runtime.Tick(0.1);
         TestAssert.True(HasBuff150(small, "SyndraWBuff"), "the small monster " + small.Name + " is seized");
+        // The Ancient Golem (Riot, 3 of 3): the WB effects while she holds it, 10 mana and ManaPotion_itm at the throw.
+        match.Runtime.Tick(0.5);
+        Cast150(match, syndra, 1, new Position2(small.Position.X, small.Position.Z + 300.0));
+        match.Runtime.Tick(1.5);
+        TestAssert.False(Sent150(match, "Syndra_WB_tar1") || Sent150(match, "ManaPotion_itm"), "no other monster has them");
+        var golem = camp.First(e => e.Alive && e.Name == "AncientGolem");
+        syndra.Position = new Position2(golem.Position.X - 400.0, golem.Position.Z);
+        match.Runtime.Tick(0.5); // she sees it
+        syndra.SpellCooldowns[1] = 0.0;
+        syndra.Mana = syndra.MaxMana * 0.6;
+        Cast150(match, syndra, 1, golem.Position, golem);
+        match.Runtime.Tick(0.5);
+        TestAssert.True(HasBuff150(golem, "SyndraWBuff"), "the golem is seized");
+        TestAssert.True(Sent150(match, "Syndra_WB_tar1"), "Syndra_WB_tar1 on it");
+        var before = syndra.Mana;
+        Cast150(match, syndra, 1, new Position2(golem.Position.X, golem.Position.Z + 300.0));
+        match.Runtime.Tick(0.1);
+        TestAssert.Near(before + 10.0, syndra.Mana, 1.5, "10 mana at the throw");
+        TestAssert.True(Sent150(match, "ManaPotion_itm"), "with ManaPotion_itm");
     }
 
     [Check("scripting.authored150-syndra-orbiting-spheres-leave-with-r-and-come-back")]
@@ -150,8 +172,29 @@ public static partial class ChampionLiveRegressionChecks
         match.Runtime.Tick(0.5);
         TestAssert.True(HasBuff150(syndra, "SyndraRTimer"), "the spheres are away");
         match.Runtime.Tick(2.0);
+        TestAssert.True(HasBuff150(syndra, "SyndraRTimer"), "still away after 2.5 s (3 s in Riot's replays)");
+        match.Runtime.Tick(0.7);
         TestAssert.False(HasBuff150(syndra, "SyndraRTimer"), "the spheres are back");
         TestAssert.True(HasBuff150(syndra, "SyndraRVisual"), "the orbit is on Syndra again");
+    }
+
+    [Check("scripting.authored150-syndra-speaks-when-a-spell-reaches-rank-five")]
+    public static void SyndraRankFive()
+    {
+        using var match = new Match("Syndra", Team.Order, enemyChampion: "Annie");
+        var syndra = match.Hero(0);
+        for (var slot = 0; slot < 3; slot++)
+        {
+            var line = "Syndra_" + "QWE"[slot] + "5_dialogue";
+            bool Spoken() => Sent150(match, line);
+            syndra.SpellRanks[slot] = 4;
+            syndra.Level = 18;
+            syndra.SkillPoints = 1;
+            TestAssert.False(Spoken(), line + " is not said before");
+            TestAssert.True(match.Runtime.Spells.RankUp(syndra, slot), "rank 5 is learnt");
+            match.Runtime.Tick(0.05);
+            TestAssert.True(Spoken(), line + " is said at rank 5");
+        }
     }
 
     [Check("scripting.authored150-syndra-e-knocks-back-and-stuns-with-a-sphere")]
@@ -212,6 +255,12 @@ public static partial class ChampionLiveRegressionChecks
         annie.Position = new Position2(syndra.Position.X + 500.0, syndra.Position.Z);
         RealHealth150(match, annie);
         TestAssert.True(Cast150(match, syndra, 3, annie.Position, annie), "Unleashed Power is cast on Annie");
+        // At the first shot her other two are real Dark Spheres on the ground, 200 behind her, and the two older ones still lie there.
+        for (var i = 0; i < 8; i++) match.Runtime.Tick(1.0 / 30.0);
+        TestAssert.Equal(4, Spheres150(match).Count, "her two waiting spheres and the two on the ground");
+        for (var i = 0; i < 8; i++) match.Runtime.Tick(1.0 / 30.0);
+        TestAssert.Equal(2, Spheres150(match).Count, "her own two, nearer than the 300 of the others, went first");
+        TestAssert.True(Spheres150(match).All(s => Dist150(s.Position, syndra.Position) > 250.0), "the older two are left");
         var drops = Drops150(match, annie, 2.5);
         var one = Mitigated150(Effect150("SyndraR", 1, 1) + Ap150(syndra, "SyndraR"), annie.SpellBlock);
         // One sphere every 0.13 s: her own three, then the two on the ground. Each lands by itself.

@@ -13,6 +13,10 @@
 -- 4.14 traffic (RiotZed claim kit.zyra.e-traffic) says eight outward from the launch point; the 150 replays show six, so six it is,
 -- and the replays win.
 SelfExecuteBuildingBlocks = {
+  -- Riot (292 casts): the cast holds Zyra herself in place, the shipped Root for 0.3 s.
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "Root", BuffAddType = BUFF_REPLACE_EXISTING,
+      StacksExclusive = true, BuffType = BUFF_Snare, MaxStack = 1, NumberOfStacks = 1, Duration = 0.3, BuffVarsTable = "NextBuffVars",
+      TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
   { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 5000, OffsetAngle = 0, PositionVar = "Ahead" } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "RootsAhead", SrcVar = "Ahead" } },
   { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "Launch" } },
@@ -63,7 +67,7 @@ TargetExecuteBuildingBlocks = {
         SpellDamageRatioVar = "Ratio", PhysicalDamageRatio = 1, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
     { Function = BBGetSpellEffect, Params = { DestVar = "Root", SpellName = "ZyraGraspingRoots", Effect = 5, LevelVar = "ELevel" } },
     { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Attacker", BuffName = "ZyraGraspingRootsHold",
-        BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Snare, MaxStack = 1, NumberOfStacks = 1, Duration = 0,
+        BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Net, MaxStack = 1, NumberOfStacks = 1, Duration = 0,
         DurationVar = "Root", BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = true, IsHiddenOnClient = false } },
   } },
 }
