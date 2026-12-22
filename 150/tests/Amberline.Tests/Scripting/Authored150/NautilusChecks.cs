@@ -132,6 +132,33 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.True(ashe.Health < asheHealth - 1.0, "the wave hit Ashe on its path");
     }
 
+    /// <summary>
+    /// The 25 casts of Riot's 1.0.0.151 and 152 replays 079770ba and 432f12ba: the charge starts 350 in front of Nautilus, and the enemies around the
+    /// target that it did not run over are thrown away from the target when it erupts.
+    /// </summary>
+    [Check("scripting.authored150-nautilus-r-throws-the-enemies-around-its-target-away-as-riot")]
+    public static void NautilusRKnockAway()
+    {
+        using var match = new Match("Nautilus", Team.Order, enemyChampion: "Annie", extraEnemy: true, extraEnemyChampion: "Ashe");
+        var nautilus = match.Hero(0);
+        var annie = match.Hero(1);
+        var ashe = match.Hero(2);
+        // Along the middle lane, on open ground.
+        nautilus.Position = new Position2(6000.0, 6000.0);
+        annie.Position = new Position2(6500.0, 6500.0);
+        ashe.Position = new Position2(6675.0, 6675.0);
+        annie.Health = annie.MaxHealth;
+        RealHealth150(match, ashe);
+        var before = ashe.Position;
+        TestAssert.True(Cast150(match, nautilus, 3, annie.Position, annie), "Depth Charge is cast on Annie");
+        var drops = Drops150(match, ashe, 2.5);
+        TestAssert.Equal(1, drops.Count, "Ashe, 247 behind Annie, is hit once: " + string.Join(", ", drops));
+        TestAssert.Near(Mitigated150(Effect150("NautilusGrandLine", 1, 1) + Ap150(nautilus, "NautilusGrandLine"), ashe.SpellBlock),
+            drops[0].Damage, 2.0, "the damage of an enemy on the way");
+        TestAssert.Near(120.0 / Math.Sqrt(2.0), ashe.Position.X - before.X, 12.0, "thrown straight away from Annie, x");
+        TestAssert.Near(120.0 / Math.Sqrt(2.0), ashe.Position.Z - before.Z, 12.0, "thrown straight away from Annie, z");
+    }
+
     [Check("scripting.authored150-nautilus-passive-roots-once-per-target")]
     public static void NautilusPassive()
     {

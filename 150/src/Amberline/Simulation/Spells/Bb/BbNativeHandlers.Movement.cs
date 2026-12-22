@@ -142,21 +142,16 @@ internal sealed partial class BbNativeHandlers
     }
 
     /// <summary>
-    /// <c>BBMoveAway</c>: the knock-back. <c>Distance</c> is how far from <c>AwayFrom</c> (a point or a unit) the unit ends (the shipped
-    /// calls add the current distance in a variable: Headbutt's 700 + distance pushes 700 further), <c>IdealDistance</c> above 0 caps the
-    /// way travelled (Maokai's, Riven's and Rammus's 225 + gap pushes pass 100 and last the 0.5 s of their root at speed 200; the League wiki's
-    /// knock-backs of Riven's third strike and Powerball are of the order of that cap, not of 225). Batch 659 left pushes on this reading:
-    /// <see cref="Move"/>'s ideal-distance rule scales a dash's speed, and a capped push already lasts ideal / speed.
+    /// <c>BBMoveAway</c>: the knock-back. <c>Distance</c> is how far from <c>AwayFrom</c>'s centre (a point or a unit) the unit ends, and
+    /// <c>IdealDistance</c> above 0 is the length <c>Speed</c> is given for (<see cref="IdealSpeed"/>, as in <see cref="Move"/>): it caps nothing.
     /// <para>
-    /// Reconstruction (W26d, 19 October 2026): the "current distance" that call subtracts is the one <c>BBDistanceBetweenObjects</c> returns, so
-    /// when <c>AwayFrom</c> is a unit it is the gap between the two bodies (centre distance minus both collision radii, never below 0) and
-    /// "literal + that variable" pushes exactly the literal; when it is a point (Janna's Monsoon, Orianna's Shockwave, Gragas's barrel, Caitlyn's net)
-    /// it is the centre distance. Evidence: the AntiBot build's helper family would measure bodies edge to edge (the helper BBDistanceBetweenObjectsSq,
-    /// d^2 - (ra + rb + margin)^2; not valid evidence here, and the client has no BBDistanceBetweenObjects native), the retail Lee Sin bug (Dragon's Rage is "intended to be 800" but shortened by up to the two gameplay radii:
-    /// <c>BlindMonkRKick</c> moves the target to a POINT at gap + 800, which is the same mismatch the other way round, with the move native taking
-    /// points) and the League wiki's fixed 700 units for Headbutt, the calls that pair the variable with a literal (Alistar, Tristana, Maokai, Riven,
-    /// Rammus) and Trundle's pillar (<c>TrundleWallPush</c>: <c>Distance</c> 200 - gap from the pillar unit, which a centre distance would turn into
-    /// a push that never fires). Before this the native subtracted the centre distance, so Headbutt pushed 700 minus both radii.
+    /// Measured on Riot's 1.0.0.150/151/152 servers (22 December 2026, the 0x61 of the pushed unit against the caster's position in its 0xB2).
+    /// The shipped calls add <c>BBDistanceBetweenObjects</c> (the gap between the two bodies) to a literal, so the push is the literal less both
+    /// radii, and all of the literal less the centre distance once the bodies overlap. Maokai's Arcane Smash (225 + gap, IdealDistance 100 at 200; radius 80):
+    /// a champion of 65 is pushed 80, one of 80 is pushed 65, a minion of 48 is pushed 97, and any unit closer than 145 ends 224-226 from his
+    /// centre, 200 to 224 units for one on top of him; every one of 584 pushes lasts 0.5 s, whatever its length. Headbutt (700): 570 for a champion of 65, 555 for
+    /// one of 80, 587 for a minion. Buster Shot (600/800/1000 + 5): 485, 685, 885. Powerball and Arctic Assault (225, 100): 95. Before this the
+    /// call subtracted the gap from the travel and capped it at IdealDistance: 700, 605/805/1005 and 100.
     /// </para>
     /// <para>
     /// The travel is not cut off when the buff that started it ends (W25b checked this for Monsoon: <c>Distance</c> 1000 at speed 1200 is up to
@@ -173,19 +168,16 @@ internal sealed partial class BbNativeHandlers
         var dx = unit.Position.X - center.X;
         var dz = unit.Position.Z - center.Z;
         var current = Math.Sqrt(dx * dx + dz * dz);
-        // Direction and the "on the centre" test use the centres; the distance the call tops up is the gap when the centre is a unit.
-        var away = TargetOf(call, "AwayFromVar") is Entity awayUnit
-            ? Math.Max(0.0, current - unit.CombatRadius - awayUnit.CombatRadius)
-            : current;
-        var travel = Sum(call, "Distance") - away;
+        var travel = Sum(call, "Distance") - current;
         var ideal = Sum(call, "IdealDistance");
-        if (ideal > 0.0) travel = Math.Min(travel, ideal);
         if (travel <= 1e-9) return;
         // Reconstruction: a unit standing on the centre is pushed along its own facing.
         var (ux, uz) = current > 1e-6 ? (dx / current, dz / current) : (unit.Facing.X, unit.Facing.Z);
         var requested = new Position2(unit.Position.X + ux * travel, unit.Position.Z + uz * travel);
         var (type, postpone, face) = MoveOptions(call);
-        _host.Moves.Start(unit, requested, Sum(call, "Speed"), Sum(call, "Gravity"), type, postpone, face);
+        var gravity = Sum(call, "Gravity");
+        _host.Moves.Start(unit, requested, IdealSpeed(Sum(call, "Speed"), travel, ideal, gravity), gravity, type, postpone, face,
+            sizedTravel: ideal > 0.0 ? travel : 0.0);
     }
 
     /// <summary>

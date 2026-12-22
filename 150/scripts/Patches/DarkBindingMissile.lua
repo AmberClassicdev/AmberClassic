@@ -7,10 +7,10 @@ Patches = {
   { Global = "OnBuffActivateBuildingBlocks", Append = {
     { Function = BBGetSkinID, Params = { UnitVar = "Attacker", SkinIDVar = "MorganaSkin150" } },
     { Function = BBIf, Params = { Src1Var = "MorganaSkin150", Value2 = 4, CompareOp = CO_EQUAL }, SubBlocks = {
-      { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "Morgana_Blackthorn_DarkBinding_tar.troy", Flags = 0, EffectIDVar = "SkinTorch150_1", EffectIDVarTable = "InstanceVars", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false } },
+      { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", TargetObjectVar = "Owner", EffectName = "Morgana_Blackthorn_DarkBinding_tar.troy", Flags = 0, EffectIDVar = "SkinTorch150_1", EffectIDVarTable = "InstanceVars", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false } },
     } },
     { Function = BBElse, Params = {}, SubBlocks = {
-      { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "DarkBinding_tar.troy", Flags = 0, EffectIDVar = "SkinTorch150_1", EffectIDVarTable = "InstanceVars", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false } },
+      { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", TargetObjectVar = "Owner", EffectName = "DarkBinding_tar.troy", Flags = 0, EffectIDVar = "SkinTorch150_1", EffectIDVarTable = "InstanceVars", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false } },
     } },
   } },
   { Global = "OnBuffDeactivateBuildingBlocks", Append = {
