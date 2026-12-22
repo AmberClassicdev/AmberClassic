@@ -67,6 +67,7 @@ public static class SpellKnowledge150
         ["SpellFlux"] = new(0, 0, 0, 0, 0, 140, 0.35, 0, 0, 0, 0, 0, 0, 0, false, SpellMove.None, false, false), // Ryze E
         ["SwainDecrepify"] = new(0, 0, 0, 0.4, 3, 85, 0.3, 0, 0, 0, 0, 0, 0, 0, false, SpellMove.None, false, false), // Swain Q
         ["SyndraE"] = new(0, 0, 2, 0, 0, 250, 0.4, 0, 0, 0, 0, 0, 0, 0, false, SpellMove.Displaces, false, false), // Syndra E
+        ["SyndraE5"] = new(0, 0, 2, 0, 0, 250, 0.4, 0, 0, 0, 0, 0, 0, 0, false, SpellMove.Displaces, false, false), // Syndra E, rank 5
         ["SyndraQ"] = new(0, 0, 0, 0, 0, 230, 0.6, 0, 0, 0, 0, 0, 0, 0, false, SpellMove.None, false, false), // Syndra Q
         ["SyndraR"] = new(0, 0, 0, 0, 0, 180, 0.2, 0, 0, 0, 0, 0, 0, 0, false, SpellMove.None, false, false), // Syndra R
         ["SyndraWCast"] = new(0, 0, 0, 0.45, 1.5, 240, 0.7, 0, 0, 0, 0, 0, 0, 0, false, SpellMove.None, false, false), // Syndra W
