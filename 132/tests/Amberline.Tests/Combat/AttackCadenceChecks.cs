@@ -89,6 +89,55 @@ public static class AttackCadenceChecks
             $"{label}: one swing every {interval:0.0000} s, the record's period {period:0.0000} s ({1.0 / period:0.000} attacks per second) is {steps:0.0000} s in whole steps");
     }
 
+    /// <summary>A recorded period counts from its timer's end, so the steps do not round it up: the mean interval is the period itself, within a
+    /// step over the window.</summary>
+    private static void AssertRecordedCadence(string label, double period, double interval) =>
+        TestAssert.Near(period, interval, Step / 3, $"{label}: one swing every {interval:0.0000} s, the recorded period {period:0.0000} s");
+
+    /// <summary>
+    /// Owner decision of 22 December 2026 ("Oui, avec les valeurs 132"): the shot period follows the turrets standing. The turrets of a running
+    /// match are taken down one by one, and one that still stands is measured at each count against the medians of the recorded 1.0.0.132 games
+    /// (analyses/replays-132/tours.md, part 4). The first count is every turret CreateLevelProps makes, 24 and 12 as in the recordings. Below the
+    /// measured counts the turret fires at its record's 1.2 s.
+    /// </summary>
+    [Check("combat.lane-turret-shot-period-follows-the-turrets-standing", Serial = true, TimeoutSeconds = 600)]
+    public static void LaneTurretShotPeriodFollowsTheTurretsStanding()
+    {
+        double[] rift = [1.297, 1.245, 1.200, 1.141, 1.083, 1.240, 1.173, 1.108, 1.298, 1.227, 1.143, 1.274, 1.557, 1.438, 1.305, 1.178, 1.297, 1.141, 1.170, 0.980];
+        double[] treeline = [1.558, 1.463, 1.325, 1.196, 1.297, 1.160, 1.158, 0.994, 0.961];
+        try
+        {
+            foreach (var (mapId, first, recorded) in new[] { (GameMaps.Normal, 24, rift), (GameMaps.TwistedTreeline, 12, treeline) })
+            {
+                using var scene = new TurretScene(mapId);
+                scene.Diver.Position = scene.Toward(3000.0);
+                scene.Minion(450.0);
+                var others = new Queue<Entity>(scene.Runtime.World.Entities.Values
+                    .Where(unit => unit.UnitType == UnitType.Turret && unit != scene.Turret && MapDefinitions.TurretTiers.ContainsKey(unit.Name))
+                    .OrderBy(unit => unit.NetId));
+                TestAssert.Equal(first, others.Count + 1, $"map {mapId}: the turrets standing at the start");
+                for (var index = 0; index <= recorded.Length; index++)
+                {
+                    var standing = first - index;
+                    TestAssert.Equal(standing, TurretRules.StandingTurrets(scene.Runtime.World.Entities.Values), $"map {mapId}: turrets standing");
+                    scene.Advance(2.0);
+                    var from = scene.Now;
+                    scene.Advance(14.0);
+                    var swings = scene.SwingTimes.Where(time => time > from).ToList();
+                    var mean = (swings[^1] - swings[0]) / (swings.Count - 1);
+                    Console.WriteLine($"map {mapId}: {standing} turrets standing, a shot every {mean:0.0000} s over {swings.Count} shots");
+                    if (index < recorded.Length) AssertRecordedCadence($"map {mapId}, {standing} turrets standing", recorded[index], mean);
+                    else AssertCadence($"map {mapId}, {standing} turrets standing (not measured)", RecordPeriod(scene.Character), mean);
+                    others.Dequeue().Alive = false;
+                }
+            }
+        }
+        finally
+        {
+            GameData.ConfigureDefault(GameDataPaths.Default);
+        }
+    }
+
     /// <summary>
     /// Batch 760: the turret's block carries <paramref name="shown"/> as mAttackSpeedMod, so the client's target bar reads the record's
     /// rate over it; the swings keep the record's period over <paramref name="firing"/>; the hit waits for the cast delay the client
@@ -167,9 +216,8 @@ public static class AttackCadenceChecks
         hero.Position = new Position2(turret.Position.X + dx / length * 450.0, turret.Position.Z + dz / length * 450.0);
         foreach (var other in new[] { match.Ally, match.Foe, match.FarFoe })
             other.Position = other.Team == Team.Order ? new Position2(400, 400) : new Position2(13900, 14000);
-        // Owner decision of 20 December 2026 (TurretRules.LaneShotPeriod): a Summoner's Rift lane turret fires every 1.30 s for the first
-        // 10 minutes, the record's period x 1.30 / 1.20.
-        AssertCadence(turret.Name, TurretRules.LaneShotPeriod(turret, RecordPeriod(character), match.Now), MeanInterval(match, turret, 12.0));
+        // Owner decision of 22 December 2026 (TurretRules.RecordedShotPeriod): with every turret standing a lane turret fires every 1.297 s.
+        AssertRecordedCadence(turret.Name, 1.297, MeanInterval(match, turret, 12.0));
         TestAssert.True(BbM3.Buff(turret, "PersonalTurretAssistBonus") is not null, $"{turret.Name} still holds PersonalTurretAssistBonus");
         AssertShownAttackSpeed(match.Runtime, turret, character, 1.3, 1.0, "");
         TestAssert.Near(1.083, Math.Round(ClientTargetBarAttackSpeed(character, TurretBlockAttackSpeed(match.Runtime, turret)), 3), 1e-9,
@@ -177,8 +225,7 @@ public static class AttackCadenceChecks
 
         // Batch 759: Fortify's own +1.0 still joins the turret's attack speed and leaves with the buff; batch 760: on top of the shown 1.3 too.
         TestAssert.True(BbM3.ScriptBuff(match.Runtime, turret, "SummonerFortify", 7.0) is not null, "SummonerFortify's buff is added to the turret");
-        AssertCadence(turret.Name + " under SummonerFortify", TurretRules.LaneShotPeriod(turret, RecordPeriod(character, 2.0), match.Now),
-            MeanInterval(match, turret, 6.0));
+        AssertRecordedCadence(turret.Name + " under SummonerFortify", 1.297 / 2.0, MeanInterval(match, turret, 6.0));
         AssertShownAttackSpeed(match.Runtime, turret, character, 2.3, 2.0, " under SummonerFortify");
         match.Advance(2.0);
         TestAssert.True(BbM3.Buff(turret, "SummonerFortify") is null, "SummonerFortify's buff has run out");
@@ -265,9 +312,17 @@ public static class AttackCadenceChecks
                                       $"({1.0 / period:0.000}/s) ours {interval:0.0000} s over {swings.Count} swings, AttackPeriod {turret.AttackPeriod:0.0000}, " +
                                       $"mAttackSpeedMod {block}, target bar {ClientTargetBarAttackSpeed(character, block):0.000}/s, wind-up {turret.AttackWindup:0.0000} s");
                     TestAssert.True(swings.Count >= 3, $"map {mapId} {turret.Name} ({character}) swings at least three times in {Window} s ({swings.Count})");
-                    // 132: a lane turret of the recorded 1.0.0.132 games fires every 1.30 s for the first 10 minutes (TurretRules.LaneShotPeriod).
-                    AssertCadence($"map {mapId} {turret.Name} ({character}, {tier})",
-                        TurretRules.LaneShotPeriod(turret, period, swings.Count > 0 ? swings[0] : 0.0), interval);
+                    // 132: with every turret standing, the recorded 1.0.0.132 games give a lane turret 1.297 s on Summoner's Rift (24 turrets)
+                    // and 1.558 s on Twisted Treeline (12): TurretRules.RecordedShotPeriod.
+                    var recorded = tier == TurretTier.Fountain ? 0.0 : mapId switch
+                    {
+                        GameMaps.Normal or GameMaps.Harrowing => 1.297,
+                        GameMaps.TwistedTreeline => 1.558,
+                        _ => 0.0,
+                    };
+                    var label = $"map {mapId} {turret.Name} ({character}, {tier})";
+                    if (recorded > 0.0) AssertRecordedCadence(label, recorded, interval);
+                    else AssertCadence(label, period, interval);
                     AssertShownAttackSpeed(runtime, turret, character, assisted ? 1.3 : 1.0, 1.0, $" (map {mapId}, {character})");
                     if (assisted)
                         TestAssert.Near(1.083, Math.Round(ClientTargetBarAttackSpeed(character, block), 3), 1e-9,
@@ -805,11 +860,12 @@ public static class AttackCadenceChecks
             $"map {mapId}: a 0x0D within the period of the one before follows only a swing cancelled in its wind-up");
 
         TestAssert.True(order.Launched.Count >= 40, $"map {mapId}: {turret.Name} keeps shooting through the fight ({order.Launched.Count} shots)");
-        // Owner decision of 20 December 2026 ("Suivre les replays", TurretRules.LaneShotPeriod): on Summoner's Rift the recorded 1.0.0.132 games
-        // fire every 1.30 s (39 steps) in the first 10 minutes, where this fight takes place; Twisted Treeline keeps the 1.2 s.
+        // Owner decision of 22 December 2026 (TurretRules.RecordedShotPeriod): with every turret standing, 1.297 s on Summoner's Rift and 1.558 s
+        // on Twisted Treeline, each shot on the first step at or after its timer's end.
+        var recorded = mapId == GameMaps.Normal ? 1.297 : 1.558;
         var steady = all.Select(item => item.Interval).OrderBy(interval => interval).ElementAt(all.Count / 2);
-        TestAssert.Near(mapId == GameMaps.Normal ? 39 * Step : whole, steady, 1e-6, $"map {mapId}: the median interval between two launched shots");
-        var early = all.Where(item => item.Interval < whole - 1e-6).ToList();
+        TestAssert.True(Math.Abs(steady - recorded) < Step, $"map {mapId}: the median interval between two launched shots is {steady:0.0000} s, within a step of {recorded} s");
+        var early = all.Where(item => item.Interval <= recorded - Step).ToList();
         TestAssert.True(early.Count == 0, $"map {mapId}: no shot leaves {turret.Name} sooner than its period after the one before " +
             $"({string.Join(", ", early.Select(item => $"{item.Interval:0.0000} s after +{item.From - phases[0].From:0.000} s"))})");
         TestAssert.Equal(string.Join(",", order.Shots.Select(shot => $"{shot.At:0.000}:{BitConverter.ToUInt32(shot.Bytes, 5)}")),
