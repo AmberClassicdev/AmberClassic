@@ -37,7 +37,6 @@ internal sealed class BbLineMissile : ISharedSpellProjectile
     private readonly bool _fromStart;
     private readonly Entity? _tracked;
     private double _speed;
-    private readonly double _fixedTravel;
     // SpellData MissileAccel and the speed bounds it runs between (Fly); zero for every shipped line but Orb of Deception's two.
     private readonly double _accel;
     private readonly double _minSpeed;
@@ -96,7 +95,6 @@ internal sealed class BbLineMissile : ISharedSpellProjectile
         _range = data.LineRangeAt(rank);
         _endsAtTargetPoint = BbChampionModule.RawCount(data, "SpellData*LineMissileEndsAtTargetPoint") != 0;
         _speed = data.MissileSpeed;
-        _fixedTravel = data.MissileFixedTravelTime;
         _accel = ChampionSpellSupport.RawNumber(data, "SpellData*MissileAccel");
         _minSpeed = ChampionSpellSupport.RawNumber(data, "SpellData*MissileMinSpeed");
         _maxSpeed = ChampionSpellSupport.RawNumber(data, "SpellData*MissileMaxSpeed");
@@ -361,9 +359,9 @@ internal sealed class BbLineMissile : ISharedSpellProjectile
         // line missiles call BBDestroyMissile from their TargetExecute, and no spell data key says so.
         var aimDistance = ChampionSpellSupport.Distance(_origin, _aim);
         if (_endsAtTargetPoint && aimDistance > 1e-9 && aimDistance < _range) _range = aimDistance;
-        // Batch 331: MissileFixedTravelTime: the client's launch gives the missile the speed distance / time instead of
-        // MissileSpeed, so the line reaches its end that long after it left (Riven's Wind Slash waves: 1.0 s).
-        if (_fixedTravel > 0.0) _speed = _range / _fixedTravel;
+        // MissileFixedTravelTime does not slow a line. Recorded 1.0.0.132 games (24 games, 280 casts of Riven's Wind Slash, the only shipped
+        // lines that set it, 1.0 s): all 534 waves leave with a speed of 2200 in their 0x41, their MissileSpeed, and 209 of the 217 hits land
+        // before 0.5 s. Until 22 December 2026 they flew 1075, the range in that time (batch 331, read from the client's launch).
     }
 
     private void Advance(SpellSystem system, Position2 next, double step)
