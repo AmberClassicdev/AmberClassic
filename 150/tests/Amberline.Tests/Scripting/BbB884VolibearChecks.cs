@@ -29,9 +29,9 @@ public static class BbB884VolibearChecks
         var swing = SpellSystem.ProtocolHash("VolibearQAttack");
         TestAssert.True(match.Cast(0), "Q is cast");
         var cast = match.Now;
-        // The swing starts 3.8 s into the 4 s buff, so the buff ends in its 0.36 s windup.
-        match.Advance(3.8);
-        TestAssert.True(Buff(match.Hero, "VolibearQ") is not null, "fixture: Rolling Thunder is still up at 3.8 s; buffs: " + Names(match.Hero));
+        // The swing starts 3.9 s into the 4 s buff, so the buff ends (on the match's 0.26 s pass) in its 0.36 s windup.
+        match.Advance(3.9);
+        TestAssert.True(Buff(match.Hero, "VolibearQ") is not null, "fixture: Rolling Thunder is still up at 3.9 s; buffs: " + Names(match.Hero));
         match.Runtime.Spells.HeroOrders!.StartAttack(match.Hero, minion);
         double? sent = null, ended = null, flung = null;
         for (var step = 0; step < 45; step++)

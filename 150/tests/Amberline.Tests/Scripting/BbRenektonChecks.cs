@@ -262,7 +262,7 @@ public static class BbRenektonChecks
         var foeBefore = match.Foe.Health;
         var furyBefore = match.Hero.Mana;
         match.Advance(3.0);
-        TestAssert.Near(120.0, foeBefore - match.Foe.Health, 4.0, "forty magic damage a second in its area for three seconds");
+        TestAssert.Near(120.0, foeBefore - match.Foe.Health, 25.0, "forty magic damage a second in its area for three seconds (a 20 more or less with the pass)");
         TestAssert.Near(15.0, match.Hero.Mana - furyBefore, 1.0, "five fury a second while it lasts");
 
         match.Advance(12.5);

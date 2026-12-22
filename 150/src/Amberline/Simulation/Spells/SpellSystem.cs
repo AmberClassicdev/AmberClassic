@@ -97,11 +97,14 @@ public sealed partial class SpellSystem
     // pass its buffs' bare BuffOnUpdateActions run on (BbBuffRuntime.OnTick); held weakly, so a unit the world removed takes its line along.
     private sealed class UpdateLine
     {
-        public double NextAt;
         public double SteppedAt = double.NaN;
         public bool Due;
     }
     private readonly ConditionalWeakTable<Entity, UpdateLine> _updateLines = new();
+    // The match's pass (StepSelfUpdate): when it is due next, the step it was last read on and whether that step is one.
+    private double _passNextAt = double.NegativeInfinity;
+    private double _passStep = double.NaN;
+    private bool _passDue;
 
     public SpellSystem(
         WorldState world,
@@ -174,7 +177,7 @@ public sealed partial class SpellSystem
     /// <summary>
     /// Batch 720: the instant the unit's line is due next (its next pass after this step's), or +infinity for a unit no step has met yet.
     /// </summary>
-    internal double SelfUpdateNextAt(Entity unit) => _updateLines.TryGetValue(unit, out var line) ? line.NextAt : double.PositiveInfinity;
+    internal double SelfUpdateNextAt(Entity unit) => _updateLines.TryGetValue(unit, out _) ? _passNextAt : double.PositiveInfinity;
 
     // Riot 150 replays (spectator 150/151 wire, 20 December 2026): the pass restarts from the instant it ran, not from its theoretical line.
     // Between two runs of the same buff's update hook (Sona's 0.25 s auras re-added on every pass of their holder, ~16 000 intervals) Riot
@@ -184,19 +187,27 @@ public sealed partial class SpellSystem
     // BuildingBlocksBase.luaobj of 1.0.0.150, function 92: track = track + period, one run per call) has no drift of its own: the
     // drift of the periodics is the pass's. The old line advanced by whole intervals from the last one and alternated 7 and 8 steps
     // (0.233/0.267 s): a 0.25 s buff re-added on it was still alive one time in two.
-    // Riot also gives a unit made during the game its first pass one interval after its creation (~0.26 s), not at once.
-    // Batch 256: a bound non-champion unit (Bb.BbUnitCharacterModule) steps its own line here too, and forgets it when unbound.
+    // The pass is one for the whole match: every unit takes it in the same frame, whatever its creation. Timed buffs that ran out, by the
+    // frame their remove (0x79) came in (73 spectator replays of 1.0.0.151): hero and hero 64 776 in the same frame against about 40 in
+    // each other frame of the pass, minion or pet and hero 14 460 against about 50, two minions or pets 85 682 against about 90. A line of
+    // its own from each unit's creation (before 22 December 2026) put a minion wave's pass up to 7 frames from the heroes'; a wave one frame
+    // before Hecarim lost and got his Spirit of Dread mark on each of its pulses.
+    // Batch 256: a bound non-champion unit (Bb.BbUnitCharacterModule) steps its line here too, and forgets it when unbound.
     internal bool StepSelfUpdate(Entity unit)
     {
-        // A hero is there from the game's start and takes its first pass at once; a unit made during the game (a minion, a ward, a
-        // placemarker cube, a pet) one interval after its first step (Cassiopeia's Noxious Blast and Miasma poisons from their cubes come
-        // 0.12 to 0.16 s later at Riot than at its 0.5/0.43 s delay).
-        if (!_updateLines.TryGetValue(unit, out var line))
-            _updateLines.Add(unit, line = new UpdateLine
-                { NextAt = unit.UnitType == UnitType.Hero ? _time : _time + Bb.BbSelfUpdate.Interval });
-        line.SteppedAt = _time;
-        line.Due = _time + 1e-9 >= line.NextAt;
-        if (line.Due) line.NextAt = _time + Bb.BbSelfUpdate.Interval;
+        if (_passStep != _time)
+        {
+            _passStep = _time;
+            _passDue = _time + 1e-9 >= _passNextAt;
+            if (_passDue) _passNextAt = _time + Bb.BbSelfUpdate.Interval;
+        }
+        // A hero is there from the game's start and takes a pass on its first step, then the match's; a unit made during the game (a minion, a ward, a
+        // placemarker cube, a pet) takes the next one after the step it came in (Cassiopeia's Noxious Blast and Miasma poisons from their
+        // cubes come 0.12 to 0.16 s later at Riot than at its 0.5/0.43 s delay).
+        var known = _updateLines.TryGetValue(unit, out var line);
+        if (!known) _updateLines.Add(unit, line = new UpdateLine());
+        line!.SteppedAt = _time;
+        line.Due = known ? _passDue : unit.UnitType == UnitType.Hero;
         // 1.0.0.150: the stack count drops held for this holder's pass go out on it (ProtocolSpellEffectSink.BeginStackDrop).
         if (line.Due) _effects.OnHolderPass(unit);
         return line.Due;
