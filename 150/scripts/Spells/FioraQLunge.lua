@@ -9,9 +9,10 @@
 OnBuffActivateBuildingBlocks = {
   { Function = BBRequireVar, Params = { RequiredVar = "TargetPos", RequiredVarTable = "InstanceVars" } },
   { Function = BBRequireVar, Params = { RequiredVar = "DashSpeed", RequiredVarTable = "InstanceVars" } },
+  { Function = BBRequireVar, Params = { RequiredVar = "Distance", RequiredVarTable = "InstanceVars" } },
   { Function = BBRequireVar, Params = { RequiredVar = "Damage", RequiredVarTable = "InstanceVars" } },
   { Function = BBSpellEffectCreate, Params = { EffectName = "fioraqlunge_dashtrail.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Trail", EffectIDVarTable = "InstanceVars" } },
-  { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "TargetPos", TargetVarTable = "InstanceVars", Speed = 0, SpeedVar = "DashSpeed", SpeedVarTable = "InstanceVars", Gravity = 0, IdealDistance = 0, MoveBackBy = 75, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER, MovementOrdersFacing = FACE_MOVEMENT_DIRECTION } },
+  { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "TargetPos", TargetVarTable = "InstanceVars", Speed = 0, SpeedVar = "DashSpeed", SpeedVarTable = "InstanceVars", Gravity = 0, IdealDistance = 0, IdealDistanceVar = "Distance", IdealDistanceVarTable = "InstanceVars", MoveBackBy = 60, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER, MovementOrdersFacing = FACE_MOVEMENT_DIRECTION } },
   { Function = BBPlayAnimation, Params = { AnimationName = "spell1", ScaleTime = 0.4, TargetVar = "Owner", Loop = false, Blend = true, Lock = false } },
   { Function = BBSetStatus, Params = { Status = SetGhosted, TargetVar = "Owner", SrcValue = true } },
 }
@@ -45,7 +46,8 @@ BuffOnMoveEndBuildingBlocks = {
         { Function = BBGetSlotSpellInfo, Params = { Function = GetSlotSpellLevel, OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SpellSlotValue = 2, DestVar = "FlurryLevel" } },
         { Function = BBGetSpellEffect, Params = { DestVar = "MSDuration", Effect = 4, SpellName = "FioraFlurry", LevelVar = "FlurryLevel" } },
         { Function = BBGetSpellEffect, Params = { DestVar = "MaxStacks", Effect = 5, SpellName = "FioraFlurry", LevelVar = "FlurryLevel" } },
-        { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "FioraFlurryDummy", BuffAddType = BUFF_STACKS_AND_RENEWS, BuffType = BUFF_Haste, Duration = 0, DurationVar = "MSDuration", MaxStack = 0, MaxStackVar = "MaxStacks", NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+        -- Riot typed it BUFF_CombatEnchancer, not BUFF_Haste (1.0.0.151 replays, every add).
+        { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "FioraFlurryDummy", BuffAddType = BUFF_STACKS_AND_RENEWS, BuffType = BUFF_CombatEnchancer, Duration = 0, DurationVar = "MSDuration", MaxStack = 0, MaxStackVar = "MaxStacks", NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
       } },
     } },
   } },

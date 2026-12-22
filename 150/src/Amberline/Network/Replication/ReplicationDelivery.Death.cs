@@ -139,10 +139,9 @@ public sealed partial class ReplicationDelivery
     }
 
     /// <summary>
-    /// Batch 419 follow-up (orchestrator; evidence: the Xerath R cube, batch 418): the dead units whose bound effects go unbound are the script- or
-    /// pet-spawned ones, that is units with an owner (OwnerNetId != 0: cubes, Tibbers, clones, boxes, traps) and not a hero. A champion keeps its
-    /// visible corpse on the client, and a lane minion, a jungle monster or a structure plays its own death animation, so a lethal impact bound to
-    /// them stays bound. The lane, jungle and structure spawns never set an owner.
+    /// Whether an effect bound to a dead unit goes out unbound. Never on 1.0.0.150: Riot's server kept such an effect bound to its unit
+    /// (Caitlyn's caitlyn_yordleTrap_trigger_sound to the sprung trap, 235 of 235; no unbound variant of a bound effect in 450 000 creates of
+    /// the 1.0.0.150/151 replays). The 132 line unbound those of script- and pet-owned units (batch 419).
     /// </summary>
-    internal static bool SendsUnboundWhenDead(Entity unit) => unit.UnitType is not UnitType.Hero && unit.OwnerNetId != 0;
+    internal static bool SendsUnboundWhenDead(Entity unit) => false;
 }

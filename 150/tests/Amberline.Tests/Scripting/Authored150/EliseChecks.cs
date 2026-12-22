@@ -126,6 +126,9 @@ public static class Authored150EliseChecks
         match.Advance(4.0);
         match.Refill();
         TestAssert.True(match.Cast(3), "Human Form casts");
+        match.Advance(1.0 / 30.0);
+        TestAssert.True(Buff(Spiderlings(match)[0], "EliseSpiderlingFadeOut") is not null || Buff(Spiderlings(match)[0], "EliseSpiderlingFadeOut2") is not null,
+            "the spiderling starts to go in Human Form's frame");
         match.Advance(0.5);
         TestAssert.Equal(1, Spiderlings(match).Count, "the spiderling is fading, not gone yet");
         TestAssert.True(Buff(Spiderlings(match)[0], "EliseSpiderlingFadeOut2") is not null, "under EliseSpiderlingFadeOut2");

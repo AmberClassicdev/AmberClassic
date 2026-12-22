@@ -349,7 +349,7 @@ internal sealed class ProductionServices
         var packets = new List<PlaintextPacket>();
         // A script-driven hero whose auto attack a buff overrode (Kayle's Righteous Fury) tells a late observer the slot too.
         if (entity.ScriptAttackOverride is { } scriptAttack)
-            packets.Add(SpellPackets.SetAutoAttackSpellSlot(entity.NetId, scriptAttack.Slot));
+            packets.Add(SpellPackets.SetAutoAttackSpellSlot(entity.NetId, scriptAttack.Slot, entity.CritAttackOverride150?.Slot));
         if (entity.HealthBarHidden) packets.Add(CombatPackets.ShowHealthBar(entity.NetId, false));
         if (entity.NotTargetableToAlly || entity.NotTargetableToEnemy)
             packets.Add(CombatPackets.UnitTargetableStatus(entity));

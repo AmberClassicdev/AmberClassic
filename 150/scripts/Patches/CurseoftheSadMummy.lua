@@ -3,7 +3,9 @@
 -- CurseBandages.troy bound to the holder and aimed at it (replays, 33 of 35 casts, 114 effects, flags 0x20, no bone); no replay has Sad Robot, so the variant in place of the base wrap follows
 -- what Riot's server did for the other skins added after 132 (Blackthorn Morgana's BlackShield.lua) and is a choice. Server torch taken
 -- over as in BlackShield.lua.
+-- Damage: 80% of the ability power on 1.0.0.150 (its tooltip and spell data, and the wiki of November 2012), not the 132 script's 100%.
 Patches = {
+  { Global = "TargetExecuteBuildingBlocks", Function = "BBApplyDamage", Where = { SpellDamageRatio = 1 }, Count = 1, Set = { SpellDamageRatio = 0.8 } },
   { Global = "AutoBuffActivateEffect", Value = "" },
   { Global = "OnBuffActivateBuildingBlocks", Append = {
     { Function = BBGetSkinID, Params = { UnitVar = "Attacker", SkinIDVar = "AmumuSkin150" } },

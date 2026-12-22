@@ -256,7 +256,7 @@ public static partial class ChampionLiveRegressionChecks
             }
         }
         var expected = BrandMitigated(75.0 + 0.6 * ap, centre.SpellBlock);
-        TestAssert.True(first[0] is > 0.7 and < 0.85, $"the pillar bursts after the cast time and half a second ({first[0]:0.00} s)");
+        TestAssert.True(first[0] is > 0.7 and < 1.06, $"the pillar bursts 0.77 to 1.03 s after the press, on its cube's first pass, as Riot's ({first[0]:0.00} s)");
         TestAssert.Near(expected, damage[0], 1.5, "rank 1: 75 + 0.6 AP on a unit that is not ablaze");
         TestAssert.Near(expected, damage[1], 1.5, "240 from the centre is inside the 260");
         TestAssert.True(centre.Buffs.Any(buff => buff.Name == "BrandAblaze") && edge.Buffs.Any(buff => buff.Name == "BrandAblaze"), "everyone it touches burns");
