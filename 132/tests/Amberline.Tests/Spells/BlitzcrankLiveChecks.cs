@@ -379,9 +379,10 @@ public static partial class ChampionLiveRegressionChecks
         match.Cast(1, 1, nidalee);
         var pounce = nidalee.ForcedMove ?? throw new InvalidOperationException("Pounce did not start");
         var health = hero.Health;
-        runtime.Tick(.04);
+        // The hook hits when it passes her centre (BbLineMissile.Contact); she leaps toward it from 180 units away.
+        runtime.Tick(.08);
         var pull = nidalee.ForcedMove ?? throw new InvalidOperationException("grab did not pull");
-        TestAssert.Equal("RocketGrab2", pull.Effect, "hook takes ownership forty ms into Pounce");
+        TestAssert.Equal("RocketGrab2", pull.Effect, "hook takes ownership eighty ms into Pounce");
         TestAssert.False(ReferenceEquals(pounce, pull), "pull replaces Pounce");
         TestAssert.False(pounce.Succeeded, "replacement cannot report a successful landing");
         // The pull is RocketGrab2's BBMove to Blitzcrank's position, FURTHEST_WITHIN_RANGE: on open ground the client-quantized point of his
