@@ -98,7 +98,10 @@ internal sealed class BbLineMissile : ISharedSpellProjectile, ILaunchAnnouncer
         _delay += host.Spells.WindupLead(caster, _delay);
         _aim = aim;
         _range = data.LineRangeAt(rank);
-        _endsAtTargetPoint = BbChampionModule.RawCount(data, "SpellData*LineMissileEndsAtTargetPoint") != 0;
+        // NOT RETAIL (150/scripts): a script written for Amberline may ask for the same end when its spell data does not (NautilusAnchorDragMissile, whose
+        // data range is 25000 and whose throw found the wall first). The shipped scripts never set this global.
+        _endsAtTargetPoint = BbChampionModule.RawCount(data, "SpellData*LineMissileEndsAtTargetPoint") != 0 ||
+            script.Global("LineMissileEndsAtTargetPoint150") is Amberline.Scripting.BuildingBlocks.BbValue.Number { Value: not 0.0 };
         _speed = data.MissileSpeed;
         _fixedTravel = data.MissileFixedTravelTime;
         _accel = ChampionSpellSupport.RawNumber(data, "SpellData*MissileAccel");
@@ -199,6 +202,7 @@ internal sealed class BbLineMissile : ISharedSpellProjectile, ILaunchAnnouncer
                     _bounces--;
                     _returning = true;
                     _hit.Clear();
+                    _contact.Turn();
                     continue;
                 }
             }
@@ -214,6 +218,7 @@ internal sealed class BbLineMissile : ISharedSpellProjectile, ILaunchAnnouncer
                 _bounces--;
                 _returning = true;
                 _hit.Clear();
+                _contact.Turn();
             }
             else
             {
@@ -476,14 +481,22 @@ internal sealed class BbLineMissile : ISharedSpellProjectile, ILaunchAnnouncer
         // A tracking line meets the unit it tracks on arrival only (Track, batch 707).
         var hits = _contact.Met(system.World.Entities.Values, old, next, _width,
             unit => !_hit.Contains(unit.NetId) && !ReferenceEquals(unit, _tracked) && Admissible(system, unit));
-        _position = next;
-        _flight.Move(next);
-        foreach (var unit in hits)
+        // The step's hits and its update hooks run in the order the head reaches them: an update that destroys the line (Jayce's Shock Blast at the
+        // Acceleration Gate) does not take the hits of the units the head passed before it. Reconstruction: retail's order is server-only.
+        var behind = ChampionSpellSupport.Distance(old, _position);
+        var struck = 0;
+        void StrikeUpTo(double flown)
         {
-            // A script that destroyed the missile (its update hook, or the hit before: Rocket Grab, Mystic Shot) takes no further unit.
-            if (!unit.Alive || _flight.Destroyed) continue;
-            Strike(system, unit);
+            for (; struck < hits.Count && hits[struck].Along - behind <= flown + 1e-6; struck++)
+            {
+                // A script that destroyed the missile (its update hook, or the hit before: Rocket Grab, Mystic Shot) takes no further unit.
+                if (!hits[struck].Unit.Alive || _flight.Destroyed) continue;
+                Strike(system, hits[struck].Unit);
+            }
         }
+        _position = next;
+        _flight.Move(next, before: StrikeUpTo);
+        StrikeUpTo(double.PositiveInfinity);
     }
 
     private bool Admissible(SpellSystem system, Entity unit) =>

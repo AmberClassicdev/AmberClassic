@@ -73,6 +73,44 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.True(nautilus.SpellCooldowns[0] < full * 0.5, $"the cooldown is cut: {nautilus.SpellCooldowns[0]} of {full}");
     }
 
+    [Check("scripting.authored150-nautilus-q-hooks-an-enemy-against-a-wall")]
+    public static void NautilusQAgainstAWall()
+    {
+        var cases = 0;
+        foreach (var (steps, gap) in new[] { (5, 25.0), (6, 25.0), (7, 25.0), (12, 25.0), (13, 25.0), (14, 25.0), (13, -40.0) })
+        {
+            using var match = new Match("Nautilus", Team.Order, enemyChampion: "Annie");
+            var nautilus = match.Hero(0);
+            var annie = match.Hero(1);
+            var navigation = match.Runtime.Spells.Movement.Navigation;
+            // Open ground up to a wall that starts the given number of 25 unit steps east (NautilusAnchorDrag looks for the wall in such steps).
+            Position2? found = null;
+            for (var x = 1500.0; x < 12500.0 && found is null; x += 25.0)
+                for (var z = 1500.0; z < 12500.0 && found is null; z += 100.0)
+                    if (Enumerable.Range(0, steps).All(i => navigation.IsMovementWalkable(new Position2(x + 25.0 * i, z))) &&
+                        !navigation.IsMovementWalkable(new Position2(x + 25.0 * steps, z))) found = new Position2(x, z);
+            TestAssert.True(found is not null, $"a wall {steps} steps away");
+            nautilus.Position = found!.Value;
+            var wall = 25.0 * steps;
+            annie.Position = new Position2(nautilus.Position.X + wall - gap, nautilus.Position.Z);
+            RealHealth150(match, annie);
+            TestAssert.True(Cast150(match, nautilus, 0, new Position2(nautilus.Position.X + 900.0, nautilus.Position.Z)), "Dredge Line is cast");
+            var hooked = false;
+            var drops = 0;
+            for (var t = 0.0; t < 1.2; t += 1.0 / 30.0)
+            {
+                var before = annie.Health;
+                match.Runtime.Tick(1.0 / 30.0);
+                if (annie.Health < before - 1.0) drops++;
+                hooked |= HasBuff150(annie, "NautilusAnchorDragRoot");
+            }
+            TestAssert.Equal(gap > 0.0, hooked, $"an enemy {gap} short of a wall {wall} away is hooked");
+            TestAssert.Equal(gap > 0.0, drops > 0, $"and hurt ({gap} short of a wall {wall} away)");
+            cases++;
+        }
+        TestAssert.Equal(7, cases, "every case ran");
+    }
+
     [Check("scripting.authored150-nautilus-w-shields-and-burns-around-his-target")]
     public static void NautilusW()
     {
