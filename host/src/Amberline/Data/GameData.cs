@@ -184,8 +184,8 @@ public sealed record SpellData(
     /// <summary>
     /// <c>SpellData*MissileFixedTravelTime</c> (default 0): a missile with a positive value arrives that
     /// long after it leaves, whatever the distance. The client's homing missile flies the distance left over the time left, and
-    /// the launch gives a point or line missile the speed distance / time. Shipped: MaokaiSapling2Boom 0.85, OrianaDissonance
-    /// 0.75, RivenLightsaberMissile and RivenLightsaberMissileSide 1.0.
+    /// the launch gives a point or line missile the speed distance / time (the recorded 1.0.0.132 servers did not for a line: BbLineMissile).
+    /// Shipped: MaokaiSapling2Boom 0.85, OrianaDissonance 0.75, RivenLightsaberMissile and RivenLightsaberMissileSide 1.0.
     /// </summary>
     public double MissileFixedTravelTime => Raw.TryGetValue(InibinReader.KeyHash("SpellData*MissileFixedTravelTime"), out var value) &&
         value.Kind != InibinValueKind.Boolean && value.IsNumeric ? value.AsDouble() : 0.0;

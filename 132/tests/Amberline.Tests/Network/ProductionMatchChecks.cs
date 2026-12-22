@@ -550,6 +550,98 @@ public static class ProductionMatchChecks
             "local 0x59 omits the removed known row");
     }
 
+    /// <summary>A route sent after a teleport repeats its flag and id to the client until that client's 0x7B has come back (<see cref="TeleportFlags"/>).</summary>
+    [Check("server.a-route-repeats-the-teleport-until-the-client-answers")]
+    public static void RouteRepeatsTheTeleportUntilAnswered()
+    {
+        var runtime = MatchRuntime.CreateProduction(NavigationGrid.LoadDefault(), GameData.Default, "Annie", "Orianna");
+        using var network = new MatchRuntimeNetwork(runtime, new LeagueEnetHost(0, 2, 8,
+            maximumPacketSize: LeagueEnetHost.ProductionMaximumPacketSize,
+            maximumWaitingData: LeagueEnetHost.ProductionMaximumWaitingData, bindHost: "127.0.0.1"), ownsHost: true);
+        using var clientA = new LeagueEnetHost(0, 1, 8, bindHost: "127.0.0.1");
+        using var clientB = new LeagueEnetHost(0, 1, 8, bindHost: "127.0.0.1");
+        runtime.World.Clock.SetVirtual(100.0);
+        var events = new List<LeagueEnetEvent>();
+        var peers = new List<LeagueEnetPeer>();
+        foreach (var client in new[] { clientA, clientB })
+        {
+            peers.Add(client.Connect("127.0.0.1", network.Port, 8));
+            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+            for (var connected = false; !connected || network.ConnectionIds.Count != peers.Count;)
+            {
+                network.Pump(1, 32, flushDelivery: false);
+                connected |= client.Service(1).Type == LeagueEnetEventType.Connect;
+                TestAssert.True(DateTime.UtcNow < deadline, "connected");
+            }
+        }
+        var ids = network.ConnectionIds.ToArray();
+        SessionParticipant? Seat(int index) => runtime.Session.Participant(ids[index]);
+        void SendBoth(int channel, params byte[] bytes)
+        {
+            foreach (var peer in peers) peer.Send((byte)channel, bytes, LeagueEnetPacketFlags.Reliable);
+            clientA.Flush();
+            clientB.Flush();
+        }
+        void Until(Func<bool> done) => PumpUntil(network, clientA, clientB, done, peers[0], peers[1], events);
+        peers[0].Send(0, runtime.Session.BuildKeyCheck(1), LeagueEnetPacketFlags.Reliable);
+        peers[1].Send(0, runtime.Session.BuildKeyCheck(2), LeagueEnetPacketFlags.Reliable);
+        Until(() => Seat(0) is not null && Seat(1) is not null);
+        SendBoth(6, 1);
+        SendBoth(1, 0xC6);
+        SendBoth(1, 0xC8);
+        SendBoth(1, 0xC7, 0, 0, 0, 0);
+        Until(() => Seat(0) is { Loaded: true } && Seat(1) is { Loaded: true });
+        runtime.World.Clock.SetVirtual(103.1);
+        Until(() => Seat(0)?.Spawned == true && Seat(1)?.Spawned == true);
+        SendBoth(1, 0xC7, 0, 0, 0, 0);
+        Until(() => Seat(0) is { Ready: true } && Seat(1) is { Ready: true });
+        runtime.World.Clock.SetVirtual(105.2);
+        Until(() => runtime.Session.Started);
+        network.Tick(2.0);
+        Drain(clientA, events, runtime.Cipher);
+
+        var hero = Seat(0)!.Hero!;
+        var effects = runtime.Spells.Effects;
+        var sync = runtime.World.Clock.SyncId() + 10;
+        // The entries the first client got for the hero: the flag, the id and the point count.
+        List<(bool Flag, byte Id, int Points)> Entries()
+        {
+            var found = new List<(bool, byte, int)>();
+            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(2);
+            while (found.Count == 0 && DateTime.UtcNow < deadline)
+            {
+                network.Pump(1, 32);
+                Drain(clientA, events, runtime.Cipher);
+                foreach (var item in events.Where(item => WireOpcode(item, runtime.Cipher) == VisionPackets.TeleportOpcode))
+                {
+                    var bytes = runtime.Cipher.Decrypt(item.Payload);
+                    if (BinaryPrimitives.ReadInt16LittleEndian(bytes.AsSpan(9)) != 1 ||
+                        BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(15)) != hero.NetId) continue;
+                    var header = BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(11));
+                    found.Add(((header & 1) != 0, (header & 1) != 0 ? bytes[19] : (byte)0, (int)(header >> 16 & 0x7F)));
+                }
+                events.Clear();
+            }
+            return found;
+        }
+        List<(bool Flag, byte Id, int Points)> Route()
+        {
+            effects.SendWaypoints(hero, [hero.Position, new Position2(hero.Position.X + 300.0, hero.Position.Z)], ++sync);
+            return Entries();
+        }
+        events.Clear();
+        TestAssert.Equal("(False, 0, 2)", string.Join(";", Route()), "a route with no teleport before it");
+        hero.TeleportId = 7;
+        effects.SendTeleport(hero, hero.Position, hero.TeleportId, ++sync, staging: null);
+        TestAssert.Equal("(True, 7, 1)", string.Join(";", Entries()), "the teleport");
+        TestAssert.Equal("(True, 7, 2)", string.Join(";", Route()), "the route after it");
+        TestAssert.Equal("(True, 7, 2)", string.Join(";", Route()), "the next one, still unanswered");
+        peers[0].Send(1, runtime.Cipher.Encrypt(Network.TeleportFlagChecks.Answer((hero.NetId, 7))), LeagueEnetPacketFlags.Reliable);
+        clientA.Flush();
+        for (var i = 0; i < 20; i++) network.Pump(1, 32);
+        TestAssert.Equal("(False, 0, 2)", string.Join(";", Route()), "the route after the client's answer");
+    }
+
     private static void PumpUntil(MatchRuntimeNetwork network, LeagueEnetHost first,
         LeagueEnetHost second, Func<bool> done, LeagueEnetPeer? firstPeer = null,
         LeagueEnetPeer? secondPeer = null, List<LeagueEnetEvent>? firstEvents = null,

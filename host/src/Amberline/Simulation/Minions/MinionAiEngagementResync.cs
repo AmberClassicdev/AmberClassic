@@ -23,7 +23,12 @@ public sealed partial class MinionAiSystem
         // escape with a stop, and the next escape only went out on the next decision scan (b153,
         // seed 5205: the two alternated once per auto-repeat while the unit never left its seat,
         // 3.8 s of stacked around one turret).
-        if (_combat.HasCommittedWindup(minion, target)) return;
+        // The 1.0.0.132 line stops a minion that was still walking when its swing began (StopWalkAtSwing): its route has nothing left to do.
+        if (_combat.HasCommittedWindup(minion, target))
+        {
+            if (StopWalkAtSwing && (minion.Waypoints.Count > 0 || minion.Target is not null)) ClearMovement(minion, "swing-stop");
+            return;
+        }
         var wasPlanted = minion.Waypoints.Count == 0 && minion.Target is null;
         // Decisions run at the shipped 250 ms cadence. Movement and committed
         // attacks still advance every tick; target motion must not rebuild

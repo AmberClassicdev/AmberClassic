@@ -6,6 +6,9 @@ public sealed partial class MinionAiSystem
     /// <summary>The seconds between two march decisions of a lane minion following its route: none on this line (the route goes out once).</summary>
     private const double LaneMarchDecisionSeconds = 0.0;
 
+    /// <summary>Not on this line: a swing leaves the route it began on as it is.</summary>
+    private const bool StopWalkAtSwing = false;
+
     /// <summary>Unused on this line (no march orders).</summary>
     private const double LaneNodeSwitchDistance = 0.0;
 
