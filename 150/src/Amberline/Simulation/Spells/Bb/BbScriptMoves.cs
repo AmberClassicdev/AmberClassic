@@ -436,6 +436,10 @@ internal sealed class BbScriptMoves
             // move from the step it starts in and the client from the packet's arrival, so this stop could reach the client before its own
             // landing and drop the unit out of the end of its arc (Kha'Zix's Leap: 0.03 s early). The server still stops the unit
             // (InstallStop); a landing off the announced end (a wall, a follow) keeps its stop.
+            // A dash crosses terrain and building stamps, so one a script cuts on its way (BBStopMove: Body Slam on contact) can end inside one:
+            // a champion cut over a nexus stayed in it. The unit goes to the nearest point it fits, the rule of a follow's terminal and of every
+            // teleport. An end on floor is unchanged.
+            if (unit.Alive && !move.Succeeded) unit.Position = spells.Movement.FollowingLanding(unit, unit.Position);
             if (unit.Alive && spells.Effects.IsReferenceReady(unit))
             {
                 var stop = spells.Movement.InstallStop(unit);
