@@ -116,9 +116,11 @@ public sealed partial class CombatService
     // not establish edge geometry. Preserve turret-as-attacker admission.
     public static double AttackReach(Entity attacker, Entity target) =>
         attacker.UnitType == UnitType.Turret
-            ? FountainSightCap(attacker, attacker.AttackRange + target.Radius +
-                (target.UnitType is UnitType.Turret or UnitType.Structure ||
-                 TurretRules.ReachAddsTurretRadius && TurretRules.IsLaneTurret(attacker) ? attacker.Radius : 3.0))
+            ? TurretRules.ReachAddsTurretRadius && TurretRules.IsLaneTurret(attacker)
+                ? attacker.AttackRange + attacker.Radius +
+                    (target.UnitType is UnitType.Turret or UnitType.Structure ? target.Radius : target.CombatRadius)
+                : FountainSightCap(attacker, attacker.AttackRange + target.Radius +
+                    (target.UnitType is UnitType.Turret or UnitType.Structure ? attacker.Radius : 3.0))
             : attacker.AttackRange + attacker.CombatRadius + target.CombatRadius;
 
     // Reconstruction (owner decision, 26 October 2026: "the laser range limited by the perception bubble radius"): the fountain shrine

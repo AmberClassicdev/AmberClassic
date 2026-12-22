@@ -14,4 +14,7 @@ public static partial class TurretRules
 
     /// <summary>Whether a lane turret's reach adds its own radius to the target's (<see cref="CombatService.AttackReach"/>).</summary>
     public const bool ReachAddsTurretRadius = false;
+
+    /// <summary>Whether a lane turret answers a champion's call for help up to its whole attack reach: not on this line.</summary>
+    public const bool HelpUsesAttackReach = false;
 }
