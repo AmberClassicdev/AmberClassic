@@ -627,6 +627,15 @@ public sealed class BrainSeats
     // The sight of each team and its answers so far, dropped at each Tick and after every order a bot gives (the world may have changed).
     private readonly Dictionary<Team, (Func<Entity, bool> Sees, Dictionary<uint, bool> Answers)> _sightNow = new();
 
+    // When each camp comes back, as each team knows it: the same for its bots of one step, kept and dropped with the sight.
+    private readonly Dictionary<(Team Team, int Camp), double> _campBackNow = new();
+
+    private void ForgetSight()
+    {
+        _sightNow.Clear();
+        _campBackNow.Clear();
+    }
+
     private bool Sees(SessionParticipant seat, Entity unit)
     {
         if (SightNow is null) return _sees(seat, unit);
@@ -644,7 +653,7 @@ public sealed class BrainSeats
         WatchKills(now);
         TrackPositions(now);
         FlushReplies(now, all: false);
-        _sightNow.Clear();
+        ForgetSight();
         foreach (var seat in _seats.Values)
         {
             if (now + 1e-9 < seat.NextDecision || seat.Participant.Hero is not { } hero) continue;
@@ -678,7 +687,7 @@ public sealed class BrainSeats
                 foreach (var note in caster.SummonerNotes) seat.Stats.Note(now, note.StartsWith("why ", StringComparison.Ordinal) ? note : "summoner: " + note, hero);
             if (seat.Brain is UtilityBrain talker) Speak(seat, talker, hero, now);
             seat.Results.Clear();
-            if (_acts.Count > 0) _sightNow.Clear();
+            if (_acts.Count > 0) ForgetSight();
             foreach (var act in _acts)
             {
                 var payload = BrainPackets.Encode(hero.NetId, act, Height);
@@ -1133,6 +1142,15 @@ public sealed class BrainSeats
     /// <summary>When a camp comes back, for the team that had one of its monsters in sight as the last one fell; 0 when it is up or the team
     /// did not see it fall.</summary>
     private double CampBackAt(SessionParticipant participant, Amberline.Simulation.Neutral.NeutralCampState camp)
+    {
+        // Asked outside a step's pass (the checks), nothing is kept.
+        if (SightNow is null) return ReadCampBackAt(participant, camp);
+        var key = (participant.Team, camp.Definition.Number);
+        if (!_campBackNow.TryGetValue(key, out var back)) _campBackNow[key] = back = ReadCampBackAt(participant, camp);
+        return back;
+    }
+
+    private double ReadCampBackAt(SessionParticipant participant, Amberline.Simulation.Neutral.NeutralCampState camp)
     {
         var now = _combat.CurrentTime;
         var key = (participant.Team, camp.Definition.Number);
