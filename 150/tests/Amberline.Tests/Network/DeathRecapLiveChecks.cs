@@ -722,7 +722,8 @@ public static class DeathRecapLiveChecks
         // Restore the production stat/passive state before measuring the
         // expected resolved amount. The initial champion tick installs
         // Orianna's self-ball defense before the delayed W is cast.
-        match.Runtime.Tick(0.01);
+        // The ball's defense comes with the pass that follows, before the missile's head reaches her centre (LineContact).
+        match.Runtime.Tick(0.5);
         match.Runtime.HeroStats.Refresh(victim);
         var preImpactSpellBlock = victim.SpellBlock;
         TestAssert.True(preImpactSpellBlock > 0.0,
