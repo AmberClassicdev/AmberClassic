@@ -1,12 +1,14 @@
 -- NOT RETAIL: written by hand for 1.0.0.150 (the 150 client ships this script with its PreLoad only). The descriptions follow the English tooltips of the 150 client era (fontconfig_en_US 0.0.0.112).
--- Volatile Spiderling: a spiderling (EliseSpiderling, idle, untargetable) walks to the target point, up to CastRange (950), at 460 (the
--- spiderling record's speed), and explodes when an enemy comes within 100 of it or when its hidden EliseHumanWBoom ends (2.5 s; Riot's
+-- Volatile Spiderling: a spiderling (EliseSpiderling, untargetable) walks to the target point, up to CastRange (950), around the walls
+-- on its way, and explodes when an enemy comes within 100 of it or when its hidden EliseHumanWBoom ends (2.5 s; Riot's
 -- 1.0.0.150 traffic: the buff, Elise its caster, is added 0.10-0.13 s after the cast and the burst comes with its removal, 2.6-2.7 s
 -- after it at the latest; the record's Effect4 is 3): Effect3 (75-275) + Coefficient
 -- (0.8) ability power magic damage to the enemies within CastRadius (235). A hit readies a spiderling. Reconstruction, after the 4.14
 -- traffic the RiotZed 4.17 kit records (git.riotzed.com/RiotZed/server-public, MIT, content/kits/authored/elise.lua): it turns to the
 -- closest enemy within 500 as it goes, explodes within 100 of it, cannot be damaged, glows green for its team and red for the other.
--- Its speed is the spiderling record's.
+-- It walks, it does not dash: Riot's 1.0.0.150/151 servers moved all 262 of the replayed ones by WaypointGroup 0x5E, never by the 0x61 of a
+-- dash, and 33 of them took a path of more than two points (22 December 2026). Its speed and its chase are EliseHumanWBoom's.
+-- The spawn names no AI script: a unit of idle.lua never walks for the engine and is left out of the movement soft caps, which Riot's took.
 -- The explosion effect is created on the ground where the spiderling is, bound to no unit (as the RiotZed kit creates it): the
 -- spiderling dies in the same frame, and an effect bound to it went with it (0.1.10: it walked, then vanished with no explosion).
 SelfExecuteBuildingBlocks = {
@@ -19,7 +21,7 @@ SelfExecuteBuildingBlocks = {
     { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 0, DistanceVar = "Range", OffsetAngle = 0, PositionVar = "TargetPos" } },
   } },
   { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
-  { Function = BBSpawnMinion, Params = { PosVar = "Start", Invulnerable = false, MagicImmune = false, AiScript = "idle.lua", Placemarker = false, DestVar = "Volatile", TeamVar = "TeamID", GoldRedirectTargetVar = "Owner", VisibilitySize = 0, IgnoreCollision = false, Name = "VolatileSpiderling", Skin = "EliseSpiderling", Team = TEAM_CASTER, Silenced = true, Rooted = false, Stunned = false } },
+  { Function = BBSpawnMinion, Params = { PosVar = "Start", Invulnerable = false, MagicImmune = false, Placemarker = false, DestVar = "Volatile", TeamVar = "TeamID", GoldRedirectTargetVar = "Owner", VisibilitySize = 0, IgnoreCollision = false, Name = "VolatileSpiderling", Skin = "EliseSpiderling", Team = TEAM_CASTER, Silenced = true, Rooted = false, Stunned = false } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "NextBuffVars", DestVar = "TargetPos", SrcVar = "TargetPos" } },
   { Function = BBGetSlotSpellInfo, Params = { Function = GetSlotSpellLevel, OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SpellSlotValue = 1, DestVar = "Rank" } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "NextBuffVars", DestVar = "Rank", SrcVar = "Rank" } },
@@ -38,7 +40,8 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBSetBuffCasterUnit, Params = { CasterVar = "Elise" } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Elise", BuffName = "EliseHumanWBoom", IsHiddenOnClient = true, BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_CombatEnchancer, Duration = 2.5, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
   { Function = BBSpellEffectCreate, Params = { EffectName = "Elise_Human_Volatile_green.troy", EffectNameForOtherTeam = "Elise_Human_Volatile_red.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_OWNER, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Particle", EffectIDVarTable = "InstanceVars" } },
-  { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "TargetPos", TargetVarTable = "InstanceVars", Speed = 460, Gravity = 0, IdealDistance = 0, MoveBackBy = 0, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER, MovementOrdersFacing = FACE_MOVEMENT_DIRECTION } },
+  { Function = BBSetVarInTable, Params = { DestVar = "Goal", SrcVar = "TargetPos", SrcVarTable = "InstanceVars" } },
+  { Function = BBIssueOrder, Params = { WhomToOrderVar = "Owner", TargetOfOrderVar = "Goal", Order = AI_MOVETO } },
 }
 OnBuffDeactivateBuildingBlocks = {
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Particle", EffectIDVarTable = "InstanceVars" } },
@@ -64,12 +67,6 @@ BuffOnUpdateActionsBuildingBlocks = {
     { Function = BBIf, Params = { Src1Var = "Found", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
       { Function = BBIf, Params = { Src1Var = "Closest", Value2 = 100, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
         { Function = BBSetVarInTable, Params = { DestVar = "Trigger", SrcValue = 1 } },
-      } },
-      { Function = BBElse, Params = {}, SubBlocks = {
-        { Function = BBIf, Params = { Src1Var = "Prey", Src2Var = "Seeking", Src2VarTable = "InstanceVars", CompareOp = CO_NOT_EQUAL }, SubBlocks = {
-          { Function = BBSetVarInTable, Params = { DestVarTable = "InstanceVars", DestVar = "Seeking", SrcVar = "Prey" } },
-          { Function = BBMoveToUnit, Params = { UnitVar = "Owner", TargetVar = "Prey", Speed = 460, Gravity = 0, MoveBackBy = 0, MaxTrackDistance = 1000, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER } },
-        } },
       } },
     } },
     { Function = BBSetVarInTable, Params = { DestVar = "Rank", SrcVar = "Rank", SrcVarTable = "InstanceVars" } },
