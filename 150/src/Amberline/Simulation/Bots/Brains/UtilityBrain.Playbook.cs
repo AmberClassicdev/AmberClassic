@@ -286,6 +286,7 @@ public sealed partial class UtilityBrain
     private bool Heed(Observation o, List<BrainAction> acts)
     {
         var me = o.Self.Unit;
+        if (Minded(o)) return AnswerCall(o, acts);
         if (o.Time < _orderUntil && _orderKind is "drag" or "baron" && !_orderSaid)
         {
             var camp = _orderKind == "drag" ? o.DragonCamp : o.BaronCamp;
@@ -327,7 +328,8 @@ public sealed partial class UtilityBrain
             why = "asked";
             return true;
         }
-        if (o.Time < _swapUntil && _swapLane >= 0 && Laned(o))
+        // 1.0.0.150 (22 December 2026): with its team's mind the trade is weighed there with the rest; this one took four from their siege for 30 s.
+        if (!Minded(o) && o.Time < _swapUntil && _swapLane >= 0 && Laned(o))
         {
             plan = Plan.Group;
             lane = _swapLane;

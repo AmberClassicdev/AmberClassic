@@ -24,6 +24,8 @@ public enum UnitKind : byte { Hero, Minion, Turret, Inhibitor, Nexus, Relic, Mon
 /// <summary>A unit as the bot's team sees it. Enemy units appear only while the team sees them; structures always appear.</summary>
 public sealed class UnitView
 {
+    /// <summary>What an allied brain seat is doing (<see cref="IBrain.Task"/>); for the trace only, empty for everyone else.</summary>
+    public string Task = "";
     public uint Id;
     public UnitKind Kind = UnitKind.Minion;
     public Team Team = Team.Order;
@@ -86,8 +88,16 @@ public sealed class UnitView
     public int RoleLane = -1;
     /// <summary>A Crystal Scar capture point's guardian held by the other team: it shoots like a turret but cannot be attacked.</summary>
     public bool Guardian;
+    /// <summary>A fountain's turret: nothing ever takes it, so it is neither a goal nor something to hold.</summary>
+    public bool Shrine;
     /// <summary>Amber Classic (Crystal Scar): a point under its own team's Garrison (SummonerOdinGarrison) or the other's (the debuff).</summary>
     public bool Garrisoned, GarrisonDebuffed;
+    /// <summary>1.0.0.150 (Crystal Scar): a point's capture meter as its ring shows it, -100 (Chaos holds it) to 100 (Order holds it).</summary>
+    public double Meter;
+    /// <summary>1.0.0.150: seconds until a dead teammate is back, as the scoreboard shows; 0 when alive.</summary>
+    public double BackIn;
+    /// <summary>1.0.0.150 (Crystal Scar): the point a quest names: the team that does not hold it is asked to take it, its holder to keep it.</summary>
+    public bool Quest;
     /// <summary>Amber Classic: Twitch's Deadly Venom stacks on this unit (BBGetBuffCountFromAll DeadlyVenom), shown over the unit to all.</summary>
     public int Venom;
     /// <summary>Amber Classic (owner, 18 December 2026: "Kennen uses his combos and ultimate badly"): Kennen's Mark of the Storm stacks on this
@@ -283,6 +293,8 @@ public sealed class Observation
     public double Time;
     /// <summary>Amber Classic (Crystal Scar): every capture point's guardian (any team), for Garrison.</summary>
     public List<UnitView> Points = new();
+    /// <summary>1.0.0.150 (Crystal Scar): both nexuses' health, as the meters at the top of the screen show it.</summary>
+    public double OwnNexus, EnemyNexus;
     public SelfView Self = new();
     /// <summary>The other heroes of its team, dead ones included.</summary>
     public List<UnitView> Allies = new();
@@ -292,6 +304,12 @@ public sealed class Observation
     public List<string> EnemyChampions = new();
     /// <summary>The enemy heroes that are dead now (never "missing").</summary>
     public HashSet<uint> DeadEnemies = new();
+    /// <summary>1.0.0.150: seconds until each dead enemy hero is back, as the scoreboard's timers show.</summary>
+    public Dictionary<uint, double> EnemyRespawns = new();
+    /// <summary>1.0.0.150 (owner, 22 December 2026): the mind the bots of its team share; null when a brain is run alone (tests).</summary>
+    public TeamMind? Mind;
+    /// <summary>1.0.0.150 (owner, 22 December 2026): the map's walking distances and routes; null without the grid.</summary>
+    public WalkGrid? Walks;
     /// <summary>Amber Classic: what past games taught its team's bots (BotMemory); null to learn and use nothing.</summary>
     public BotMemory? Memory;
     /// <summary>Its team's minions and the enemy minions its team sees.</summary>
