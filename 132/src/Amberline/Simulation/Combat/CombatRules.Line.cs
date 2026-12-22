@@ -59,7 +59,10 @@ public static partial class CombatRules
     /// autoattaques.md A6, 20 December 2026): the median time between two hits of one unit on the recording player was 0.845 s for a melee
     /// minion (period 0.800), 1.502 for a caster (1.493), 1.035 for a cannon (1.000), 1.495 for a super minion (1.440), 1.508 for the wolves
     /// (1.472), 1.68 for the golems (1.632) and 1.608 for the small wraiths (1.568); champions only +0.015. The cause on retail's side is not
-    /// known, so each measured unit takes its own measured difference and every other unit none. Its own commit, so it can be taken out:
+    /// known, so each measured unit takes its own measured difference and every other unit none. Measured again on 22 December 2026 (235 games):
+    /// the small wolf ("wolf", 1.556 s for a period of 1.520) and four camp monsters left out until then: Ancient Golem 1.677 (1.632), Lizard
+    /// Elder 1.630 (1.600), young lizard 1.500 (1.472) and the big wraith 1.605 (1.568). The Twisted Treeline's own camps, the Dragon and the Worm
+    /// have too few recorded hits to measure. Its own commit, so it can be taken out:
     /// it lowers these units' damage per second by up to 5 %.
     /// </summary>
     public static double RecordedPeriodDelay(Entity attacker) => attacker switch
@@ -68,9 +71,13 @@ public static partial class CombatRules
         { UnitType: UnitType.Minion, MinionType: MinionType.Caster } => 0.009,
         { UnitType: UnitType.Minion, MinionType: MinionType.Siege } => 0.035,
         { UnitType: UnitType.Minion, MinionType: MinionType.Super } => 0.055,
-        { Kind: EntityKind.Neutral, Name: "Wolf" or "GiantWolf" } => 0.036,
+        { Kind: EntityKind.Neutral, Name: "wolf" or "GiantWolf" } => 0.036,
         { Kind: EntityKind.Neutral, Name: "Golem" or "SmallGolem" } => 0.048,
         { Kind: EntityKind.Neutral, Name: "LesserWraith" } => 0.040,
+        { Kind: EntityKind.Neutral, Name: "Wraith" } => 0.037,
+        { Kind: EntityKind.Neutral, Name: "AncientGolem" } => 0.045,
+        { Kind: EntityKind.Neutral, Name: "LizardElder" } => 0.030,
+        { Kind: EntityKind.Neutral, Name: "YoungLizard" } => 0.028,
         _ => 0.0,
     };
 }
