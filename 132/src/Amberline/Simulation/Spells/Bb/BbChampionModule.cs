@@ -997,6 +997,10 @@ public sealed class BbChampionModule : IChampionSpellModule
         // extra slot the force-casting bit is also what makes the client build a SpellCaster at all (the client's cast routine).
         // The launch position of the cast packet and the origin of a missile: the caster, or the point the script's OverrideCastPosition names.
         var launchFrom = child.CastPosition ?? hero.Position;
+        // The cast packet of an extra-slot child names the child's own cooldown at its rank, cooldown reduction applied, whatever the script does with
+        // the slot's cooldown: 49 257 of the 49 257 such casts of heroes in 264 recorded 1.0.0.132 games whose spell lists no negative one
+        // (Flash Frost's missile 12 s to 8 s, Spiral Blade's 9 s, GarenSlash2 1 s), and 0 where it is negative (Twisted Fate's three cards).
+        var wireCooldown = hero.UnitType == UnitType.Hero && child.SlotType == BbSlotType.ExtraSlots ? (float)ChildCooldown(hero, data, rank) : 0.0f;
         SpellCastInfo Announce(uint missileId, Position3 at, Position3 end, IReadOnlyList<SpellCastTarget> targets)
         {
             // the reveal routine runs at the cast on the list the packet carries (the instant-cast call site serves the child
@@ -1011,7 +1015,7 @@ public sealed class BbChampionModule : IChampionSpellModule
             // delay and the attack period (owner findings 23 and 26, Three Talon Strike's cast bar). Whether the client now shows a cast
             // bar on these swings is not checked in play.
             var (designerCast, designerTotal) = system.RetailCastTimes(data);
-            return system.WithRetailCastIds(Channelled(script, new(SpellSystem.ProtocolHash(name), hero.NetId, rank, hero.NetId, missileId, at, end, targets, 0.0f, 0.0f, extraSlot,
+            return system.WithRetailCastIds(Channelled(script, new(SpellSystem.ProtocolHash(name), hero.NetId, rank, hero.NetId, missileId, at, end, targets, wireCooldown, 0.0f, extraSlot,
                 ChampionSpellSupport.Raised(Ground(system, launchFrom), child.CastHeight), 1.0f, designerCast, 0.0f, designerTotal, 0.0f)
                 {
                     Flags = (byte)((child.ForceCastingOrChannelling ? ChannellingFlag : (byte)0) |
@@ -1220,6 +1224,10 @@ public sealed class BbChampionModule : IChampionSpellModule
         system.EnqueueSharedProjectile(windup);
     }
 
+    /// <summary>A child spell's own cooldown at <paramref name="rank"/> with the caster's cooldown reduction.</summary>
+    private static double ChildCooldown(Entity caster, SpellData data, int rank) => caster.CooldownsDisabled ? 0.0
+        : Math.Max(0.0, data.Cooldowns[Math.Clamp(rank, 1, data.Cooldowns.Count) - 1] * (1.0 + Math.Max(Amberline.Simulation.Stats.HeroStatCalculator.MinimumCooldownMod, caster.CooldownMod)));
+
     /// <summary>
     /// The cooldown rule of <c>BBSpellCast</c> with <c>OverrideCoolDownCheck=false</c> (42 of the 323 shipped calls). The client's
     /// <c>BBSpellCast</c> body is a bare return, so the rule is a Reconstruction from the call sites: the cast goes
@@ -1240,8 +1248,7 @@ public sealed class BbChampionModule : IChampionSpellModule
 
     private static void StartChildCooldown(SpellSystem system, Entity caster, int slot, int parentSlot, SpellData data, int rank)
     {
-        var cooldown = caster.CooldownsDisabled ? 0.0
-            : Math.Max(0.0, data.Cooldowns[Math.Clamp(rank, 1, data.Cooldowns.Count) - 1] * (1.0 + Math.Max(Amberline.Simulation.Stats.HeroStatCalculator.MinimumCooldownMod, caster.CooldownMod)));
+        var cooldown = ChildCooldown(caster, data, rank);
         var hero = caster.UnitType == UnitType.Hero;
         if (hero && parentSlot != slot && (uint)parentSlot < (uint)caster.SpellCooldowns.Count && caster.SpellCooldowns[parentSlot] > 0.0)
             cooldown = Math.Min(cooldown, caster.SpellCooldowns[parentSlot]);
