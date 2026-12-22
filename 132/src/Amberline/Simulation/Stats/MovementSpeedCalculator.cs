@@ -30,7 +30,10 @@ public static class MovementSpeedCalculator
             // IncPercentMovementSpeedMod is one sum, bonuses and slows alike, and only IncPercentMultiplicativeMovementSpeedMod slows stack at 35 %
             // behind the strongest. The recorded 1.0.0.132 games, replicated speeds: Volibear's Majestic Roar, whose script writes the additive stat
             // alone, leaves a hero 0.703, 0.706 and 0.709 of its speed (1 - 0.3 / 1.01, 1.02, 1.03: the bonus of its runes and masteries), where the
-            // multiplicative Slow leaves 0.70 whatever the bonus.
+            // multiplicative Slow leaves 0.70 whatever the bonus. Put on a hero another slow already holds, it still takes its full amount (0.70 to
+            // 0.706 beside Sejuani's frost, Ashe's arrow, Kog'Maw's ooze, Slow), where a stacked slow would leave more.
+            // It is the one slow this concerns. In the shipped 1.0.0.132 scripts every other negative amount on this stat stands in UpdateBuffs, which
+            // never runs, beside the same amount on the multiplicative stat, or in OrianaGhostEnemy and SlowAura, which no champion's spell puts.
             // Batch 407: the shipped Slow writes its amount on both stats (UpdateBuffs, never run, holds the additive one); it is one slow.
             var twice = payload.MoveSpeedPercent < 0.0 && payload.MoveSpeedPercent == payload.MoveSpeedMult;
             if (!twice) additive += payload.MoveSpeedPercent;
