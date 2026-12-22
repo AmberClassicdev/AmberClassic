@@ -1,0 +1,218 @@
+using Amberline.Core;
+using static Amberline.Simulation.Bots.Brains.MinimalBrain;
+
+namespace Amberline.Simulation.Bots.Brains;
+
+/// <summary>
+/// NOT RETAIL (owner, 22 December 2026: the bots' overhaul). How a bot plays what its team's mind (<see cref="TeamMind"/>) decides: the
+/// errand becomes its lane and plan, the team's call on a fight replaces its own guess at it, and its walks home go round the enemy.
+/// </summary>
+public sealed partial class UtilityBrain
+{
+    private TeamMind.Orders _errand;
+    private TeamMind.Call _call;
+    private string _errandSaid = "";
+
+    /// <summary>It plays with its team's mind (<see cref="BotTuning.TeamMind"/>).</summary>
+    private bool Minded(Observation o) => Tuning.TeamMind && o.Mind is not null;
+
+    /// <summary>The team's errand becomes its plan, its lane, or its capture point.</summary>
+    private void MindPlan(Observation o)
+    {
+        var me = o.Self.Unit;
+        _errand = o.Mind!.OrdersOf(me.Id);
+        _call = o.Mind.FightOf(me.Id);
+        _plan = Plan.None;
+        _planLane = -1;
+        if (o.Map == CrystalScar)
+        {
+            if (_errand.Target == 0) return;
+            o.Capture = _errand.Kind == TeamMind.Errand.Take ? _errand.Target : 0;
+            o.CaptureAt = _errand.At;
+            o.Lane.Clear();
+            o.Lane.Add(o.OwnFountain);
+            o.Lane.Add(_errand.At);
+            return;
+        }
+        if (_errand.Kind == TeamMind.Errand.None) return;
+        if (_errand.Kind == TeamMind.Errand.Boss)
+        {
+            var camp = (int)_errand.Target;
+            _joinUntil[camp] = o.Time + 3.0;
+            _retryUntil.Remove(camp);
+            _checkedUntil.Remove(camp);
+            _planWhy = _errand.Why;
+            return;
+        }
+        _planWhy = _errand.Why;
+        if (_errand.Kind == TeamMind.Errand.Defend) _plan = Plan.Defend;
+        else if (_errand.Kind == TeamMind.Errand.Press || _errand.Why == "group") _plan = Plan.Group;
+        TakeLane(o, _errand.Lane);
+        _planLane = _plan == Plan.None ? -1 : _errand.Lane;
+        var said = _errand.Kind is TeamMind.Errand.Press or TeamMind.Errand.Defend ? _errand.Why + _errand.Lane : "";
+        if (said.Length > 0 && said != _errandSaid && Plans(o))
+            Announce(o, _plan, _errand.Lane, _errand.Why, o.Enemies.Count(e => !e.Dead && Distance(e.Position, _errand.At) < 2000.0));
+        _errandSaid = said;
+    }
+
+    /// <summary>Its lane phase over, it clears waves as fast as it can: the wave pushed is what takes turrets, and the gold is the same.</summary>
+    private bool Shoving(Observation o) => Minded(o) && o.Map != CrystalScar && !o.Mind!.Laning &&
+        _errand.Kind is TeamMind.Errand.Lane or TeamMind.Errand.Press or TeamMind.Errand.Defend;
+
+    private void TakeLane(Observation o, int lane)
+    {
+        var route = lane >= 0 && lane < o.Lanes.Count ? o.Lanes[lane] : o.SideLanes.TryGetValue(lane, out var side) ? side : null;
+        if (route is null || route.Count < 2) return;
+        if (o.Lanes.Count == 3 && _lane != lane) (_lane, _laneSince) = (lane, o.Time);
+        o.LaneId = lane;
+        o.Lane.Clear();
+        o.Lane.AddRange(route);
+    }
+
+    /// <summary>How it reads the team's estimate: right or wrong by its difficulty (<see cref="BotTuning.FightRead"/>), six seconds at a time.</summary>
+    private double ReadEdge(Observation o)
+    {
+        var h = unchecked((o.Self.Unit.Id ^ _seed) * 2654435761u + (uint)(o.Time / 6.0) * 2246822519u);
+        h ^= h >> 15;
+        h = unchecked(h * 2654435761u);
+        h ^= h >> 13;
+        return _call.Edge + Tuning.FightRead * (2.0 * (h & 0xFFFF) / 65535.0 - 1.0);
+    }
+
+    private static readonly HashSet<string> OwnGuess = new(StringComparer.Ordinal)
+        { "outpowered", "outnumbered", "outpowered-hurt", "danger", "race", "person", "ahead", "pressed", "mobbed", "retreat-low", "losing" };
+
+    /// <summary>
+    /// The team's call on the fight it stands in, in place of its own head count: all go in on the same hero, all wait for those on their
+    /// way, or all leave. Its own neck still counts: nearly dead and struck, it steps out of a fight its side is winning.
+    /// </summary>
+    private void MindFight(Observation o, ref double bestAllin, ref double bestTrade)
+    {
+        if (!Minded(o) || _call.Stance == TeamMind.Stance.None) return;
+        var me = o.Self.Unit;
+        var hp = me.HealthFraction;
+        var edge = ReadEdge(o);
+        var stance = _call.Stance;
+        if (stance == TeamMind.Stance.Engage && edge < -0.1) stance = TeamMind.Stance.Even;
+        else if (stance == TeamMind.Stance.Leave && edge > 0.1) stance = TeamMind.Stance.Even;
+        else if (stance == TeamMind.Stance.Even && edge < -0.5) stance = TeamMind.Stance.Leave;
+        else if (stance == TeamMind.Stance.Even && edge > 0.55) stance = TeamMind.Stance.Engage;
+        double Strike(UnitView e) => me.AttackRange + me.Radius + e.Radius;
+        var nearest = o.Enemies.Where(e => !e.Dead).Select(e => Distance(e.Position, me.Position) - Math.Max(e.AttackRange, 450.0)).DefaultIfEmpty(9999.0).Min();
+        var retreat = (int)Option.Retreat;
+        switch (stance)
+        {
+            case TeamMind.Stance.Engage:
+            {
+                var struck = o.Enemies.Any(e => !e.Dead && e.AttackTarget == me.Id) || TurretTargetsMe(o);
+                var spent = !o.Self.Buffs.Contains("UndyingRage") && (hp < 0.15 || (hp < 0.3 && struck && _call.Edge < 1.2)) && !Finishing(o);
+                if (spent) { bestAllin = 0.0; return; }
+                if (OwnGuess.Contains(RetreatWhy)) { _scores[retreat] = 0.0; RetreatWhy = ""; }
+                UnitView? pick = null;
+                var best = double.MaxValue;
+                foreach (var e in o.Enemies)
+                {
+                    if (e.Dead || !e.Targetable || e.Kind != UnitKind.Hero) continue;
+                    var away = Math.Max(0.0, Distance(e.Position, me.Position) - Strike(e));
+                    if (away > 900.0 || (UnderEnemyTurret(o, e.Position, 0.0) && !(edge > 0.6 && hp > 0.5) && !Dive(o, e))) continue;
+                    if (o.Lanes.Count == 3 && Distance(e.Position, o.EnemyFountain) < 1500.0) continue;
+                    // A hero getting away for nothing is let go: only one it catches, one held, or one busy with a teammate.
+                    var gone = away > 150.0 && !e.Immobile && e.Path.Count > 0 && e.MoveSpeed >= me.MoveSpeed - 10.0 &&
+                        Distance(e.Path[^1], me.Position) > Distance(e.Position, me.Position) + 50.0;
+                    if (gone && !(e.HealthFraction < 0.35 && away < 450.0)) continue;
+                    var cost = e.Health * (1.0 + Math.Max(e.Armor, e.SpellBlock) / 100.0) * (1.0 + away / 500.0) * (e.Id == _call.Focus ? 0.55 : 1.0) *
+                        (e.Class is ChampionClass.Tank ? 1.3 : 1.0) * (e.Id == _focus ? 0.85 : 1.0);
+                    if (cost < best) (best, pick) = (cost, e);
+                }
+                if (pick is null) { bestAllin = 0.0; return; }
+                // Alone against one in lane, a hero out of reach is poked before it is run at.
+                if (_call.Ours == 1 && Distance(pick.Position, me.Position) > Strike(pick) + 200.0 && pick.HealthFraction > 0.5 && bestAllin < 0.5)
+                {
+                    if (bestTrade < 0.72) (bestTrade, _tradeTarget) = (0.72, pick.Id);
+                    return;
+                }
+                bestAllin = 0.92;
+                _allinTarget = pick.Id;
+                return;
+            }
+            case TeamMind.Stance.Gather:
+                if (Finishing(o)) return;
+                bestAllin = bestTrade = 0.0;
+                if (nearest < 450.0 && _scores[retreat] < 0.82) { _scores[retreat] = 0.82; RetreatWhy = "gather"; }
+                return;
+            case TeamMind.Stance.Leave:
+                if (Finishing(o) && Enemy(o, _allinTarget) is { } last && Distance(last.Position, me.Position) <= Strike(last) + 100.0) return;
+                bestAllin = bestTrade = 0.0;
+                if (nearest < 700.0 && _scores[retreat] < 0.88) { _scores[retreat] = 0.88; RetreatWhy = "team-leave"; }
+                return;
+            case TeamMind.Stance.Even:
+                // No fight to the death on a coin's toss; a kill it has in hand stays one.
+                if (Enemy(o, _allinTarget) is { } foe && bestAllin < 0.95 && !Finishing(o) &&
+                    !PlanOn(o, foe).Kills(foe, 1.0)) bestAllin = Math.Min(bestAllin, edge > 0.1 ? bestAllin : 0.0);
+                return;
+        }
+    }
+
+    /// <summary>The structure its team goes for now and that it may strike: its share of the turret's shots is counted in the team's estimate.</summary>
+    private bool MindPresses(Observation o, UnitView s, int attackers, int defenders, int under)
+    {
+        if (!Minded(o) || _errand.Kind != TeamMind.Errand.Press || _errand.Target != s.Id) return false;
+        var me = o.Self.Unit;
+        if (me.HealthFraction < 0.4) return false;
+        if (s.Kind != UnitKind.Turret) return attackers >= defenders;
+        return under >= 2 || (attackers >= Math.Max(2, defenders + 1) && (TurretFalls(o, s, attackers) || under >= 1)) || (defenders == 0 && TurretFalls(o, s, attackers));
+    }
+
+    /// <summary>A fight of its team it arrives in time to change: it goes there by the grid's way.</summary>
+    private bool MindJoin(Observation o, List<BrainAction> acts)
+    {
+        if (!Minded(o) || o.Self.Casting || o.Self.Unit is not { Dead: false } me || me.HealthFraction < 0.4) return false;
+        if (_option is Option.Retreat or Option.Allin or Option.Trade || _call.Stance != TeamMind.Stance.None) return false;
+        if (o.Mind!.JoinOf(me.Id, o.Time) is not { } at || !Cooperates("join", (uint)(at.X / 1500.0), o.Time)) return false;
+        Task = "join";
+        Move(o, at, acts);
+        return true;
+    }
+
+    private Position2? _way;
+    private double _wayAt = -100.0;
+
+    /// <summary>
+    /// The way out: over the map's grid to its nearest own turret behind it, or its fountain, each cell dearer the nearer the enemy heroes
+    /// that see it coming and the enemy turrets are, so it goes round them rather than back along the lane through them.
+    /// </summary>
+    private bool MindFlee(Observation o, List<BrainAction> acts)
+    {
+        if (!Minded(o) || o.Walks is not { } grid) return false;
+        var me = o.Self.Unit;
+        var foes = o.Enemies.Where(e => !e.Dead && Distance(e.Position, me.Position) < 2500.0).ToList();
+        if (foes.Count == 0) return false;
+        if (o.Time - _wayAt >= 0.4 || _way is null || Distance(_way.Value, me.Position) < 150.0)
+        {
+            _wayAt = o.Time;
+            var home = Distance(me.Position, o.OwnFountain);
+            var goal = _call.Stance == TeamMind.Stance.Gather && Distance(_call.Rally, me.Position) > 300.0 ? _call.Rally
+                : o.Structures.Where(s => s.Team == me.Team && !s.Dead && s.Kind == UnitKind.Turret && Distance(s.Position, o.OwnFountain) < home - 200.0 &&
+                        !foes.Any(e => Distance(e.Position, s.Position) + 300.0 < Distance(me.Position, s.Position)))
+                    .OrderBy(s => Distance(s.Position, me.Position)).Select(s => (Position2?)Toward(s.Position, o.OwnFountain, 250.0)).FirstOrDefault()
+                    ?? o.OwnFountain;
+            if (Distance(goal, me.Position) < 400.0) goal = o.OwnFountain;
+            var towers = o.Structures.Where(s => s.Team != me.Team && !s.Dead && s.Kind == UnitKind.Turret).ToList();
+            _way = grid.Route(me.Position, goal, p =>
+            {
+                var price = 1.0;
+                foreach (var e in foes)
+                {
+                    var reach = Math.Max(e.AttackRange, 500.0) + 350.0;
+                    var gap = Distance(e.Position, p);
+                    if (gap < reach) price += 8.0 * (1.0 - gap / reach) + 1.0;
+                }
+                foreach (var t in towers) if (Distance(t.Position, p) < t.AttackRange + 150.0) price += 6.0;
+                return price;
+            }, 600.0);
+        }
+        if (_way is not { } way) return false;
+        Move(o, way, acts);
+        return true;
+    }
+}
