@@ -130,7 +130,7 @@ internal static class BbSpellTargeting
     /// area spell inibins carry the turret bit, and which of them reach a structure in retail is not settled here.
     /// </para>
     /// </summary>
-    private static bool AreaGate(Entity? attacker, Entity unit, HashSet<string> flags, bool structures = false) =>
+    internal static bool AreaGate(Entity? attacker, Entity unit, HashSet<string> flags, bool structures = false) =>
         ReferenceEquals(unit, attacker) && flags.Contains("AlwaysSelf")
             ? Targetable(attacker, unit, flags) && (unit.Alive || flags.Contains("AffectDead"))
             : Admits(attacker, unit, flags, areaQuery: true, structures);
