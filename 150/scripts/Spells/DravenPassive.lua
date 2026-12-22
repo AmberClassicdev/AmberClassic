@@ -64,9 +64,11 @@ BuffOnLaunchAttackBuildingBlocks = {
     { Function = BBSetVarInTable, Params = { DestVar = "Axes", SrcValue = 0 } },
   } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "AxeThrown", SrcValue = 0 } },
+  { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "AxeCaughtInSwing", SrcValue = false } },
   { Function = BBIf, Params = { Src1Var = "AttackSlot", Value2 = 0, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
     { Function = BBIf, Params = { Src1Var = "Axes", Value2 = 0, CompareOp = CO_GREATER_THAN }, SubBlocks = {
       { Function = BBSetSpell, Params = { SlotNumber = 5, SlotType = ExtraSlots, SlotBook = SPELLBOOK_CHAMPION, SpellName = "DravenAttackP_RQ", TargetVar = "Owner" } },
+      { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "AxeCaughtInSwing", SrcValue = true } },
     } },
     { Function = BBElseIf, Params = { Src1Var = "AttackSlot", Value2 = 4, CompareOp = CO_EQUAL }, SubBlocks = {
       { Function = BBSetSpell, Params = { SlotNumber = 5, SlotType = ExtraSlots, SlotBook = SPELLBOOK_CHAMPION, SpellName = "DravenAttackP_RC", TargetVar = "Owner" } },

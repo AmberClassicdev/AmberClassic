@@ -3,7 +3,7 @@
 -- (one axe spent per attack, as it leaves: Spells/DravenPassive.lua).
 -- Soul Reaver Draven (skin 1) has his own impacts: the 150 client preloads draven_basicattack_tar_shadow, draven_crit_tar_shadow and draven_q_tar_shadow in the stubs of DravenAttackP_* and
 -- DravenSpinningAttack* beside the base ones and ships the files, drawn
--- with the skin's own textures. No replay shows the skin: that the variant takes the base one's place, same bone, is a choice.
+-- with the skin's own textures.
 CharOnActivateBuildingBlocks = {
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ChampionChampionDelta", BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_Internal, Duration = 25000, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "APBonusDamageToTowers", BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_Internal, Duration = 25000, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
@@ -63,6 +63,11 @@ CharOnHitUnitBuildingBlocks = {
             { Function = BBSpellEffectCreate, Params = { EffectName = "draven_q_tar_shadow.troy", BindObjectVar = "Target", TargetObjectVar = "Target", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
           } },
           { Function = BBElse, Params = {}, SubBlocks = {
+            { Function = BBSpellEffectCreate, Params = { EffectName = "draven_q_tar.troy", BindObjectVar = "Target", TargetObjectVar = "Target", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+          } },
+          -- An axe caught during the windup leaves as DravenAttackP_RQ: its hit draws the base impact once more, whatever the skin (Riot's replays: twice
+          -- in 68 hits of 625 in 1.0.0.151, beside the skin's own in 22 of 300 with Soul Reaver in 1.0.0.148).
+          { Function = BBIf, Params = { Src1Var = "AxeCaughtInSwing", Src1VarTable = "CharVars", Value2 = true, CompareOp = CO_EQUAL }, SubBlocks = {
             { Function = BBSpellEffectCreate, Params = { EffectName = "draven_q_tar.troy", BindObjectVar = "Target", TargetObjectVar = "Target", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
           } },
           { Function = BBGetLevel, Params = { TargetVar = "Owner", DestVar = "OwnerLevel" } },

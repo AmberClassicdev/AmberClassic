@@ -6,7 +6,7 @@
 -- During the push the unit holds DravenDoubleShot as a stun for 0.25 s: Riot's traffic (1.0.0.151 replays, Draven unchanged in 151) adds
 -- it (type 5, 0.22 to 0.30 s, 235 of 235 hits) with each DravenDoubleShotMissile slow.
 -- Soul Reaver Draven (skin 1) has his own impacts: the 150 client preloads draven_e_tar_shadow in this stub beside the base ones and ships the files, drawn
--- with the skin's own textures. No replay shows the skin: that the variant takes the base one's place, same bone, is a choice.
+-- with the skin's own textures. Riot's 1.0.0.148 replay with the skin shows them.
 TargetExecuteBuildingBlocks = {
   { Function = BBBreakSpellShields, Params = { TargetVar = "Target" } },
   { Function = BBApplyDamage, Params = { TargetVar = "Target", AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", Damage = 0, DamageVar = "EDamage", DamageVarTable = "CharVars", DamageType = PHYSICAL_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELLAOE, PercentOfAttack = 1, SpellDamageRatio = 0, PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false } },
