@@ -63,9 +63,12 @@ public sealed partial class TeamMind(Team team, WalkGrid? walk, BotTuning? tunin
         ours.Sort((a, b) => a.Id.CompareTo(b.Id));
         if (o.Map == GameMaps.Tutorial) ReadBrawl(o, ours);
         else ReadFights(o, ours);
+        StrikeFirst(o);
         if (o.Time < _mapAt) return;
         _mapAt = o.Time + 1.0;
         ReadMap(o, ours);
+        HeedAsks(o, ours);
+        TellPlan(o, ours);
         if (BotTrace.On && (int)o.Time % 2 == 0) Trace(o, ours);
     }
 
