@@ -646,7 +646,8 @@ public static class BbPatch132Checks
         TestAssert.Equal(2, hits.Count, "the orb hits the enemy out and back: " + seen);
         TestAssert.True(hits[0].Dealt < hits[0].Raw, "the way out is magic damage (mitigated): " + seen);
         NearF32(hits[1].Raw, hits[1].Dealt, "the way back is true damage (unmitigated): " + seen);
-        TestAssert.True(hits[1].At < 1.5, "the orb is back past the enemy within about a second: " + seen);
+        // The return speeds up from 60, and meets the enemy as its head passes the centre (LineContact), 400 units from Ahri.
+        TestAssert.True(hits[1].At < 1.7, "the orb is back past the enemy within 1.7 seconds: " + seen);
     }
 
     /// <summary>
