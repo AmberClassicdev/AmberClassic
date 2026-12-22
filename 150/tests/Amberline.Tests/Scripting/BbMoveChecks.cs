@@ -141,12 +141,11 @@ public static class BbMoveChecks
         TestAssert.Near(400.0, BbSpellHostDistance(foe.ForcedMove!.Destination, origin), 4.0, "a dash to a unit ends on it; IdealDistance 120 does not cap it");
     }
 
-    [Check("scripting.bb-move-away-from-a-unit-keeps-the-ideal-distance-cap")]
-    public static void MoveAwayFromAUnitKeepsItsIdealDistanceCap()
+    [Check("scripting.bb-move-away-ideal-distance-sets-the-time-not-the-length")]
+    public static void MoveAwayIdealDistanceSetsTheTime()
     {
-        // A push is not a dash: IdealDistance still caps a BBMoveAway whose centre is a unit (Maokai's trunk line, Riven's knockback and the
-        // Powerball stun pass 100, which holds the root for 0.5 s). The dash rule above (batch 659: a dash's IdealDistance scales its speed)
-        // does not reach pushes.
+        // Riot's 1.0.0.150-152 servers (584 Arcane Smash pushes, 0x61): a push is Distance less the distance of the centres, and IdealDistance is the
+        // length its Speed is given for, so it lasts IdealDistance / Speed (0.5 s here), as for a dash. It caps nothing.
         using var match = new BbM3.Match("Sivir");
         var foe = match.Foe;
         var centre = match.Hero.Position;
@@ -157,7 +156,8 @@ public static class BbMoveChecks
             "DistanceInner", 0, "MovementType", BbTest.Ref("FURTHEST_WITHIN_RANGE"), "MovementOrdersType", BbTest.Ref("CANCEL_ORDER"),
             "IdealDistance", 100]);
         Activate(match, foe, match.Hero, Script([away], hooks: false));
-        TestAssert.Near(100.0, BbSpellHostDistance(foe.ForcedMove!.Destination, origin), 4.0, "the push from a unit is capped at its IdealDistance 100");
+        TestAssert.Near(125.0, BbSpellHostDistance(foe.ForcedMove!.Destination, origin), 4.0, "a unit 100 from the centre is pushed 125, to 225 from it");
+        TestAssert.Near(250.0, foe.ForcedMove!.Speed, 6.0, "at 200 x 125 / 100, so in 0.5 s");
     }
 
     private static double BbSpellHostDistance(Position2 a, Position2 b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z));
@@ -195,15 +195,16 @@ public static class BbMoveChecks
         var along = ClearDirection(match, foe, centre, 500.0);
         foe.Position = new Position2(centre.X + along.X * 300.0, centre.Z + along.Z * 300.0);
         // Headbutt's form: Distance = a literal plus the current distance in a variable, so the push is the literal. The variable is what
-        // BBDistanceBetweenObjects returns, the gap between the two bodies (since batch 112), and since W26d BBMoveAway tops up that same gap when
-        // its centre is a unit, so the push is the literal and the unit ends 200 further from the centre than it stood.
+        // BBDistanceBetweenObjects returns, the gap between the two bodies, while the push ends at Distance from the centre: Riot's 1.0.0.151/152 servers
+        // push the literal less both radii (Headbutt 700: 570 on a champion of 65, 555 on one of 80).
         var away = BbTest.Block("BBMoveAway", ["UnitVar", "Owner", "AwayFromVar", "Attacker", "Speed", 1200, "Gravity", 20, "Distance", 200,
             "DistanceVar", "Current", "DistanceInner", 0, "MovementType", BbTest.Ref("FURTHEST_WITHIN_RANGE"),
             "MovementOrdersType", BbTest.Ref("CANCEL_ORDER"), "IdealDistance", 0]);
         var gap = BbTest.Block("BBDistanceBetweenObjects", ["DestVar", "Current", "ObjectVar1", "Owner", "ObjectVar2", "Attacker"]);
         var instance = Activate(match, foe, match.Hero, Script([gap, away]));
         var current = From(foe, centre);
-        TestAssert.Near(current + 200.0, BbSpellHostDistance(foe.ForcedMove!.Destination, centre), 4.0, "the unit ends 200 further from the centre");
+        TestAssert.Near(current + 200.0 - foe.CombatRadius - match.Hero.CombatRadius, BbSpellHostDistance(foe.ForcedMove!.Destination, centre), 4.0,
+            "the unit is pushed 200 less both radii");
         match.Advance(0.8);
         TestAssert.True(foe.ForcedMove is null && Set(instance, "Success"), "it arrived and the success hook ran");
     }

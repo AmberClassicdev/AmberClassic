@@ -47,8 +47,8 @@ public static partial class ScriptedCampExperienceChecks
     ///   ResistantSkin (AffectEnemies AffectNeutral AffectMinions, one unit) and BBMoveAway's the ward from it, Distance 300;
     /// - a ward already in the pit when the Baron spawns: Spells/ResistantSkin.luaobj OnBuffActivate moves every unit within 300 that carries
     ///   SharedWardBuff (AffectEnemies AffectMinions AffectWards) away from the Baron, Distance 300.
-    /// Distance from a unit is a gap between the two bodies (BbNativeHandlers.MoveAway, Reconstruction W26d), so the ward ends 300 plus both
-    /// radii from the Baron's centre. A ward 150 units from the Dragon stays: its skin is ResistantSkinDragon, which the exact filter does not
+    /// The length of a push counts from the centres of the two units (BbNativeHandlers.MoveAway, measured on Riot's pushes of champions; no
+    /// replay shows this one), so the ward ends 300 from the Baron's centre. A ward 150 units from the Dragon stays: its skin is ResistantSkinDragon, which the exact filter does not
     /// name, and the change list names the Baron only.
     /// </summary>
     [Check("neutral.p132-baron-pushes-a-ward-away", TimeoutSeconds = 300)]
@@ -65,7 +65,7 @@ public static partial class ScriptedCampExperienceChecks
             TestAssert.True(UseGroundItem(runtime, 1, hero, 0, point), $"a Sight Ward is placed at {point}");
             return runtime.World.Entities.Values.Single(unit => unit.IsWard && unit.Alive && Distance(unit.Position, point) < 1.0);
         }
-        double Pushed(Entity ward, Entity from) => 300.0 + ward.CombatRadius + from.CombatRadius;
+        const double Pushed = 300.0;
 
         // A ward in the pit before the spawn (the 180 s Sight Ward is placed 40 s before it).
         var pit = runtime.Waves!.LevelScript.NeutralCamps.Single(camp => camp.Number == 12).Positions[0];
@@ -74,12 +74,12 @@ public static partial class ScriptedCampExperienceChecks
         var baron = TickUntilBaronStands(runtime);
         runtime.Tick(1.0);
         TestAssert.True(early.Alive, "the early ward still stands");
-        TestAssert.Near(Pushed(early, baron), Distance(early.Position, baron.Position), 5.0, "the Baron's spawn pushes the ward already in the pit");
+        TestAssert.Near(Pushed, Distance(early.Position, baron.Position), 5.0, "the Baron's spawn pushes the ward already in the pit");
 
         // A ward placed beside the standing Baron.
         var late = Place(new Position2(baron.Position.X - 150.0, baron.Position.Z), -1.0);
         runtime.Tick(1.0);
-        TestAssert.Near(Pushed(late, baron), Distance(late.Position, baron.Position), 5.0, "a ward placed beside the Baron is pushed away");
+        TestAssert.Near(Pushed, Distance(late.Position, baron.Position), 5.0, "a ward placed beside the Baron is pushed away");
 
         var dragon = runtime.World.Entities.Values.Single(entity => entity.Kind == EntityKind.Neutral && entity.Name == "Dragon" && entity.Alive);
         var stays = Place(new Position2(dragon.Position.X + 150.0, dragon.Position.Z), 1.0);

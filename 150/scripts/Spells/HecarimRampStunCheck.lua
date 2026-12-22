@@ -3,7 +3,8 @@
 -- The knockback goes with it: in Riot's 1.0.0.151 traffic a unit that refuses the mark (Dragon, Olaf in Ragnarok) is not pushed either.
 -- Pushed 258 to 262 units straight away from Hecarim in 0.31 s (827 to 835 a second).
 OnBuffActivateBuildingBlocks = {
-  { Function = BBDistanceBetweenObjects, Params = { ObjectVar1 = "Attacker", ObjectVar2 = "Owner", DestVar = "Gap" } },
-  { Function = BBMath, Params = { Src1Var = "Gap", Src1Value = 0, Src2Value = 260, MathOp = MO_ADD, DestVar = "Gap" } },
-  { Function = BBMoveAway, Params = { UnitVar = "Owner", AwayFromVar = "Attacker", Distance = 0, DistanceVar = "Gap", Speed = 840, Gravity = 0, IdealDistance = 0, DistanceInner = 0, MovementType = FIRST_WALL_HIT, MovementOrdersType = POSTPONE_CURRENT_ORDER, MovementOrdersFacing = KEEP_CURRENT_FACING } },
+  { Function = BBGetUnitPosition, Params = { UnitVar = "Attacker", PositionVar = "AwayPos" } },
+  { Function = BBDistanceBetweenObjectAndPoint, Params = { ObjectVar = "Owner", PointVar = "AwayPos", DestVar = "Centre" } },
+  { Function = BBMath, Params = { Src1Var = "Centre", Src1Value = 0, Src2Value = 260, MathOp = MO_ADD, DestVar = "Goal" } },
+  { Function = BBMoveAway, Params = { UnitVar = "Owner", AwayFromVar = "Attacker", Distance = 0, DistanceVar = "Goal", Speed = 840, Gravity = 0, IdealDistance = 0, DistanceInner = 0, MovementType = FIRST_WALL_HIT, MovementOrdersType = POSTPONE_CURRENT_ORDER, MovementOrdersFacing = KEEP_CURRENT_FACING } },
 }

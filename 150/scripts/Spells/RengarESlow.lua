@@ -1,5 +1,6 @@
 -- Rengar, Bola Strike: the slow, recovering to nothing over Duration seconds (see RengarEFinal.lua). After the empowered bola it is full
--- while the root holds and recovers over the rest (RengarEFinalMAX.lua). The bola's hit effect is RengarE_tar (this stub preloads it).
+-- while the root holds and recovers over the rest (RengarEFinalMAX.lua). The bola's hit effect is RengarE_tar (this stub preloads it),
+-- sent without a target object (545 of 545 in the 1.0.0.150, 151 and 152 replays).
 -- NOT RETAIL: written for Amberline.
 OnBuffActivateBuildingBlocks = {
   { Function = BBRequireVar, Params = { RequiredVar = "Slow", RequiredVarTable = "InstanceVars" } },
@@ -7,7 +8,7 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBApplyAssistMarker, Params = { Duration = 10, TargetVar = "Owner", SourceVar = "Attacker" } },
   { Function = BBGetTeamID, Params = { TargetVar = "Attacker", DestVar = "TeamID" } },
   { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "RengarE_tar.troy", Flags = 0, EffectIDVar = "Fx",
-      TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
+      TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
       FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true,
       FollowsGroundTilt = false, FacesTarget = false } },
 }

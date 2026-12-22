@@ -67,11 +67,9 @@ public static class BbMaokaiChecks
         TestAssert.True(!double.IsNaN(Appears(match, foe, "Slow", 1.0)), "the slow lands");
         HolderPass150.Ends(0.5, Vanishes(match, foe, "MaokaiTrunkLineStun", 2.0) - stunned, "the stun lasts half a second, to the foe's pass", before: 0.15);
         match.Advance(1.0);
-        // Batch 252 (open item c of batch 249): MaokaiTrunkLineStun's BBMoveAway asks for the body gap + 225 at speed 200 with IdealDistance 100, and the
-        // engine reads IdealDistance as the cap of the way (BbNativeHandlers.MoveAway, W26): 100 units in the 0.5 s of the stun. The same call shape is
-        // Riven's RivenKnockback and Rammus's PowerballStun; the League wiki gives Riven's third Broken Wings "75 units over 0.5 seconds" and
-        // Powerball 125 units (today's values), the order of the cap and not of 225, so the 99 units batch 249 measured is the script as read.
-        TestAssert.Near(start + 100.0, Distance(match.Hero, foe), 6.0, $"the stun knocks the foe 100 units away from him (moved {Distance(match.Hero, foe) - start:0.#})");
+        // MaokaiTrunkLineStun pushes the foe to the body gap + 225 from Maokai's centre: 225 less both radii (80 + 65), as Riot's 1.0.0.150-152
+        // servers (0x61: 78 to 82 on every champion of radius 65 that does not touch him).
+        TestAssert.Near(start + 80.0, Distance(match.Hero, foe), 6.0, $"the stun knocks the foe 80 units away from him (moved {Distance(match.Hero, foe) - start:0.#})");
         var hits = HitsOn(match, "FarFoe");
         TestAssert.True(hits.Count >= 1 && hits[0].Dealt >= 69.5 && hits[0].Dealt <= 70.0 + match.Hero.AttackDamage + 1.0,
             $"the first hit is the 70 magic base at rank one (dealt {(hits.Count > 0 ? hits[0].Dealt : -1)})");
