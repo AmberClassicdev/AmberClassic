@@ -379,4 +379,34 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.True(dashes is >= 3 and <= 5, $"one follow dash every 0.5 s in 2 s of walking, not one per update ({dashes})");
         TestAssert.True(Dist150(sphere.Position, syndra.Position) < 400.0, "the sphere keeps up with her: " + Dist150(sphere.Position, syndra.Position));
     }
+
+    // Riot's 1.0.0.150/151 replays: "run" up to 359 movement speed, run1 from 375 to 423.56, run2 from 433.34, and the same on the way down.
+    [Check("scripting.authored150-syndra-run-clip-follows-her-speed")]
+    public static void SyndraRun()
+    {
+        foreach (var skin in new[] { 0, 1 })
+        {
+            using var match = new Match("Syndra", Team.Order, enemyChampion: "Annie");
+            var syndra = match.Hero(0);
+            syndra.SkinId = skin;
+            match.Hero(1).Position = new Position2(syndra.Position.X + 3000.0, syndra.Position.Z);
+            match.Runtime.Tick(0.6);
+            TestAssert.Equal("run", RunClip150(syndra), $"skin {skin}: at {syndra.Speed}");
+            foreach (var (speed, clip) in new[] { (359.0, "run"), (375.0, "run1"), (423.5, "run1"), (433.4, "run2"), (391.0, "run1"), (359.0, "run") })
+            {
+                RunAt150(match, syndra, speed);
+                TestAssert.Equal(clip, RunClip150(syndra), $"skin {skin}: at {speed}");
+            }
+            match.Clear();
+            match.Runtime.Tick(2.0);
+            TestAssert.False(string.Join("\n", Steps150(match, 0.5)).Contains("SetAnimStates"), $"skin {skin}: sent once, not on every pass");
+            syndra.Alive = false;
+            syndra.Health = 0.0;
+            match.Runtime.Combat.ScheduleRespawn(syndra);
+            for (var t = 0; t < 90 && !syndra.Alive; t++) match.Runtime.Tick(1.0);
+            TestAssert.True(syndra.Alive, "Syndra is back alive");
+            RunAt150(match, syndra, 400.0);
+            TestAssert.Equal("run1", RunClip150(syndra), $"skin {skin}: the faster run after a death");
+        }
+    }
 }
