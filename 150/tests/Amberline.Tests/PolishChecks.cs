@@ -889,9 +889,9 @@ public static class PolishChecks
         turret.Position = new Position2(11000, 11000); turret.Protected = false;
         turret.AcquisitionRange = 500;
         var minion = m.Runtime.Waves!.SpawnFixture(Team.Order, MinionType.Melee, 0, "C", 0, 0);
-        minion.Position = turret.Position + new Position2(600, 0);
+        minion.Position = turret.Position + new Position2(700, 0);
         TestAssert.True(m.Runtime.Combat.AcquireTurretTarget(turret) is null,
-            "a minion 600 units away is outside the turret's 500-unit acquisition range (its attack reach is 750)");
+            "a minion 700 units away is outside the turret's 500-unit acquisition range edge to edge (636), inside its attack reach (886)");
         minion.Position = turret.Position + new Position2(400, 0);
         TestAssert.Equal(minion, m.Runtime.Combat.AcquireTurretTarget(turret),
             "inside the acquisition range the minion is acquired");

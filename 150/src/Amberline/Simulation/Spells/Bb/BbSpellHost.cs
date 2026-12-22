@@ -5,6 +5,7 @@ using Amberline.Network.Replication;
 using Amberline.Scripting.BuildingBlocks;
 using Amberline.Scripting.BuildingBlocks.Runtime;
 using Amberline.Simulation.Buffs;
+using Amberline.Simulation.Combat;
 
 namespace Amberline.Simulation.Spells.Bb;
 
@@ -335,7 +336,7 @@ internal sealed class BbSpellHost : IBbHost
     // globals BuildingBlocksBase.luaobj calls are not registered by the stock client (no string in the exe), so their bodies are
     // server-only. The only client code with the same names is the shared sphere helper
     // the helper BBDistanceBetweenObjectsSq(a, b, margin) = d^2 - (ra + rb + margin)^2 (batch 331: the same body in the client, each
-    // radius the bounding radius = GameplayCollisionRadius x skin scale, i.e. CombatRadius), which returns a
+    // radius the bounding radius = GameplayCollisionRadius x model scale, HitRadius), which returns a
     // squared surplus used for range tests (the within-distance test is below 0, the Target targeter's range check of a
     // spell with CastRangeUseBoundingBoxes, the spell's cast reach, SpellSystem.UnitCastReach), not a distance a script could read. The unit overload takes the gap between the two bodies, the
     // reading the helper's radii suggest and the one Orianna's numbers need: OrianaGhost picks the ball up at "Distance <= 25" (a unit
@@ -349,7 +350,7 @@ internal sealed class BbSpellHost : IBbHost
     {
         var first = UnitOrSelf(a);
         var second = UnitOrSelf(b);
-        return Math.Max(0.0, Distance(first.Position, second.Position) - first.CombatRadius - second.CombatRadius);
+        return Math.Max(0.0, Distance(first.Position, second.Position) - HitRadius.Of(first) - HitRadius.Of(second));
     }
     public double DistanceBetweenObjectAndPoint(object? unit, object? point) => Distance(UnitOrSelf(unit).Position, Ground(point));
     public double DistanceBetweenPoints(object? a, object? b) => Distance(Ground(a), Ground(b));
