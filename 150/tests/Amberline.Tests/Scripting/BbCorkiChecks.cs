@@ -1,6 +1,8 @@
+using System.Buffers.Binary;
 using Amberline.Core;
 using Amberline.Core.Buffs;
 using Amberline.Data;
+using Amberline.Network.Protocol;
 using Amberline.Scripting.BuildingBlocks;
 using Amberline.Simulation;
 using Amberline.Simulation.Combat;
@@ -218,6 +220,38 @@ public static class BbCorkiChecks
         TestAssert.Near(damage[0], damage[1], 2.0, "the first and second missiles are the normal one");
         TestAssert.Near(damage[0], damage[2], 2.0, "the third missile is the normal one");
         TestAssert.True(Buff(match.Hero, "MBCheck2") is null, "the bigger missile is spent by the fourth cast");
+    }
+
+    /// <summary>
+    /// Riot's 150/151 servers renewed the ammo buff at each new rocket (0x1C, 159 of 159 timer ends) and never took it off and put it back:
+    /// the count goes up in the slot the client already holds.
+    /// </summary>
+    [Check("scripting.150-corki-a-new-rocket-renews-the-barrage-buff-in-place")]
+    public static void ANewRocketRenewsTheBarrageBuff()
+    {
+        using var match = new Match("Corki", foeChampion: "Orianna");
+        var wire = Observe(match, match.Hero.Team, match.Hero);
+        Train(match);
+        for (var guard = 0; Stacks(match.Hero, "MissileBarrage") < 4 && guard < 80; guard++) match.Advance(0.5);
+        TestAssert.Equal(4, Stacks(match.Hero, "MissileBarrage"), "two recharges give two more stacks");
+        match.Advance(0.1);
+        var hash = SpellPackets.BuffNameHash("MissileBarrage");
+        var (adds, removes, counts, slot) = (0, 0, new List<byte>(), -1);
+        foreach (var (_, packet) in wire.Packets)
+        {
+            var bytes = packet.Plaintext.Span;
+            if (bytes.Length < 10 || BinaryPrimitives.ReadUInt32LittleEndian(bytes[1..]) != match.Hero.NetId) continue;
+            if (bytes[0] == SpellPackets.BuffAddOpcode && BinaryPrimitives.ReadUInt32LittleEndian(bytes[9..]) == hash)
+            {
+                adds++;
+                slot = bytes[5];
+            }
+            else if (bytes[0] == 0x80 && BinaryPrimitives.ReadUInt32LittleEndian(bytes[6..]) == hash) removes++;
+            else if (bytes[0] == SpellPackets.BuffUpdateCountOpcode && bytes[5] == slot) counts.Add(bytes[6]);
+        }
+        TestAssert.Equal(1, adds, "the buff is added once, by the training");
+        TestAssert.Equal(0, removes, "a recharge never takes it off");
+        TestAssert.Equal("2 3 4", string.Join(" ", counts), "the training's second stack, then the new count of each recharge");
     }
 
     // ------------------------------------------------------------------------------------------------------------
