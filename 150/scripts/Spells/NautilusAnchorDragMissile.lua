@@ -8,6 +8,10 @@
 -- resource) set: 416 on 30 of 30 hits and 4 of 4 walls; the chain at a wall also had 0x40, not reproduced (no parameter of it is known).
 BuffName = nil
 AutoCooldownByLevel = nil
+-- At the throw itself: he holds until the anchor lands.
+SelfExecuteBuildingBlocks = {
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "NautilusFacingFix", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Internal, Duration = 1, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0, IsHiddenOnClient = true } },
+}
 TargetExecuteBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "AnchorHit", Src1VarTable = "CharVars", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
     { Function = BBSetVarInTable, Params = { DestVar = "AnchorHit", DestVarTable = "CharVars", SrcValue = 1 } },
