@@ -52,7 +52,8 @@ public static class BbScriptedCritChecks
         TestAssert.Equal("Basic", hits[0].Kind, "the hit is the basic attack");
         TestAssert.Near(53.6 * match.Hero.CritMultiplier, hits[0].Raw, 0.05,
             "at fifteen percent or less the swing is a critical strike: 53.6 x 2 (PantheonBasicAttack sets HitResult = HIT_Critical)");
-        TestAssert.Equal("3", string.Join(",", DamageResults(wire, match.Foe)), "the client shows it as a critical (0x68 result type 3)");
+        // 0x0B: a critical (3) dealt by an attack (0x08), as 101 of Pantheon's 111 criticals in Riot's 1.0.0.152 replays.
+        TestAssert.Equal("11", string.Join(",", DamageResults(wire, match.Foe)), "the client shows it as an attack's critical (0x68 result type 11)");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));
     }
 

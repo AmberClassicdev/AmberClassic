@@ -164,6 +164,7 @@ public static partial class ChampionLiveRegressionChecks
                 $"{team}: the later processing-array projectile was retired on that death");
 
             match.Runtime.Tick(1.1);
+            match.Runtime.Tick(0.25); // The buff of the death ends on its holder's next pass.
             var secondLife = target.YorickRevival ??
                 throw new InvalidOperationException("Yorick temporary life was lost");
             TestAssert.True(target.Alive && target.Buffs.Any(buff => buff.Name == "YorickRAZombie"),

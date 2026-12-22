@@ -280,6 +280,7 @@ public static class ItemRuntimeChecks
                     Counter(production, hero, "SpectralCount"), 1e-9,
                     $"{champion}: the counter walks to the script's own cap and no further");
                 production.Buffs.TickBuffs(hero, fury.ExpiresAt);
+                production.Buffs.TickBuffs(hero, 0.25); // A buff whose end falls on a pass ends on the next one.
                 TestAssert.False(hero.Buffs.Any(buff => buff.Name == "SpectralFury"));
             }
         }

@@ -283,7 +283,7 @@ public static class OldChampionsStoZChecks
         }
         TestAssert.True(hasted is not null && gone is not null, $"haste {hasted}, gone {gone}");
         TestAssert.True(hasted!.Value - castAt > 0.1, $"the haste waits for the launch, not the start of the cast ({hasted.Value - castAt:0.00} s after the order)");
-        TestAssert.Near(3.0, gone!.Value - hasted.Value, 0.05, "the haste lasts 3 s");
+        HolderPass150.Ends(3.0, gone!.Value - hasted.Value, "the haste lasts 3 s");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
     }
     /// <summary>Gravity Field stays when Viktor dies (1.0.0.136, "Fixed a bug where it disappeared when Viktor died"): it still slows the foe.</summary>

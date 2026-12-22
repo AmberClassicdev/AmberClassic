@@ -41,8 +41,8 @@ public static class XinZhaoCastWireChecks
     public static void ThreeTalonStrikeChildrenCarryTheAutoAttackBit()
     {
         // Findings 23 and 26 together: the three Thrust children are cast from the combo buffs' BuffOnPreAttack hooks in place
-        // of the swing the script skipped (BBSkipNextAutoAttack), so each answer must carry isAutoAttack (0x01) and the hero's
-        // own attack period as its designer total time. The bar and the animation are the client's; the packet is the server's.
+        // of the swing the script skipped (BBSkipNextAutoAttack), so each answer must carry isAutoAttack (0x01). Its designer
+        // total time is the record's 0.7 s whatever the attack speed, as on Riot's 1.0.0.151/152 servers (1521 of 1521). The bar and the animation are the client's; the packet is the server's.
         using var match = new Match("XinZhao");
         var xin = match.Hero;
         var foe = match.Foe;
@@ -55,7 +55,6 @@ public static class XinZhaoCastWireChecks
         wire.Packets.Clear();
         TestAssert.True(match.Cast(0, at: xin.Position), "Three Talon Strike arms the combo");
         match.Advance(0.3);
-        var period = xin.AttackPeriod;
         var seen = 0;
         for (var attack = 0; attack < 3; attack++)
         {
@@ -69,8 +68,7 @@ public static class XinZhaoCastWireChecks
                 seen++;
                 TestAssert.Equal(0x01, replacement.Flags & 0x01,
                     $"hit {attack + 1}: the swing's replacement is flagged isAutoAttack (no HUD cast bar, and the client builds a SpellCaster that plays the spell's AnimationName)");
-                TestAssert.Near(period, replacement.Total, 0.02,
-                    $"hit {attack + 1}: the cast lasts the hero's attack period, like the swing it replaces");
+                TestAssert.Near(0.7, replacement.Total, 0.001, $"hit {attack + 1}: the cast's total time is the record's");
                 break;
             }
             TestAssert.True(seen == attack + 1, $"hit {attack + 1}: a Thrust child answered the swing ({seen} seen)");

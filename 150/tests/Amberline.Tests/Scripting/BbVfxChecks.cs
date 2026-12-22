@@ -735,10 +735,9 @@ public static class BbVfxChecks
         {
             var fx = Packets(wire, 0x8D).Select(Fx).ToList();
             var seen = string.Join(",", fx.Select(f => $"{f.Hash:X8} bind {f.Bind:X} target {f.Target:X}"));
-            // Unbound (Bind 0) at the point. The target object is the Nasus: the 132 scripts name Target or Owner as TargetObjectVar, and a
-            // the engine's Target of a point cast is the caster (the 126 check asserted no target object).
+            // Unbound (bind 0) at the point, with no target object: 405 of 405 on Riot's 1.0.0.151/152 servers.
             foreach (var name in new[] { "warning", "afterburn", zone })
-                TestAssert.True(fx.Any(f => f.Hash == SpellPackets.BuffNameHash("nassus_spiritFire_" + name) && f.Bind == 0 && f.Target == match.Hero.NetId),
+                TestAssert.True(fx.Any(f => f.Hash == SpellPackets.BuffNameHash("nassus_spiritFire_" + name) && f.Bind == 0 && f.Target == 0),
                     $"{seat} client gets nassus_spiritFire_{name} unbound: {seen}");
             TestAssert.False(fx.Any(f => f.Hash == SpellPackets.BuffNameHash("nassus_spiritFire_" + other)), $"not the other team's zone: {seen}");
         }
