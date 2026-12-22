@@ -1,4 +1,5 @@
 using Amberline.Core;
+using Amberline.Core.Buffs;
 using Amberline.Data;
 using Amberline.Simulation;
 
@@ -20,6 +21,47 @@ public static partial class ChampionLiveRegressionChecks
         var w = nautilus.ScriptSpellTooltips[1][0];
         TestAssert.True(q > 0, $"Dredge Line @f1@ is the seconds a wall hit saves ({q:0.00})");
         TestAssert.True(w >= 0, "Titan's Wrath @f1@ is written");
+    }
+
+    // Riot's 1.0.0.151 and 1.0.0.152 replays: the plain run up to 357 movement speed, Run1 at 370 and 377.4, Run2 at 489, and Run1 again within
+    // 0.26 s of the end of Dredge Line.
+    [Check("scripting.authored150-nautilus-run-clip-follows-his-speed")]
+    public static void NautilusRun()
+    {
+        foreach (var skin in new[] { 0, 1, 2, 3 })
+        {
+            using var match = new Match("Nautilus", Team.Order, enemyChampion: "Annie");
+            var nautilus = match.Hero(0);
+            nautilus.SkinId = skin;
+            match.Hero(1).Position = new Position2(nautilus.Position.X + 3000.0, nautilus.Position.Z);
+            string? Run() => nautilus.ScriptAnimationOverrides.GetValueOrDefault("run");
+            void SpeedUpTo(double speed)
+            {
+                if (nautilus.Buffs.FirstOrDefault(b => b.Name == "ProbeHaste") is { } old) match.Runtime.Buffs.RemoveBuff(nautilus, old.Slot);
+                match.Runtime.Tick(0.1);
+                var raw = speed > 475.0 ? 490.0 + (speed - 475.0) / 0.5 : speed; // the movement speed caps: 80 % from 415, half from 490
+                match.Runtime.Buffs.AddBuff(nautilus, "ProbeHaste", BuffType.Haste, 60.0, nautilus.NetId, new BuffPayload { MoveSpeedPercent = raw / nautilus.Speed - 1.0 });
+                match.Runtime.Tick(0.6);
+                TestAssert.Near(speed, nautilus.Speed, 0.2, "the haste");
+            }
+            match.Runtime.Tick(0.6);
+            TestAssert.Equal(null, Run(), $"skin {skin}: the plain run at {nautilus.Speed}");
+            foreach (var (speed, clip) in new (double, string?)[] { (357.0, null), (370.0, "Run1"), (489.0, "Run2"), (377.4, "Run1"), (350.0, null), (370.0, "Run1") })
+            {
+                SpeedUpTo(speed);
+                TestAssert.Equal(clip, Run(), $"skin {skin}: the run at {speed}");
+            }
+            match.Clear();
+            match.Runtime.Tick(2.0);
+            TestAssert.False(string.Join("\n", Steps150(match, 0.5)).Contains("SetAnimStates"), $"skin {skin}: sent once, not on every pass");
+            TestAssert.True(Cast150(match, nautilus, 0, new Position2(nautilus.Position.X - 900.0, nautilus.Position.Z)), "Dredge Line is cast");
+            match.Runtime.Tick(0.35);
+            TestAssert.Equal("Spell1_idle", Run(), $"skin {skin}: the hold of Dredge Line");
+            for (var t = 0; t < 40 && HasBuff150(nautilus, "NautilusFacingFix"); t++) match.Runtime.Tick(0.05);
+            TestAssert.False(HasBuff150(nautilus, "NautilusFacingFix"), "the anchor is back");
+            match.Runtime.Tick(0.3);
+            TestAssert.Equal("Run1", Run(), $"skin {skin}: the clip of his speed again");
+        }
     }
 
     [Check("scripting.authored150-nautilus-q-hooks-an-enemy-and-both-meet")]
