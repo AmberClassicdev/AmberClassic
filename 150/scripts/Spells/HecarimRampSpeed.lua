@@ -17,6 +17,7 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "HecarimRampPrevious", SrcVar = "Previous", SrcVarTable = "InstanceVars" } },
 }
 OnBuffDeactivateBuildingBlocks = {
+  { Function = BBClearOverrideAnimation, Params = { ToOverrideAnim = "Run", OwnerVar = "Owner" } },
   { Function = BBRemoveOverrideAutoAttack, Params = { OwnerVar = "Owner", CancelAttack = false } },
   { Function = BBIf, Params = { Src1Var = "SpeedShown", Src1VarTable = "InstanceVars", Value2 = true, CompareOp = CO_EQUAL }, SubBlocks = {
     { Function = BBSpellEffectRemove, Params = { EffectIDVar = "SpeedParticle", EffectIDVarTable = "InstanceVars" } },

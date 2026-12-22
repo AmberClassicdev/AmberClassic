@@ -102,7 +102,57 @@ local Voice = {Function = BBIf, Params = {Value1 = 1, Value2 = 1, CompareOp = CO
     }},
   }},
 }}
+-- His run (Riot's 1.0.0.150 to 152 replays, two skins; CharScriptKhazix preloads no other buff that could hold it, and the shipped scripts have
+-- nothing for it). At each pass, sent only when it changes:
+-- - fast from 395 movement speed (never at 391.87 or below, always at 395): Run_fast; with a haste on him (a BUFF_Haste buff: Void Assault, Song of
+--   Discord, Ghost) one step above what he had before it, whatever the speed is then: Run_fast from the plain run, Run_haste from the fast one;
+-- - in a brush Run_in_brush at any speed;
+-- - with Leap evolved Run_fly, Run_fast_fly and Run_haste_fly instead;
+-- - during Void Assault's stealth neither the brush nor the wings count.
+-- RunFast is the last step without a haste; RunAnim the clip last sent: 1 Run, 2 Run_fast, 3 Run_haste, 4 to 6 the same three _fly, 7 Run_in_brush.
+local RunClip = {Function = BBIf, Params = {Value1 = 1, Value2 = 1, CompareOp = CO_EQUAL}, SubBlocks = {
+  {Function = BBSetVarInTable, Params = {DestVar = "Want", SrcValue = 1}},
+  {Function = BBIfHasBuffOfType, Params = {TargetVar = "Owner", BuffType = BUFF_Haste}, SubBlocks = {
+    {Function = BBSetVarInTable, Params = {DestVar = "Want", SrcValue = 2}},
+    {Function = BBIf, Params = {Src1Var = "RunFast", Src1VarTable = "InstanceVars", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
+      {Function = BBSetVarInTable, Params = {DestVar = "Want", SrcValue = 3}},
+    }},
+  }},
+  {Function = BBElse, Params = {}, SubBlocks = {
+    {Function = BBSetVarInTable, Params = {DestVar = "RunFast", DestVarTable = "InstanceVars", SrcValue = false}},
+    {Function = BBGetStat, Params = {Stat = GetMovementSpeed, TargetVar = "Owner", DestVar = "MS"}},
+    {Function = BBIf, Params = {Src1Var = "MS", Value2 = 395, CompareOp = CO_GREATER_THAN_OR_EQUAL}, SubBlocks = {
+      {Function = BBSetVarInTable, Params = {DestVar = "RunFast", DestVarTable = "InstanceVars", SrcValue = true}},
+      {Function = BBSetVarInTable, Params = {DestVar = "Want", SrcValue = 2}},
+    }},
+  }},
+  {Function = BBIfNotHasBuff, Params = {OwnerVar = "Owner", CasterVar = "Owner", BuffName = "KhazixRStealth"}, SubBlocks = {
+    {Function = BBIsSpellEvolved, Params = {TargetVar = "Owner", SpellSlot = 2, DestVar = "Wings"}},
+    {Function = BBIf, Params = {Src1Var = "Wings", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
+      {Function = BBMath, Params = {Src1Var = "Want", Src1Value = 0, Src2Value = 3, DestVar = "Want", MathOp = MO_ADD}},
+    }},
+    {Function = BBIsInBrush, Params = {UnitVar = "Owner", ResultVar = "InBrush"}},
+    {Function = BBIf, Params = {Src1Var = "InBrush", Value2 = true, CompareOp = CO_EQUAL}, SubBlocks = {
+      {Function = BBSetVarInTable, Params = {DestVar = "Want", SrcValue = 7}},
+    }},
+  }},
+  {Function = BBIf, Params = {Src1Var = "Want", Src2Var = "RunAnim", Src2VarTable = "InstanceVars", CompareOp = CO_NOT_EQUAL}, SubBlocks = {
+    {Function = BBSetVarInTable, Params = {DestVar = "RunAnim", DestVarTable = "InstanceVars", SrcVar = "Want"}},
+    {Function = BBIf, Params = {Src1Var = "Want", Value2 = 1, CompareOp = CO_EQUAL}, SubBlocks = {{Function = BBClearOverrideAnimation, Params = {ToOverrideAnim = "Run", OwnerVar = "Owner"}},}},
+    {Function = BBIf, Params = {Src1Var = "Want", Value2 = 2, CompareOp = CO_EQUAL}, SubBlocks = {{Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Run", OverrideAnim = "Run_fast", OwnerVar = "Owner"}},}},
+    {Function = BBIf, Params = {Src1Var = "Want", Value2 = 3, CompareOp = CO_EQUAL}, SubBlocks = {{Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Run", OverrideAnim = "Run_haste", OwnerVar = "Owner"}},}},
+    {Function = BBIf, Params = {Src1Var = "Want", Value2 = 4, CompareOp = CO_EQUAL}, SubBlocks = {{Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Run", OverrideAnim = "Run_fly", OwnerVar = "Owner"}},}},
+    {Function = BBIf, Params = {Src1Var = "Want", Value2 = 5, CompareOp = CO_EQUAL}, SubBlocks = {{Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Run", OverrideAnim = "Run_fast_fly", OwnerVar = "Owner"}},}},
+    {Function = BBIf, Params = {Src1Var = "Want", Value2 = 6, CompareOp = CO_EQUAL}, SubBlocks = {{Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Run", OverrideAnim = "Run_haste_fly", OwnerVar = "Owner"}},}},
+    {Function = BBIf, Params = {Src1Var = "Want", Value2 = 7, CompareOp = CO_EQUAL}, SubBlocks = {{Function = BBOverrideAnimation, Params = {ToOverrideAnim = "Run", OverrideAnim = "Run_in_brush", OwnerVar = "Owner"}},}},
+  }},
+}}
+OnBuffActivateBuildingBlocks = {
+  {Function = BBSetVarInTable, Params = {DestVar = "RunAnim", DestVarTable = "InstanceVars", SrcValue = 1}},
+  {Function = BBSetVarInTable, Params = {DestVar = "RunFast", DestVarTable = "InstanceVars", SrcValue = false}},
+}
 BuffOnUpdateActionsBuildingBlocks = {
+  RunClip,
   -- Unseen Threat's tooltip (Riot's replays, Kha'Zix's buff slot 2): @f1@ = the bonus damage by level (CharVars.UnseenThreatDamage), @f2@ = its 0.5 ability power, @f3@ = the slow, Effect2.
   {Function = BBSetBuffToolTipVar, Params = {Value = 0, ValueVar = "UnseenThreatDamage", ValueVarTable = "CharVars", Index = 1}},
   {Function = BBGetStat, Params = {Stat = GetFlatMagicDamageMod, TargetVar = "Owner", DestVar = "TipAP"}},
