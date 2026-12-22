@@ -219,7 +219,11 @@ public sealed partial class TeamMind
         _steady = !Laning && lanes.Count == 3;
         // One already on it stays on it, hurt or not, while he can fight.
         if (_steady) fit.AddRange(alive.Where(u => u.HealthFraction is >= 0.25 and < 0.4 && !u.Recalling && OrdersOf(u.Id).Kind is Errand.Press or Errand.Boss));
-        if (_steady) Guard(o, alive, lanes, orders, free);
+        if (_steady)
+        {
+            Guard(o, alive, lanes, orders, free);
+            Sweep(o, bots, lanes, orders, free);
+        }
         else Hold(o, alive, lanes, orders, free);
         var pressed = Press(o, fit, lanes, orders, free, out var apply);
         if (!Boss(o, fit, orders, free, pressed))
@@ -362,6 +366,31 @@ public sealed partial class TeamMind
                 orders[u.Id] = new Orders(Errand.Defend, lane, s.Id, ready ? s.Position : behind, 1.0, ready ? "defend" : "meet");
             }
             meeting |= raid.Count >= 2;
+        }
+    }
+
+    /// <summary>
+    /// A wave inside our base is one bot's work whatever the team is at: with an inhibitor down, twenty minions and nobody took the nexus's
+    /// turrets while four stood at the far end of the top lane, no enemy in sight.
+    /// </summary>
+    private void Sweep(Observation o, List<UnitView> bots, List<LaneNow> lanes, Dictionary<uint, Orders> orders, HashSet<uint> free)
+    {
+        if (_racing || _ending && o.Time < _pressUntil) return;
+        foreach (var lane in lanes.OrderBy(l => l.Theirs))
+        {
+            var broken = o.Structures.Any(s => s.Team == _team && s.Dead && s.Kind == UnitKind.Inhibitor && s.RoleLane == lane.Id);
+            if (lane.TheirMinions < 4 || lane.Theirs > (broken ? 0.25 : 0.12)) continue;
+            var at = PointAt(lane.Route, lane.Theirs);
+            if (o.Minions.Count(m => m.Team != _team && !m.Dead && MinimalBrain.Distance(m.Position, at) < 1500.0) < 4) continue;
+            // Somebody is there already.
+            if (o.Allies.Append(o.Self.Unit).Any(u => !u.Dead && MinimalBrain.Distance(u.Position, at) < 1500.0 && (u.Player || !free.Contains(u.Id)))) continue;
+            // Back by Recall is ten seconds and the walk from the fountain.
+            var home = Walk(o.OwnFountain, at) / 340.0 + 10.0;
+            var one = bots.Where(b => free.Contains(b.Id)).OrderBy(b => Math.Min(home, Walk(b.Position, at) / Math.Max(200.0, b.MoveSpeed)) -
+                (Keeping(b.Id, lane.Id) ? 6.0 : 0.0) + (b.Class is ChampionClass.Support ? 5.0 : 0.0)).FirstOrDefault();
+            if (one is null) return;
+            free.Remove(one.Id);
+            orders[one.Id] = new Orders(Errand.Lane, lane.Id, 0, at, 0.35, "side");
         }
     }
 

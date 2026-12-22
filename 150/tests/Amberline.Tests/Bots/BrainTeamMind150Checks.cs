@@ -233,6 +233,26 @@ public static partial class BrainChecks
         TestAssert.True(few.OrdersOf(Me).Kind != TeamMind.Errand.Defend, "nobody dies for an outer turret");
     }
 
+    [Check("brain.team-mind-sweeps-its-base")]
+    public static void TeamMindSweepsItsBase()
+    {
+        // Eight of our minions strike the middle turret and all four of ours are there; six of theirs are inside our base, nobody in sight.
+        var o = AfterLanes();
+        for (var i = 0; i < 8; i++) o.Minions.Add(Minion((uint)(20 + i), Team.Order, 7000 + 20 * i));
+        for (var i = 0; i < 6; i++)
+        {
+            var raider = Minion((uint)(40 + i), Team.Chaos, 300 + 20 * i);
+            (raider.Lane, raider.Position) = (0, new Position2(300 + 20 * i, 2000));
+            o.Minions.Add(raider);
+        }
+        var four = o.Allies.Append(o.Self.Unit).ToList();
+        foreach (var u in four) Grown(u).Position = new Position2(6500, 0);
+        var mind = new TeamMind(Team.Order, null);
+        mind.See(o);
+        TestAssert.Equal(1, four.Count(u => mind.OrdersOf(u.Id) is { Kind: TeamMind.Errand.Lane, Lane: 0, Why: "side" }), "one goes home to them");
+        TestAssert.Equal(3, four.Count(u => mind.OrdersOf(u.Id).Target == 901u), "the others take the turret");
+    }
+
     [Check("brain.team-mind-ends-the-game")]
     public static void TeamMindEndsTheGame()
     {
