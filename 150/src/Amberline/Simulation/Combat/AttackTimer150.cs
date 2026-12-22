@@ -62,10 +62,11 @@ public static class AttackTimer150
         _ => false,
     };
 
-    /// <summary>The maps of those replays: Summoner's Rift, the new Twisted Treeline and the Proving Grounds' ARAM.</summary>
+    /// <summary>The maps of those replays: Summoner's Rift (its autumn and winter sceneries play its rules), the new Twisted Treeline and the
+    /// Proving Grounds' ARAM.</summary>
     private static bool Recorded => Data.GameData.Default.Paths.MapId switch
     {
-        GameMaps.Normal or GameMaps.TwistedTreeline2012 => true,
+        GameMaps.Normal or GameMaps.Harrowing or GameMaps.Winter or GameMaps.TwistedTreeline2012 => true,
         GameMaps.Tutorial => GameMaps.AramMatch,
         _ => false,
     };

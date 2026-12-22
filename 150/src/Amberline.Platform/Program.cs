@@ -154,6 +154,8 @@ public static class Program
             throw new InvalidOperationException("The game's server scripts (release 0.0.0.68) are missing and could not be downloaded: summoner spells, older champions, items and " +
                 "masteries would do nothing in your games. Check your internet connection, or install from the client zip. " + ServerScripts.Describe(settings.DataRoot));
         Console.WriteLine(ServerScripts.Describe(settings.DataRoot));
+        // NOT RETAIL (22 December 2026): the autumn and winter rifts, beside the start; without them the other maps play as before.
+        _ = Task.Run(() => RiftScenesDownload.EnsureAsync(string.IsNullOrWhiteSpace(settings.DataRoot) ? GameDataPaths.ResolveRoot() : Path.GetFullPath(settings.DataRoot), Console.WriteLine));
         var airRoot = Path.GetFullPath(settings.AirRoot ?? Path.Combine(AppContext.BaseDirectory, "..", "air"));
         // ChampionCatalog reads its rows from this AIR client (AirChampionData.ResolveSwf).
         Environment.SetEnvironmentVariable("AIR_CLIENT_ROOT", airRoot);
