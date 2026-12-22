@@ -36,7 +36,6 @@ internal sealed class BbLineMissile : ISharedSpellProjectile, ILaunchAnnouncer
     private readonly bool _fromStart;
     private readonly Entity? _tracked;
     private double _speed;
-    private readonly double _fixedTravel;
     // SpellData MissileAccel and the speed bounds it runs between (Fly); zero for every shipped line but Orb of Deception's two.
     private readonly double _accel;
     private readonly double _minSpeed;
@@ -103,7 +102,6 @@ internal sealed class BbLineMissile : ISharedSpellProjectile, ILaunchAnnouncer
         _endsAtTargetPoint = BbChampionModule.RawCount(data, "SpellData*LineMissileEndsAtTargetPoint") != 0 ||
             script.Global("LineMissileEndsAtTargetPoint150") is Amberline.Scripting.BuildingBlocks.BbValue.Number { Value: not 0.0 };
         _speed = data.MissileSpeed;
-        _fixedTravel = data.MissileFixedTravelTime;
         _accel = ChampionSpellSupport.RawNumber(data, "SpellData*MissileAccel");
         _minSpeed = ChampionSpellSupport.RawNumber(data, "SpellData*MissileMinSpeed");
         _maxSpeed = ChampionSpellSupport.RawNumber(data, "SpellData*MissileMaxSpeed");
@@ -462,9 +460,10 @@ internal sealed class BbLineMissile : ISharedSpellProjectile, ILaunchAnnouncer
         // line missiles call BBDestroyMissile from their TargetExecute, and no spell data key says so.
         var aimDistance = ChampionSpellSupport.Distance(_origin, _aim);
         if (_endsAtTargetPoint && aimDistance > 1e-9 && aimDistance < _range) _range = aimDistance;
-        // Batch 331: MissileFixedTravelTime: the client's launch gives the missile the speed distance / time instead of
-        // MissileSpeed, so the line reaches its end that long after it left (Riven's Wind Slash waves: 1.0 s).
-        if (_fixedTravel > 0.0) _speed = _range / _fixedTravel;
+        // 1.0.0.150: a line keeps its MissileSpeed; MissileFixedTravelTime is for the missiles that fly to a unit or a point (BbSpellProjectile).
+        // Riot's servers launched Riven's waves (MissileSpeed 2200, MissileFixedTravelTime 1.0) at 2200 a second, 91 of 91 in the replays, where
+        // MaokaiSapling2Boom, ZiggsE3 or KatarinaRTrigger left at the distance over the time. The three lines that name a time are Riven's two
+        // and ZiggsRTimer. Before, the waves took the 1.0 s, half their speed.
     }
 
     private void Advance(SpellSystem system, Position2 next, double step)

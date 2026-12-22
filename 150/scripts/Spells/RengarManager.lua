@@ -110,6 +110,35 @@ BuffOnUpdateActionsBuildingBlocks = {
     { Function = BBSetVarInTable, Params = { DestVar = "IconLevel2", DestVarTable = "InstanceVars", SrcValue = 0 } },
   } },
 }
+-- Savagery's own swing. As an attack starts while RengarQBuff is on him, Riot's servers swap his attack clips (Attack1, Attack2, Attack3 and
+-- Crit, one SetAnimStates 0x68 each, sent before the attack) for Spell1, or for Spell1_Long when the gap between the two bodies is 50 or
+-- more; the next attack or leap takes the swap away first. One 1.0.0.150 replay and eleven of 1.0.0.151 agree: 899 of 899
+-- attacks started under RengarQBuff carry the swap, none of the 4 attacks and leaps left with only the 6 s Internal buff does, and the
+-- 50 splits all 314 standing attacks whose target size is known. Plain and empowered casts are the same. Both his blend files (Rengar,
+-- HunterRengar) have the two clips. The leap sends its own (RengarNewPassiveBuffDash.lua); its landing hit sends nothing, so it is left out.
+BuffOnPreAttackBuildingBlocks = {
+  { Function = BBIfNotHasBuff, Params = { OwnerVar = "Owner", CasterVar = "Owner", BuffName = "RengarNewPassiveBuffDash" }, SubBlocks = {
+    { Function = BBClearOverrideAnimation, Params = { ToOverrideAnim = "Attack1", OwnerVar = "Owner" } },
+    { Function = BBClearOverrideAnimation, Params = { ToOverrideAnim = "Attack2", OwnerVar = "Owner" } },
+    { Function = BBClearOverrideAnimation, Params = { ToOverrideAnim = "Attack3", OwnerVar = "Owner" } },
+    { Function = BBClearOverrideAnimation, Params = { ToOverrideAnim = "Crit", OwnerVar = "Owner" } },
+    { Function = BBIfHasBuff, Params = { OwnerVar = "Owner", AttackerVar = "Owner", BuffName = "RengarQBuff" }, SubBlocks = {
+      { Function = BBDistanceBetweenObjects, Params = { DestVar = "Gap", ObjectVar1 = "Owner", ObjectVar2 = "Target" } },
+      { Function = BBIf, Params = { Src1Var = "Gap", Value2 = 50, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
+        { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Attack1", OverrideAnim = "Spell1_Long", OwnerVar = "Owner" } },
+        { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Attack2", OverrideAnim = "Spell1_Long", OwnerVar = "Owner" } },
+        { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Attack3", OverrideAnim = "Spell1_Long", OwnerVar = "Owner" } },
+        { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Crit", OverrideAnim = "Spell1_Long", OwnerVar = "Owner" } },
+      } },
+      { Function = BBElse, Params = {}, SubBlocks = {
+        { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Attack1", OverrideAnim = "Spell1", OwnerVar = "Owner" } },
+        { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Attack2", OverrideAnim = "Spell1", OwnerVar = "Owner" } },
+        { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Attack3", OverrideAnim = "Spell1", OwnerVar = "Owner" } },
+        { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Crit", OverrideAnim = "Spell1", OwnerVar = "Owner" } },
+      } },
+    } },
+  } },
+}
 OnBuffActivateBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVar = "Shown", DestVarTable = "InstanceVars", SrcValue = 0 } },
   { Function = BBSetVarInTable, Params = { DestVar = "IconFull", DestVarTable = "InstanceVars", SrcValue = 0 } },

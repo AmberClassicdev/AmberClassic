@@ -184,8 +184,8 @@ public sealed record SpellData(
     /// <summary>
     /// <c>SpellData*MissileFixedTravelTime</c> (default 0): a missile with a positive value arrives that
     /// long after it leaves, whatever the distance. The client's homing missile flies the distance left over the time left, and
-    /// the launch gives a point or line missile the speed distance / time. Shipped: MaokaiSapling2Boom 0.85, OrianaDissonance
-    /// 0.75, RivenLightsaberMissile and RivenLightsaberMissileSide 1.0.
+    /// the launch gives a point missile the speed distance / time. Shipped: MaokaiSapling2Boom 0.85, OrianaDissonance 0.75.
+    /// 1.0.0.150: not a line missile (BbLineMissile.Launch), though RivenLightsaberMissile and RivenLightsaberMissileSide name 1.0.
     /// </summary>
     public double MissileFixedTravelTime => Raw.TryGetValue(InibinReader.KeyHash("SpellData*MissileFixedTravelTime"), out var value) &&
         value.Kind != InibinValueKind.Boolean && value.IsNumeric ? value.AsDouble() : 0.0;
@@ -648,7 +648,7 @@ public sealed partial class GameData
             Enumerable.Range(1, 4).Select(i => String(data, $"Data*Spell{i}", string.Empty)).ToArray(),
             String(data, "Data*PARType", "Mana"), data)
         {
-            BasicAttackAnimationProbabilities = LoadAttackAnimationProbabilities(name, data),
+            BasicAttackAnimationProbabilities = LoadAttackAnimationProbabilities(data),
             SelectionRadius = C("Data*SelectionRadius", -1.0),
             AcquisitionRange = C("Data*AcquisitionRange", 750.0),
             PerceptionBubbleRadius = C("Data*PerceptionBubbleRadius", PerceptionBubbleDefault),
@@ -854,26 +854,27 @@ public sealed partial class GameData
         return InibinReader.Load(path);
     }
 
-    private IReadOnlyList<float> LoadAttackAnimationProbabilities(string name, InibinData data)
+    /// <summary>
+    /// Patch 150: the odds of a normal attack's slots, 0x40 BaseAttack to 0x43 ExtraAttack3. The 1.0.0.150 client's character record keeps the
+    /// four probabilities raw (base 1 and extras 2 when the file has none) and its selector (0x8dcd00) adds them up in slot order until the
+    /// roll is under the sum; it looks neither at the attack spells' files nor at how many slots there are. Riot's servers drew the same way in
+    /// the 1.0.0.150 to 154 replays: Twisted Fate's fourth attack 25 percent (469 of 1879), Lulu's second 51 percent (1002 of 1963, her
+    /// ExtraAttack1 has no probability in her file), Riven's 0x43 0.8 percent, the rest of her three times 0.33, which has no spell file.
+    /// The 132 loader counted the slots whose spell file exists, which lost those. The slots after the sum reaches 1 can never be drawn.
+    /// </summary>
+    private static IReadOnlyList<float> LoadAttackAnimationProbabilities(InibinData data)
     {
-        // The stock character loader loads seven probabilities and counts existing attack
-        // spells whose probability is <= 1. The selector scans that prefix.
-        string[] slots = ["BaseAttack", "ExtraAttack1", "ExtraAttack2", "ExtraAttack3",
-            "CritAttack", "MissAttack", "DodgeAttack"];
-        var probabilities = new float[slots.Length];
-        int count = 1;
-        for (int i = 0; i < slots.Length; i++)
+        string[] slots = ["BaseAttack", "ExtraAttack1", "ExtraAttack2", "ExtraAttack3"];
+        var probabilities = new List<float>(slots.Length);
+        float sum = 0;
+        for (int i = 0; i < slots.Length && sum < 1; i++)
         {
-            var key = InibinReader.KeyHash($"Data*{slots[i]}_Probability");
-            probabilities[i] = i == 0 ? 1 : 2;
-            if (data.TryGetValue(key, out var value))
-                probabilities[i] = (float)value.AsClientFloat();
-            if (i == 0) continue;
-            var spell = String(data, $"Data*{slots[i]}", i < 3 ? $"{name}BasicAttack{i + 1}" : string.Empty);
-            if (spell.Length > 0 && File.Exists(Paths.Data($"Spells/{spell}.inibin")) && probabilities[i] <= 1)
-                count++;
+            var probability = data.TryGetValue(InibinReader.KeyHash($"Data*{slots[i]}_Probability"), out var value)
+                ? (float)value.AsClientFloat() : i == 0 ? 1 : 2;
+            probabilities.Add(probability);
+            sum += probability;
         }
-        return Array.AsReadOnly(probabilities[..count]);
+        return probabilities.AsReadOnly();
     }
 
     private readonly Dictionary<string, bool> _attackReveals = new(StringComparer.Ordinal);
