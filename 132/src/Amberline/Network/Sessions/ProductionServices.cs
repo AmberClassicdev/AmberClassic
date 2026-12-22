@@ -430,6 +430,7 @@ internal sealed class ProductionServices
                         (x, z) => _navigation.HeightAt(new Position2(x, z)),
                         targetNetId: entity.NetId,
                         bindNetId: buff.Name == "Teleport_Target" ? 0 : entity.NetId,
+                        flags: FxPackets.RunsOffScreen,
                         boneHash: bone is null ? 0 : SpellPackets.BuffNameHash(bone)));
                 }
                 if (buff.Name == "ZhonyasRingShield")

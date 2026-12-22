@@ -9,6 +9,13 @@ public static class FxPackets
     public const byte CreateGroupOpcode = 0x8D;
     public const byte KillOpcode = 0x3D;
 
+    /// <summary>
+    /// The 0x8D flags bit of every effect a script or the server's own code creates: 1 538 794 of 1 538 794 effects in the 264 1.0.0.132 replays; only the
+    /// default hit pass of a spell's inibin has flags 0. With it the 1.0.0.132 client keeps an effect running while it is off the screen or in fog,
+    /// so it ends on time. Without it the client stops the effect there and starts its emitters again when it comes back into view.
+    /// </summary>
+    public const ushort RunsOffScreen = 0x0020;
+
     public static CompressedFxPosition CompressPosition(
         Position2 position,
         NavigationBounds bounds,

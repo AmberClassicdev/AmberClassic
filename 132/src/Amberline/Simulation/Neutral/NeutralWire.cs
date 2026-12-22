@@ -118,7 +118,7 @@ public sealed class ProtocolNeutralPacketSink : INeutralPacketSink
         var hashName = GameData.ParticleStem(effectName);
         Enqueue(FxPackets.CreateGroup(SpellPackets.BuffNameHash(hashName), effect,
             target.Position, FxBounds, _height,
-            targetNetId: target.NetId, bindNetId: target.NetId));
+            targetNetId: target.NetId, bindNetId: target.NetId, flags: FxPackets.RunsOffScreen));
     }
 
     public void MinionStats(Entity entity, NeutralStats stats)

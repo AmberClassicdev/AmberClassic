@@ -618,7 +618,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         Func<(Position2 Source, Position2 Target)>? livePositions = null,
         ushort flags = 0, string? targetBoneName = null, UnboundEffectFallback? unbound = null, Team? fowTeam = null, double fowRadius = 0.0) =>
         CreateEffectAt(effectName, position, target, targetNetId, bindNetId, direction, ownerPosition, alliedTeam, enemyEffectName, boneName,
-            persistent, ownerHeroNetId, livePositions, flags, targetBoneName, unbound, fowTeam, _height, fowRadius);
+            persistent, ownerHeroNetId, livePositions, (ushort)(flags | FxPackets.RunsOffScreen), targetBoneName, unbound, fowTeam, _height, fowRadius);
 
     /// <summary>
     /// The default hit pass's effect as Riot's 1.0.0.132 server sends it (all 577 229 effects with flags 0 in 264 replays): bound to the unit hit, no

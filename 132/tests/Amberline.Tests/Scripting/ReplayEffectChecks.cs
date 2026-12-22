@@ -154,4 +154,41 @@ public static class ReplayEffectChecks
                 BinaryPrimitives.ReadUInt32LittleEndian(span[29..])), $"{effect}: flags 0, no bone, no target object, bound to the dead unit");
         }
     }
+
+    // Every effect a script creates has the flags bit 0x20 (1 538 794 of 1 538 794), so the client runs it off the screen and in fog and it ends on time;
+    // the default hit pass has flags 0 (577 229 of 577 229). The jungle buffs' own effects have it too (6356 blue, 5845 red).
+    [Check("scripting.replay-fx-a-script-effect-runs-off-screen-and-a-hit-effect-has-no-flag")]
+    public static void AScriptEffectRunsOffScreenAndAHitEffectHasNoFlag()
+    {
+        foreach (var (champion, slot, scripted, hit) in new (string, int, string, string?)[]
+        {
+            ("Twitch", 0, "twitch_invis_cas", null), ("Swain", 2, "swain_torment_marker", "swain_torment_tar"),
+        })
+        {
+            var packets = CastPackets(champion, slot, 2.0, targeted: champion == "Swain");
+            TestAssert.True(packets.Any(packet => EffectNamed(packet, scripted)), $"{champion}: {scripted} is sent");
+            foreach (var packet in packets.Where(packet => EffectNamed(packet, scripted)))
+                TestAssert.Equal(0x20, Flags(packet), $"{scripted}: flags");
+            if (hit is null) continue;
+            TestAssert.True(packets.Any(packet => EffectNamed(packet, hit) && Flags(packet) == 0), $"{champion}: the hit effect {hit} keeps flags 0");
+        }
+    }
+
+    private static PlaintextPacket[] CastPackets(string champion, int slot, double seconds, bool targeted = false, double distance = 150)
+    {
+        using var match = new Match(champion, foeChampion: "Orianna");
+        match.Runtime.Waves!.AutomaticSpawningEnabled = false;
+        match.Learn(3);
+        match.Refill();
+        match.Foe.Position = match.Hero.Position + new Position2(distance, 0);
+        match.Foe.MaxHealth = match.Foe.Health = 90000;
+        var own = Observe(match, Team.Order, match.Hero);
+        match.Advance(0.2);
+        TestAssert.True(targeted ? match.Cast(slot, match.Foe) : match.Cast(slot, at: match.Foe.Position), $"{champion}'s spell is cast: " + match.CanCast(slot).Reason);
+        match.Advance(seconds);
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
+        return own.Packets.Select(item => item.Packet).ToArray();
+    }
+
+    private static int Flags(PlaintextPacket packet) => BinaryPrimitives.ReadUInt16LittleEndian(packet.Plaintext.Span[10..]);
 }
