@@ -128,6 +128,53 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
     public IReadOnlyList<ReplicationObserver> Observers => _observers;
     /// <summary>Follows the routes queued for every client (MatchRuntime sets it); null in checks that build a delivery alone.</summary>
     public RouteDrift? RouteDrift { get; set; }
+    /// <summary>
+    /// 1.0.0.150: a walking unit the clients know, of which no route packet was ever queued: they got its route inside the EnterVisibility (0xB7)
+    /// that created it. So are the lane minions of Chaos (WaveScheduler.Spawn sends a route for Order alone) and every minion of the Crystal Scar.
+    /// </summary>
+    public Action<Entity>? CreatedWithRoute { get; set; }
+    /// <summary>
+    /// 1.0.0.150: how far the match is behind the wall clock, in seconds, for the step being run (<see cref="Sessions.MatchRuntime.Tick"/>).
+    /// The clients walk on while the server is late, so a route that starts where the server has its unit now puts it back by that time.
+    /// </summary>
+    public double Behind
+    {
+        get => _behind;
+        set
+        {
+            _behind = value;
+            if (value <= LateSeconds)
+            {
+                _lateSince = null;
+                _lateMost = 0.0;
+                _slowing = false;
+                return;
+            }
+            // Game time plus the debt is the wall clock.
+            var now = SimulationTime() + value;
+            _lateSince ??= now;
+            if (value <= _lateMost) return;
+            _lateMost = value;
+            if (now - _lateSince >= PauseSeconds) _slowing = true;
+        }
+    }
+    private double _behind, _lateMost;
+    private double? _lateSince;
+    private bool _slowing;
+    /// <summary>Later than this the match is late: 0.1 s is 32 units at a lane minion's speed.</summary>
+    internal const double LateSeconds = 0.1;
+    /// <summary>A debt that still grows after this long is no pause: the match runs slower than its clients walk.</summary>
+    internal const double PauseSeconds = 1.25;
+    /// <summary>A match still late after this long does not catch up from a pause any more: its routes go out as they come.</summary>
+    internal const double CatchUpSeconds = 2.5;
+    /// <summary>
+    /// The match is making up for a pause, its debt no longer grows or has not for long. In the four 1.0.0.150 player replays (29 gaps of 0.30
+    /// to 0.51 s in the server's sends) the first route of a walking lane minion after the gap starts where the minion would have been without
+    /// it (median gap 2 units, not 107). While the debt keeps growing <see cref="RouteDrift"/> keeps the clients' drawings near the server instead.
+    /// </summary>
+    internal bool CatchingUp => !_slowing && _lateSince is { } since && SimulationTime() + _behind - since < CatchUpSeconds;
+    /// <summary>The part of the debt the clients' drawings are corrected for: none in a match that keeps up.</summary>
+    internal double Lateness => Math.Max(0.0, _behind - LateSeconds);
 
     public void Enqueue(ReplicationMessage message)
     {
@@ -419,7 +466,13 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
                 if (seats.All(observer => observer.View.VisibilityRefreshSuppressed))
                     continue;
                 if (entity.Placemarker && !entity.Announced) continue;
-                entity.Created = seats.Any(observer => observer.View.Known.Contains(entity.NetId));
+                var created = seats.Any(observer => observer.View.Known.Contains(entity.NetId));
+                if (created && entity.Waypoints.Count > 0 && RouteDrift is { } drift && !drift.Follows(entity))
+                {
+                    drift.Follow(entity);
+                    CreatedWithRoute?.Invoke(entity);
+                }
+                entity.Created = created;
                 entity.Visible = seats.Any(observer => observer.View.Visible.Contains(entity.NetId));
             }
         }
