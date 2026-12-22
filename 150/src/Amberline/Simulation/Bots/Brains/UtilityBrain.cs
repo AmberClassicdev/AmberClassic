@@ -2230,7 +2230,13 @@ public sealed partial class UtilityBrain : IBrain
 
     private void Hold(Observation o, Position2 point, List<BrainAction> acts)
     {
-        if (Distance(o.Self.Unit.Position, point) > 1000.0) { MoveOnLane(o, point, acts); return; }
+        if (Distance(o.Self.Unit.Position, point) > 1000.0)
+        {
+            // No lane leads there: the grid's own way.
+            if (_breach is not null && Progress(o, o.Self.Unit.Position) > 0.9) Move(o, point, acts);
+            else MoveOnLane(o, point, acts);
+            return;
+        }
         // Amber Classic (owner, 21 December 2026, Twisted Treeline game 6fffb36b: "stuck on the minion, going back and forth on the spot"): the
         // 120-unit side step is a dodge, so it is only made with an enemy hero within 1600; otherwise a hold at the spot it stands on is no order.
         var heroNear = o.Enemies.Any(e => !e.Dead && Distance(e.Position, o.Self.Unit.Position) < 1600.0);
@@ -2828,10 +2834,11 @@ public sealed partial class UtilityBrain : IBrain
         // down): from 20 minutes (owner) a team of three or more reaches for the base's structures from farther, unseen ones too (walking to them).
         var lateReach = (o.Time >= 1200.0 || _plan == Plan.Group) && hp >= 0.6 &&
             1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1500.0) >= GroupSize(o);
+        _breach = Breach(o);
         foreach (var s in o.Structures)
         {
             if (s.Team == me.Team || s.Dead || s.Guardian || (!s.Targetable && !lateReach) || (s.RoleLane >= 0 && s.RoleLane != o.LaneId && !lateReach)) continue;
-            if (Distance(s.Position, me.Position) > (lateReach ? 4500.0 : 2000.0)) continue;
+            if (Distance(s.Position, me.Position) > (lateReach || s.Id == _breach?.Id ? 4500.0 : 2000.0)) continue;
             // 1.0.0.150 (owner, 22 December 2026): the team goes for one structure. Each bot took the nearest one, and three of them stood 80 s
             // in the jungle at the same distance from two turrets, a step to one, a step to the other.
             if (Minded(o) && !o.Mind!.Laning && (_errand.Kind == TeamMind.Errand.Press ? s.Id != _errand.Target
@@ -2840,10 +2847,13 @@ public sealed partial class UtilityBrain : IBrain
             if (Minded(o) && _errand.Kind == TeamMind.Errand.Press && s.Id == _errand.Target && Progress(o, s.Position) > _errand.Depth) continue;
             var under = o.Minions.Count(m => m.Team == me.Team && !m.Dead && Distance(m.Position, s.Position) < s.AttackRange + 150.0);
             var defenders = o.Enemies.Count(e => !e.Dead && Distance(e.Position, s.Position) < 1500.0);
-            var attackers = 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, s.Position) < 1500.0);
+            var breach = s.Id == _breach?.Id;
+            var attackers = breach ? Company(o, s) : 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, s.Position) < 1500.0);
             var late = o.Time >= 600.0;
             var siege = late && hp >= 0.55 && attackers >= defenders && under >= 3 && !aggro;
-            var held = defenders == 0 || (attackers >= defenders + 1 && hp >= 0.4) || siege;
+            var held = defenders == 0 || (attackers >= defenders + 1 && hp >= 0.4) || siege ||
+                // The team has weighed the fight there (TeamMind.Press); the nexus and an inhibitor do not strike back.
+                (breach && s.Kind != UnitKind.Turret);
             // NOT SUNDIAL (this port's own rule): two enemy heroes dead and none at the structure, a healthy team takes it without
             // waiting for a wave, as players press a won fight; Sundial's turret push wants two of its minions under the turret.
             var opening = o.EnemiesDead >= 2 && defenders == 0 && hp >= 0.5 && attackers >= 2;
@@ -2867,11 +2877,14 @@ public sealed partial class UtilityBrain : IBrain
             if (!dive && Stalled(o) && group >= GroupSize(o) && group >= defenders && hp >= 0.5) dive = true;
             // 1.0.0.150 (22 December 2026): two enemies dead, a stalled group or three of them at twenty minutes are no shield: with none of its
             // minions there the turret shoots the heroes, so it is struck only if it falls first.
-            if (Minded(o) && s.Kind == UnitKind.Turret && under == 0 && (dive || opening) && !TurretFalls(o, s, attackers)) dive = opening = false;
+            // (Its own share of the shots, though, is the team's to weigh when the team goes for the base without a wave: Orders.Bare.)
+            var bare = breach && _errand.Bare && s.Targetable && hp >= 0.4 && attackers >= Math.Max(2, defenders);
+            if (bare) dive = true;
+            if (Minded(o) && s.Kind == UnitKind.Turret && under == 0 && (dive || opening) && !bare && !TurretFalls(o, s, attackers)) dive = opening = false;
             // Amber Classic (owner, 18 December 2026, Twisted Treeline: "Ryze and Skarner go forward and back, they don't crush the wave that
             // would take them to the turret / nexus"): an enemy wave in front of the structure (within its reach + 700, and 1600 of the bot)
             // is cleared before a dive without minions, so its own wave comes up to tank.
-            if (dive && under < 2 && o.Minions.Any(m => m.Team != me.Team && !m.Dead && m.Targetable &&
+            if (dive && !bare && under < 2 && o.Minions.Any(m => m.Team != me.Team && !m.Dead && m.Targetable &&
                     Distance(m.Position, s.Position) < s.AttackRange + 700.0 && Distance(m.Position, me.Position) < 1600.0))
             {
                 dive = false;
@@ -2907,7 +2920,7 @@ public sealed partial class UtilityBrain : IBrain
             RetreatWhy = "";
         }
         Sacrifice(o);
-        _scores[(int)Option.Farm] = o.Minions.Any(m => m.Team != me.Team && !m.Dead && m.Targetable && m.Lane == o.LaneId &&
+        _scores[(int)Option.Farm] = o.Minions.Any(m => m.Team != me.Team && !m.Dead && m.Targetable && Waves(o, m) &&
             Distance(m.Position, me.Position) < 1600.0 && (_crushWave || !BehindTheirTurret(o, m))) ? (_crushWave ? 0.7 : 0.45) : 0.0;   // 1200 before (game 582: Caitlyn grouped 204 s of 300, 3 minions)
         _scores[(int)Option.Group] = 0.3;
     }
@@ -4846,6 +4859,7 @@ public sealed partial class UtilityBrain : IBrain
         // Called to a defence: by the place it was given, not where its minions stand.
         if (Guards(o) && Distance(stand, _errand.At) > 700.0) stand = _errand.At;
         if (Brawls(o)) stand = AbyssStand(o, front);
+        if (_breach is { } inside) stand = BreachStand(o, inside);
         // A hurt bot holds where it would not back off again.
         bool BacksOff(Position2 p) => Threat(o, p, 0) >= 1.3 * me.Health ||
             (hp < 0.35 && o.Enemies.Any(e => !e.Dead && Distance(e.Position, p) < 1400.0));
@@ -4957,7 +4971,7 @@ public sealed partial class UtilityBrain : IBrain
                 // Amber Classic (owner, 17 December 2026: "the farm is catastrophic"; game 582: the lane bots spent 36-59% of their time
                 // grouping, 22 to 55 minions died within their reach untaken): grouping by its lane's wave is farming it. Only a defender at
                 // its turret post holds.
-                if (o.Minions.Any(m => m.Team != me.Team && !m.Dead && m.Targetable && m.Lane == o.LaneId &&
+                if (o.Minions.Any(m => m.Team != me.Team && !m.Dead && m.Targetable && Waves(o, m) &&
                         Distance(m.Position, me.Position) < 1600.0))
                 {
                     Farm(o, stand, acts);
@@ -5178,7 +5192,7 @@ public sealed partial class UtilityBrain : IBrain
         double nextStart = double.MaxValue, laterStart = double.MaxValue;
         foreach (var m in o.Minions)
         {
-            if (m.Team == me.Team || m.Dead || !m.Targetable || m.Lane != o.LaneId || !Hittable(o, m) ||
+            if (m.Team == me.Team || m.Dead || !m.Targetable || !Waves(o, m) || !Hittable(o, m) ||
                 LeavesWave(o, m) || TooDeep(o, m)) continue;
             var gap = Distance(m.Position, me.Position) - me.AttackRange - me.Radius - m.Radius;
             if (gap > LastHitWalk) continue;
@@ -5214,7 +5228,7 @@ public sealed partial class UtilityBrain : IBrain
             else StandReady(o, nextStart, acts);
         }
         else if (weakest is not null && !heroesNear) Orbwalk(o, weakest, acts);
-        else if (!heroesNear && o.Minions.Where(m => m.Team != me.Team && !m.Dead && m.Targetable && m.Lane == o.LaneId && Hittable(o, m) &&
+        else if (!heroesNear && o.Minions.Where(m => m.Team != me.Team && !m.Dead && m.Targetable && Waves(o, m) && Hittable(o, m) &&
                      !LeavesWave(o, m) && !TooDeep(o, m)).OrderBy(m => Distance(m.Position, me.Position)).FirstOrDefault() is { } wave &&
                  Distance(wave.Position, me.Position) > me.AttackRange + me.Radius + wave.Radius + 300.0)
             // A wave out of reach (Farm starts at 1600 now): it walks up to it rather than holding back.
