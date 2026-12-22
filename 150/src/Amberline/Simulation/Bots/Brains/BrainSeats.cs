@@ -40,9 +40,7 @@ public sealed class BrainSeats
     /// NOT RETAIL (Amber Classic): a brain's team chat line, sent as the seat's own (channel 5, team); none: the brains stay silent.
     /// </summary>
     public Action<SessionParticipant, string, bool>? Say { get; init; }
-    private readonly Dictionary<(Team, string), double> _teamSaid = new();
-    private readonly Dictionary<Team, double> _teamLine = new();
-    private const double TeamLineGap = 10.0;
+    private readonly Dictionary<Team, TeamVoice> _voices = new();
     // Amber Classic (owner, 17 December 2026: the bots taunt a little in /all when they kill a person, and thank a "gj" / "gg"): lines due
     // later (a second or three, as a player types), the persons alive last step, each seat's kills last step.
     private readonly List<(Seat Seat, string Text, bool All, double Due)> _replies = new();
@@ -54,17 +52,6 @@ public sealed class BrainSeats
         @"(^|[^a-z])(gj|gg|wp|ggwp|nice|good game|well played|bien jou[eé]|bj)([^a-z]|$)",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     // Owner, 17 December 2026: "an option to cancel a gank, tell him to go back to the jungle".
-    /// <summary>Amber Classic (owner, 18 December 2026: "listen to the people"): orders in team chat.</summary>
-    private static readonly System.Text.RegularExpressions.Regex DragonAsk = new(@"(^|[^a-z])(drag|dragon|drake)([^a-z]|$)",
-        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-    private static readonly System.Text.RegularExpressions.Regex BaronAsk = new(@"(^|[^a-z])(baron|nash|nashor)([^a-z]|$)",
-        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-    private static readonly System.Text.RegularExpressions.Regex GroupAsk = new(@"(^|[^a-z])(group|grp|regroup|regroupe|push|rassemble|go)([^a-z]|$)",
-        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-    private static readonly System.Text.RegularExpressions.Regex DefendAsk = new(@"(^|[^a-z])(def|defend|defense|défense|défend)([^a-z]|$)",
-        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-    private readonly Dictionary<ulong, Position2?> _pings = new();
-
     private static readonly System.Text.RegularExpressions.Regex CancelAsk = new(
         @"(no gank|stop gank|cancel|annule|back to (the )?jungle|go jungle|retourne (en |a la |à la )?jungle|va jungle|farm (ta |your )?jungle)",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
@@ -77,7 +64,7 @@ public sealed class BrainSeats
     /// </summary>
     public void Hear(SessionParticipant from, bool team, string text)
     {
-        if (from.IsBot || string.IsNullOrWhiteSpace(text)) return;
+        if (from.IsBot && !People.Contains(from) || string.IsNullOrWhiteSpace(text)) return;
         var now = _combat.CurrentTime;
         var lower = text.ToLowerInvariant();
         if (team && CancelAsk.IsMatch(lower))
@@ -90,15 +77,28 @@ public sealed class BrainSeats
         {
             var (lane, label) = lower.Contains("top") ? (0, "top") : lower.Contains("mid") ? (1, "mid")
                 : lower.Contains("bot") || lower.Contains("bas") ? (2, "bot") : (-1, "");
-            foreach (var seat in _seats.Values)
-                if (seat.Jungler && seat.Participant.Team == from.Team && seat.Brain is UtilityBrain jungler && from.Hero is { } hero)
-                    jungler.RequestGank(lane, hero.NetId, lane < 0 ? (label.Length > 0 ? label : from.Name) : label, now);
+            var mind = MindedOf(from.Team);
+            var junglers = _seats.Values.Where(seat => seat.Jungler && seat.Participant.Team == from.Team && seat.Brain is UtilityBrain).ToList();
+            // No jungler among the bots, or the lanes are over: whoever can come comes, as for any other call for help.
+            if (mind is not null && (junglers.Count == 0 || !mind.Laning))
+            {
+                if (from.Hero is { } caller) mind.Hear(new Ask(AskKind.Come, caller.NetId, lane, caller.Position));
+                return;
+            }
+            foreach (var seat in junglers)
+                if (from.Hero is { } hero)
+                    ((UtilityBrain)seat.Brain).RequestGank(lane, hero.NetId, lane < 0 ? (label.Length > 0 ? label : from.Name) : label, now);
             return;
         }
-        if (team && Order(lower) is { } order)
+        if (team && AskReader.Read(text) is { } read)
         {
-            foreach (var seat in _seats.Values)
-                if (seat.Participant.Team == from.Team && seat.Brain is UtilityBrain brain) brain.HearOrder(order.Kind, order.Lane, now);
+            if (MindedOf(from.Team) is { } mind)
+            {
+                if (from.Hero is { } hero) mind.Hear(new Ask(read.Kind, hero.NetId, read.Lane, hero.Position));
+            }
+            else if (Order(read) is { } order)
+                foreach (var seat in _seats.Values)
+                    if (seat.Participant.Team == from.Team && seat.Brain is UtilityBrain brain) brain.HearOrder(order.Kind, order.Lane, now);
             return;
         }
         if (!Praise.IsMatch(lower)) return;
@@ -114,30 +114,78 @@ public sealed class BrainSeats
         }
     }
 
-    /// <summary>A team line read as an order: Dragon, Baron, or group / push / defend with a lane (top, mid, bot).</summary>
-    internal static (string Kind, int Lane)? Order(string lower)
+    /// <summary>An ask as an order for bots that play without a team's mind: Dragon, Baron, or a lane to push or hold.</summary>
+    private static (string Kind, int Lane)? Order((AskKind Kind, int Lane) ask) => ask.Kind switch
     {
-        var lane = lower.Contains("top") || lower.Contains("haut") ? 0 : lower.Contains("mid") ? 1
-            : lower.Contains("bot") || lower.Contains("bas") ? 2 : -1;
-        if (DragonAsk.IsMatch(lower)) return ("drag", -1);
-        if (BaronAsk.IsMatch(lower)) return ("baron", -1);
-        if (lane >= 0 && DefendAsk.IsMatch(lower)) return ("def", lane);
-        if (lane >= 0 && GroupAsk.IsMatch(lower)) return ("group", lane);
-        return null;
+        AskKind.Dragon => ("drag", -1),
+        AskKind.Baron => ("baron", -1),
+        AskKind.Defend when ask.Lane >= 0 => ("def", ask.Lane),
+        AskKind.Push when ask.Lane >= 0 => ("group", ask.Lane),
+        _ => null,
+    };
+
+    /// <summary>The mind of a team whose bots play with it; null for the others.</summary>
+    private TeamMind? MindedOf(Team team) =>
+        _seats.Values.Any(seat => seat.Participant.Team == team && !IsPerson(seat) && seat.Brain is UtilityBrain { Tuning.TeamMind: true }) ? MindOf(team) : null;
+
+    private bool IsPerson(Seat seat) => People.Contains(seat.Participant);
+
+    /// <summary>
+    /// A person's map ping (DuelSession.MapPinged), with what it points at and whether it is the fall back one: until 22 December
+    /// 2026 only its place came through, and the two nearest bots ran to where they were told to leave.
+    /// </summary>
+    public void Pinged(SessionParticipant from, Position2 at, uint target, bool danger)
+    {
+        if (from.IsBot && !People.Contains(from) || from.Hero is not { } hero) return;
+        var struck = target == 0 ? null : _world.Get(target);
+        if (MindedOf(from.Team) is { } mind)
+        {
+            var kind = danger ? AskKind.Careful : struck is { Kind: EntityKind.Hero } && struck.Team != from.Team ? AskKind.Focus : AskKind.Come;
+            mind.Hear(new Ask(kind, hero.NetId, -1, struck is null ? at : struck.Position, target, Ping: true));
+            return;
+        }
+        if (danger) return;
+        foreach (var seat in _seats.Values)
+            if (seat.Participant.Team == from.Team && seat.Brain is UtilityBrain brain) brain.HearPing(at, _combat.CurrentTime);
     }
 
-    /// <summary>Amber Classic (owner, 18 December 2026: "when a player pings, the bots follow"): a person's new map ping reaches its team's brains.</summary>
-    private void WatchPings(double now)
+    /// <summary>
+    /// What a team's bots say to it, through its one voice (<see cref="TeamVoice"/>): their answers to a person, their team's plan, and what this
+    /// bot has to tell if it is worth it. A team without a person has nobody to tell.
+    /// </summary>
+    private void Speak(Seat seat, UtilityBrain talker, Entity hero, double now)
     {
-        foreach (var person in People)
+        var team = seat.Participant.Team;
+        if (IsPerson(seat)) return;
+        var people = People.Where(person => person.Team == team && person.Hero is not null).Select(person => person.Hero!).ToList();
+        if (people.Count == 0) return;
+        if (!_voices.TryGetValue(team, out var voice)) _voices[team] = voice = new TeamVoice();
+        var fighting = people.Any(person => person.Alive && _foughtAt.TryGetValue(person.NetId, out var at) && now - at < 4.0);
+        var french = talker.Tuning.Chat.Trim().ToLowerInvariant() switch { "fr" => true, "en" => false, _ => (bool?)null };
+        if (french is null) return;
+        void Out(ulong speaker, string line)
         {
-            var ping = person.LastPing;
-            var known = _pings.TryGetValue(person.PlayerId, out var was);
-            _pings[person.PlayerId] = ping;
-            if (!known || ping is not { } at || was is { } before && before.X == at.X && before.Z == at.Z) continue;
-            foreach (var seat in _seats.Values)
-                if (seat.Participant.Team == person.Team && seat.Brain is UtilityBrain brain) brain.HearPing(at, now);
+            if (!_seats.TryGetValue(speaker, out var by) || by.Participant.Hero is not { } body) return;
+            by.Stats.Note(now, "say: " + line, body);
+            Say?.Invoke(by.Participant, line, false);
         }
+        if (talker.Tuning.TeamMind && _minds.TryGetValue(team, out var mind))
+        {
+            ulong SeatOf(uint id) => _seats.FirstOrDefault(x => x.Value.Participant.Hero?.NetId == id).Key;
+            foreach (var answer in mind.TakeAnswers())
+            {
+                var line = french.Value ? answer.French : answer.English;
+                if (voice.Lets(TeamVoice.Rank.Answer, answer.Key, line, 0, now, fighting)) Out(SeatOf(answer.Speaker), line);
+            }
+            if (mind.Plan(now) is { } plan && (french.Value ? plan.French : plan.English) is var told &&
+                voice.Lets(TeamVoice.Rank.Plan, "plan-" + plan.Key, told, 0, now, fighting)) Out(SeatOf(plan.Speaker), told);
+        }
+        var near = people.Any(person => person.Alive && MinimalBrain.Distance(person.Position, hero.Position) < 2500.0);
+        var me = seat.Participant.PlayerId;
+        for (var index = 0; index < talker.Said.Count; index++)
+            if (voice.Lets(TeamVoice.RankOf(talker.SaidKeys[index], talker.Tuning.TeamMind, near), talker.SaidKeys[index], talker.Said[index], me, now, fighting))
+                Out(me, talker.Said[index]);
+        if (voice.Waiting(now, fighting) is { } kept) Out(kept.Speaker, kept.Text);
     }
 
     private void FlushReplies(double now, bool all)
@@ -352,11 +400,15 @@ public sealed class BrainSeats
         return learned;
     }
 
+    /// <summary>When a hero last struck another or was struck by one.</summary>
+    private readonly Dictionary<uint, double> _foughtAt = new();
+
     /// <summary>A bot hero's attack (and the procs at the same instant) on an enemy hero, against what its stats predict.</summary>
     private void OnDamageDealt(Entity source, Entity target, double amount, DamageSourceKind kind, double time)
     {
         WatchHit(source, target, amount, kind, time);
         if (source.Kind != EntityKind.Hero || target.Kind != EntityKind.Hero || source.Team == target.Team) return;
+        _foughtAt[source.NetId] = _foughtAt[target.NetId] = time;
         if (kind is not (DamageSourceKind.Basic or DamageSourceKind.Proc)) return;
         var key = BotMemory.Key(source.ChampionName, source.Inventory.Select(item => item?.ItemId ?? 0));
         if (!_hits.TryGetValue(source.NetId, out var learner) || learner.Key != key) _hits[source.NetId] = learner = new HitLearner { Key = key };
@@ -538,8 +590,15 @@ public sealed class BrainSeats
             var health = unit.Alive ? Math.Round(100.0 * unit.Health / Math.Max(1.0, unit.MaxHealth)).ToString(System.Globalization.CultureInfo.InvariantCulture) : "dead";
             heroes.Add($"{unit.ChampionName}|{unit.Team}|{Math.Round(unit.Position.X)}|{Math.Round(unit.Position.Z)}|{health}");
         }
-        _positions.Add(new BrainPositions(Math.Round(now, 1), heroes));
+        _positions.Add(new BrainPositions(Math.Round(now, 1), heroes) { Points = Map == GameMaps.CrystalScar ? PointsLine() : null });
         if (_positions.Count > 900) _positions.RemoveAt(0);
+    }
+
+    private string PointsLine()
+    {
+        var owners = string.Concat(_world.Entities.Values.Where(unit => unit.Alive && unit.ChampionName == "OdinNeutralGuardian").OrderBy(unit => unit.NetId)
+            .Select(unit => unit.Team switch { Team.Order => 'O', Team.Chaos => 'C', _ => 'n' }));
+        return $"{owners} {_combat.DominionNexusHealth(Team.Order):0}/{_combat.DominionNexusHealth(Team.Chaos):0}";
     }
 
     private void MaybeReport()
@@ -583,7 +642,6 @@ public sealed class BrainSeats
         if (_combat.GameOver) { FlushReplies(_combat.CurrentTime, all: true); return; }
         var now = _combat.CurrentTime;
         WatchKills(now);
-        WatchPings(now);
         TrackPositions(now);
         FlushReplies(now, all: false);
         _sightNow.Clear();
@@ -618,22 +676,7 @@ public sealed class BrainSeats
                             other.LearnSite(camp, until);
             if (seat.Brain is UtilityBrain caster)
                 foreach (var note in caster.SummonerNotes) seat.Stats.Note(now, note.StartsWith("why ", StringComparison.Ordinal) ? note : "summoner: " + note, hero);
-            if (seat.Brain is UtilityBrain talker)
-                for (var index = 0; index < talker.Said.Count; index++)
-                {
-                    var line = talker.Said[index];
-                    // One teammate's call is enough: the same line from the same team waits 20 s.
-                    var key = (seat.Participant.Team, line);
-                    if (_teamSaid.TryGetValue(key, out var said) && now - said < 20.0) continue;
-                    // Amber Classic (owner, 18 December 2026: "only the essentials"; the refusal bench had about two lines a minute a team):
-                    // a team says one line every 10 s at most; answers to a player, focus calls and a defence call are not held back.
-                    var urgent = index < talker.SaidUrgent.Count && talker.SaidUrgent[index];
-                    if (!urgent && _teamLine.TryGetValue(seat.Participant.Team, out var last) && now - last < TeamLineGap) continue;
-                    _teamLine[seat.Participant.Team] = now;
-                    _teamSaid[key] = now;
-                    seat.Stats.Note(now, "say: " + line, hero);
-                    Say?.Invoke(seat.Participant, line, false);
-                }
+            if (seat.Brain is UtilityBrain talker) Speak(seat, talker, hero, now);
             seat.Results.Clear();
             if (_acts.Count > 0) _sightNow.Clear();
             foreach (var act in _acts)
@@ -691,6 +734,18 @@ public sealed class BrainSeats
         };
     }
 
+    // 1.0.0.150 (owner, 22 December 2026): one mind a team, and the map's walking distances, shared by every seat.
+    private readonly Dictionary<Team, TeamMind> _minds = new();
+    private WalkGrid? _walks;
+    private WalkGrid? Walks => _walks ??= Walkable is { } walkable ? new WalkGrid(walkable) : null;
+
+    private TeamMind MindOf(Team team)
+    {
+        if (!_minds.TryGetValue(team, out var mind)) _minds[team] = mind = new TeamMind(team, Walks,
+            _seats.Values.Where(seat => seat.Participant.Team == team).Select(seat => (seat.Brain as UtilityBrain)?.Tuning).FirstOrDefault(tuning => tuning is not null));
+        return mind;
+    }
+
     // --- the observation (Sundial's GameState::observe), from the seat's team view only ---
 
     internal Observation Observe(Seat seat, Entity hero, double now)
@@ -706,6 +761,8 @@ public sealed class BrainSeats
             Jungler = seat.Jungler,
             Brush = RiftMap(Map) ? Brush : [],
             Walkable = Walkable,
+            Walks = Walks,
+            Mind = MindOf(hero.Team),
         };
         o.Results.AddRange(seat.Results);
         foreach (var projectile in _spells.SharedProjectiles)
@@ -856,7 +913,7 @@ public sealed class BrainSeats
         self.Deaths = seat.Stats.Deaths.Count;
         self.RespawnIn = hero.Alive ? 0.0 : Math.Max(0.0, hero.RespawnAt - _combat.CurrentTime);
         foreach (var person in People) if (person.Team != hero.Team) o.EnemyChampions.Add(person.ChampionName);
-        foreach (var other in _seats.Values) if (other.Participant.Team != hero.Team) o.EnemyChampions.Add(other.Participant.ChampionName);
+        foreach (var other in _seats.Values) if (other.Participant.Team != hero.Team && !People.Contains(other.Participant)) o.EnemyChampions.Add(other.Participant.ChampionName);
         o.Shop = ShopFor?.Invoke(hero);
         self.Casting = SpellWindup.IsWindingUp(hero) || hero.PendingCast is not null;
         self.Channeling = hero.ActiveScriptChannels > 0 || hero.CastChannelEndsIn is > 0.0;
@@ -921,10 +978,16 @@ public sealed class BrainSeats
                                     ally.RoleLane = other.Jungler ? -1 : other.LaneId;
                                     ally.Jungler = other.Jungler;
                                     ally.Kit = other.Kit;
+                                    ally.Task = other.Brain.Task;
                                 }
                         o.Allies.Add(ally);
                     }
-                    else if (!unit.Alive) { o.EnemiesDead++; o.DeadEnemies.Add(unit.NetId); }
+                    else if (!unit.Alive)
+                    {
+                        o.EnemiesDead++;
+                        o.DeadEnemies.Add(unit.NetId);
+                        o.EnemyRespawns[unit.NetId] = Math.Max(0.0, unit.RespawnAt - now);
+                    }
                     else if (Sees(participant, unit))
                     {
                         var sighted = View(hero, unit, visible: true);
@@ -985,10 +1048,19 @@ public sealed class BrainSeats
                     MaxHealth = guard.MaxHealth, HealthAtAttack = guard.Health, Targetable = false, RoleLane = -1,
                     Garrisoned = guard.Buffs.Any(b => b.Name == "SummonerOdinGarrison"),
                     GarrisonDebuffed = guard.Buffs.Any(b => b.Name == "SummonerOdinGarrisonDebuff"),
+                    Meter = guard.MaxMana <= 0.0 ? 0.0 : guard.Team switch
+                    {
+                        Team.Order => 100.0 * guard.Mana / guard.MaxMana,
+                        Team.Chaos => -100.0 * guard.Mana / guard.MaxMana,
+                        _ => 200.0 * (guard.Mana / guard.MaxMana - 0.5),
+                    },
+                    Quest = guard.Buffs.Any(b => b.Name == "OdinQuestIndicator"),
                 };
                 o.Points.Add(point);
                 if (guard.Team != hero.Team && guard.Team != Team.Neutral) o.Structures.Add(point);
             }
+            o.OwnNexus = _combat.DominionNexusHealth(hero.Team);
+            o.EnemyNexus = _combat.DominionNexusHealth(hero.Team == Team.Order ? Team.Chaos : Team.Order);
             foreach (var e in o.Enemies)
                 if (_world.Get(e.Id) is { } enemy && _spells.CaptureChannelTarget(enemy) is { } channeled) e.Capturing = channeled.NetId;
             // Amber Classic (owner, 18 December 2026: "one bot captures while the other defends it"): its teammates' channels too.
@@ -1174,6 +1246,7 @@ public sealed class BrainSeats
             view.MaxHealth = unit.MaxHealth;
             view.Health = unit.MaxHealth;
             view.Armor = unit.Armor;
+            view.Shrine = unit.Kind == EntityKind.Turret && TurretRules.IsShrineTurret(unit);
         }
         if (!visible)
         {
@@ -1182,7 +1255,11 @@ public sealed class BrainSeats
             view.HealthAtAttack = view.Health;
             return view;
         }
-        view.Targetable = unit.Alive && _combat.IsTargetable(unit, observer);
+        // 1.0.0.150 (22 December 2026): an invulnerable champion can be struck for nothing (Kayle's Intervention, as on Riot's server); its aura
+        // is there for all to see, so a bot spends nothing on it and turns to someone else until it ends.
+        view.Targetable = unit.Alive && _combat.IsTargetable(unit, observer) &&
+            !(unit.Kind == EntityKind.Hero && unit.Team != observer.Team &&
+              unit.AnyBuffOrStatus(buff => buff.Type == BuffType.Invulnerability || buff.Payload.Invulnerable));
         view.Health = unit.Health;
         view.MaxHealth = unit.MaxHealth;
         view.HealthAtAttack = unit.Health;
@@ -1191,6 +1268,7 @@ public sealed class BrainSeats
         view.Level = unit.Level;
         view.AttackRange = unit.AttackRange;
         view.AttackDamage = unit.AttackDamage;
+        if (!unit.Alive && unit.Kind == EntityKind.Hero && unit.Team == observer.Team) view.BackIn = Math.Max(0.0, unit.RespawnAt - _combat.CurrentTime);
         view.AttackPeriod = unit.AttackPeriod;
         view.CritChance = unit.CritChance;
         view.CritMultiplier = unit.CritMultiplier;
@@ -1394,34 +1472,29 @@ public sealed class BrainSeats
     private int LaneOfSideStructure(Entity unit)
     {
         var name = unit.Name ?? "";
-        if (name.Contains("_C", StringComparison.Ordinal)) return -1;
-        // Amber Classic (owner, 18 December 2026: "on the Twisted Treeline the bots mix up TOP and BOT when they call 2 enemies here"):
-        // a Twisted Treeline structure's lane is the lane route it stands on (0 for L, 2 for R, the routes the waves walk), not its map
-        // name's letter, which this port never checked against the map.
-        if (GameMaps.IsTreeline(Map) && _waves is not null && MapDefinitions.Lanes.Contains("L") && MapDefinitions.Lanes.Contains("R"))
+        if (GameMaps.IsTreeline(Map))
         {
-            static double Gap(IReadOnlyList<Position2> route, Position2 at)
-            {
-                var best = double.MaxValue;
-                for (var i = 1; i < route.Count; i++)
-                {
-                    var a = route[i - 1];
-                    var b = route[i];
-                    var dx = b.X - a.X;
-                    var dz = b.Z - a.Z;
-                    var squared = dx * dx + dz * dz;
-                    var t = squared > 0.0 ? Math.Clamp(((at.X - a.X) * dx + (at.Z - a.Z) * dz) / squared, 0.0, 1.0) : 0.0;
-                    var x = at.X - (a.X + t * dx);
-                    var z = at.Z - (a.Z + t * dz);
-                    best = Math.Min(best, x * x + z * z);
-                }
-                return best;
-            }
-            var left = _waves.LaneRoute(Team.Order, "L").ToList();
-            var right = _waves.LaneRoute(Team.Order, "R").ToList();
-            if (left.Count > 1 && right.Count > 1) return Gap(left, unit.Position) <= Gap(right, unit.Position) ? 0 : 2;
+            var routed = _waves is not null && MapDefinitions.Lanes.Contains("L") && MapDefinitions.Lanes.Contains("R");
+            TurretTier? tier = MapDefinitions.TurretTiers.TryGetValue(name, out var known) ? known : null;
+            return LaneOnTreeline(unit.Kind, tier, unit.Position,
+                routed ? _waves!.LaneRoute(Team.Order, "L").ToList() : [], routed ? _waves!.LaneRoute(Team.Order, "R").ToList() : []) ?? LaneOfStructure(unit);
         }
+        if (name.Contains("_C", StringComparison.Ordinal)) return -1;
         return LaneOfStructure(unit);
+    }
+
+    /// <summary>
+    /// A Twisted Treeline structure's lane. Amber Classic (owner, 18 December 2026: "on the Twisted Treeline the bots mix up TOP and BOT when
+    /// they call 2 enemies here"): the lane route it stands on (0 for L, 2 for R, the routes the waves walk), not its map name's letter.
+    /// 1.0.0.150 (22 December 2026): the base, -1, is the nexus, its turret and the fountain. Order's inhibitor turrets are named C_06 and
+    /// C_07 there (Chaos's L_01 and R_01), so by the name's C they counted as the base's, while each nexus had a lane. Null without routes.
+    /// </summary>
+    internal static int? LaneOnTreeline(EntityKind kind, TurretTier? tier, Position2 at, List<Position2> left, List<Position2> right)
+    {
+        if (kind == EntityKind.Nexus || tier is TurretTier.Nexus or TurretTier.Fountain) return -1;
+        if (left.Count < 2 || right.Count < 2) return null;
+        double Gap(List<Position2> route) => MinimalBrain.Distance(at, TeamMind.PointAt(route, TeamMind.Along(route, at)));
+        return Gap(left) <= Gap(right) ? 0 : 2;
     }
 
     /// <summary>
@@ -1701,7 +1774,13 @@ public sealed record BrainReport(int Map, double Time, bool Final, string Tuning
 public sealed record BrainCampRow(int Camp, string Monsters, double X, double Z, double RespawnDelay, int Spawned, int Taken, double UpSeconds);
 
 /// <summary>The heroes at one moment: "Champion|Team|x|z|health %" (or "dead").</summary>
-public sealed record BrainPositions(double Time, IReadOnlyList<string> Heroes);
+public sealed record BrainPositions(double Time, IReadOnlyList<string> Heroes)
+{
+    /// <summary>1.0.0.150, the Crystal Scar only: the five points' owners in the guardians' order (O, C, or n for neutral), then both nexuses:
+    /// "OOnCC 480/455".</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Points { get; init; }
+}
 
 /// <summary>A person's creep score, beside the bots' (Amber Classic: to compare the bots' farm with the players').</summary>
 public sealed record BrainPersonRow(string Name, string Champion, string Team, int LaneMinions, int NeutralMinions);

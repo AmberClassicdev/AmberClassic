@@ -276,7 +276,7 @@ public sealed partial class CombatService
                     Amberline.Simulation.Spells.Bb.BbSpellTargeting.Admits(source, unit, line.Flags) && IsTargetable(unit, null) &&
                     (unit.Kind == EntityKind.Hero || !unit.AnyBuffOrStatus(buff => buff.Payload.Stealthed) ||
                      _hooks.IsTargetable(unit, source)));
-                foreach (var unit in met)
+                foreach (var (unit, _) in met)
                 {
                     line.Struck.Add(unit.NetId);
                     if (!unit.Alive) continue;

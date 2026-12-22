@@ -60,7 +60,7 @@ public sealed partial class UtilityBrain
             if (!mine && o.Time < _altarRetry[a.Index]) continue;
             // An enemy capture running on it: stepping on it pauses the capture (and an own altar is kept), when the fight there is even.
             var stop = a.Capturing == enemy && a.Progress > 0.0;
-            var take = !stop && a.Owner != me.Team && o.Time >= a.LockedUntil;
+            var take = !stop && a.Owner != me.Team && (o.Time >= a.LockedUntil || Minded(o));
             if (!stop && !take) continue;
             double score;
             if (stop)
@@ -68,6 +68,12 @@ public sealed partial class UtilityBrain
                 if (!mine && d > AltarDefendReach) continue;
                 if (!AltarFightEven(o, a)) continue;
                 score = (a.Owner == me.Team ? 2.0 : 1.2) / (1.0 + d / 1500.0);
+            }
+            else if (Minded(o))
+            {
+                // 1.0.0.150 (22 December 2026): the team's mind says who takes which altar (TeamMind.ShareAltars).
+                if (o.Mind!.AltarOf(me.Id) != a.Index) continue;
+                score = 1.0;
             }
             else
             {
@@ -110,7 +116,7 @@ public sealed partial class UtilityBrain
         }
         if (distance <= reach - 60.0)
         {
-            if (_altarOn < _altarSince) { _altarOn = o.Time; _altarProgress = best.Progress; }
+            if (_altarOn < _altarSince || o.Time < best.LockedUntil) { _altarOn = o.Time; _altarProgress = best.Progress; }
             else if (!defend && best.Capturing != me.Team && o.Time - _altarOn > 3.0)
             {
                 LeaveAltar(o, retry: true);

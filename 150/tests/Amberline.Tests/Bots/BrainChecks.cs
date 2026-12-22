@@ -1102,6 +1102,20 @@ public static partial class BrainChecks
             TestAssert.Equal(BotTuning.Easy.ThinkEvery, set["test"].ThinkEvery, "on its base");
             TestAssert.Equal("normal", set[null].Name, "no profile: normal");
             TestAssert.Equal("normal", set["unknown"].Name, "unknown: normal");
+            File.WriteAllText(Path.Combine(folder, "bots-tuning.json"),
+                """{ "profiles": { "hard": { "FightOdds": 2.0 }, "hard@aram": { "TeamEngage": 0.7 } } }""");
+            var modes = BotTuning.Load(path);
+            TestAssert.True(modes.Error is null, $"a mode's numbers load ({modes.Error})");
+            TestAssert.Equal(0.7, modes["hard", "aram"].TeamEngage, "the mode's own number");
+            TestAssert.Equal(2.0, modes["hard", "aram"].FightOdds, "over the profile's");
+            TestAssert.Equal(BotTuning.Hard.TeamEngage, modes["hard", "rift"].TeamEngage, "not in another mode");
+            TestAssert.Equal(BotTuning.Normal.TeamEngage, modes["normal", "aram"].TeamEngage, "nor for another profile");
+            // A mode may keep the bots without a team's mind.
+            File.WriteAllText(Path.Combine(folder, "bots-tuning.json"),
+                """{ "profiles": { "hard@rift": { "TeamMind": false }, "hard@aram": { "TeamMind": true } } }""");
+            TestAssert.Equal((false, true), (BotTuning.Load(path)["hard", "rift"].TeamMind, BotTuning.Load(path)["hard", "aram"].TeamMind), "a file's word on one mode");
+            File.WriteAllText(Path.Combine(folder, "bots-tuning.json"), """{ "profiles": { "hard@moon": { "TeamEngage": 0.7 } } }""");
+            TestAssert.True(BotTuning.Load(path).Error is not null, "an unknown mode is said");
             File.WriteAllText(Path.Combine(folder, "bots-tuning.json"), """{ "profiles": { "hard": { "Nonsense": 1 } } }""");
             var bad = BotTuning.Load(path);
             TestAssert.True(bad.Error is not null && bad["hard"].FightOdds == BotTuning.Hard.FightOdds, "a bad file keeps the built-in profiles");
@@ -4925,10 +4939,6 @@ public static partial class BrainChecks
     public static void UtilityPlaybook()
     {
         // Owner, 18 December 2026: listen to the people, freeze a won lane.
-        TestAssert.Equal(("group", 1), BrainSeats.Order("group mid") ?? ("", -9), "group mid");
-        TestAssert.Equal(("def", 0), BrainSeats.Order("def top pls") ?? ("", -9), "def top");
-        TestAssert.Equal("drag", BrainSeats.Order("drag now")?.Kind ?? "", "drag");
-        TestAssert.True(BrainSeats.Order("gg wp") is null, "no order in gg wp");
         var team = NoHand with { Teamwork = 1.0 };
         // A person's "push bot": the plan's lane is bottom.
         var asked = Rift(hp: 0.9, at: 3000);
