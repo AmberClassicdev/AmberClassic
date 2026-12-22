@@ -389,8 +389,9 @@ public sealed partial class UtilityBrain : IBrain
     private void UpdatePlan(Observation o)
     {
         var me = o.Self.Unit;
-        // 1.0.0.150 (owner, 22 December 2026): the team's mind draws the plan once for all its bots; a person's order still comes first.
-        if (Minded(o) && !(Plans(o) && OrderedPlan(o, out _, out _, out _))) { MindPlan(o); return; }
+        // 1.0.0.150 (owner, 22 December 2026): the team's mind draws the plan once for all its bots, what a person asks weighed in it
+        // (TeamMind.Asks.cs). An order used to skip the mind: for 45 s its errand and its team's word on the fight stood still.
+        if (Minded(o)) { MindPlan(o); return; }
         if (!Plans(o)) { _plan = Plan.None; return; }
         var tt = Tt(o);
         var lanes = tt ? new[] { 0, 2 } : new[] { 0, 1, 2 };
@@ -756,6 +757,9 @@ public sealed partial class UtilityBrain : IBrain
     // NOT RETAIL (Amber Classic, owner 17 December 2026: "faire en sorte que les bots communiquent par écrit"): its team chat calls of
     // this decision (BrainSeats sends them as the seat's), each key at most once a minute and one line every 5 s.
     private readonly List<string> _said = new();
+    private readonly List<string> _saidKeys = new();
+    /// <summary>What each line of <see cref="Said"/> is about: its team's voice decides by it (<see cref="TeamVoice.RankOf"/>).</summary>
+    public IReadOnlyList<string> SaidKeys => _saidKeys;
     private readonly Dictionary<string, double> _saidAt = new();
     private double _lastSaid = -100;
     public IReadOnlyList<string> Said => _said;
@@ -778,6 +782,7 @@ public sealed partial class UtilityBrain : IBrain
         _saidAt[key] = o.Time;
         _lastSaid = o.Time;
         _said.Add(language == "en" ? en : fr);
+        _saidKeys.Add(key);
         _saidUrgent.Add(answer || key.StartsWith("focus", StringComparison.Ordinal) || key.StartsWith("plan-defend", StringComparison.Ordinal));
     }
 
@@ -1042,6 +1047,7 @@ public sealed partial class UtilityBrain : IBrain
         CloseEngagement(o);
         _tether = null;
         _said.Clear();
+        _saidKeys.Clear();
         _saidUrgent.Clear();
         _summonerNotes.Clear();
         _marks.Clear();
@@ -5508,7 +5514,9 @@ public sealed partial class UtilityBrain : IBrain
                 break;
             }
         }
-        if (selected is null && o.Jungler && (rift || Tt(o)) && (_plan == Plan.None || CampOnTheWay(o)) && !WaveCalls(o)) return Jungle(o, out trip);
+        if (selected is null && o.Jungler && (rift || Tt(o)) && (_plan == Plan.None || CampOnTheWay(o)) && !WaveCalls(o) &&
+            // Called by a person: it goes once the camp it is at is cleared.
+            !(Minded(o) && _errand.Kind == TeamMind.Errand.Come && !Clearing(o, _camp, dragon, baron))) return Jungle(o, out trip);
         if (selected is null) { _camp = 0; return false; }
         // Danger and stalled approaches end the attempt; the next waits a minute.
         var friends = 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1600.0);
@@ -6228,6 +6236,11 @@ public sealed partial class UtilityBrain : IBrain
             else if (Distance(me.Position, askedAt!.Value) / Math.Max(1.0, me.MoveSpeed) > 17.0)   // owner: 18 s was a lot, then 10; 17 since game 586 (red buff to his own bot lane was refused)
             {
                 Say(o, "request-far", "Trop loin, je suis de l'autre cote", "Too far, I'm on the other side", 20.0);
+                _request = null;
+            }
+            else if (Minded(o) && o.Mind!.GankOdds(o, askedAt!.Value) < -0.3)
+            {
+                Say(o, "request-lost", "Ils sont trop forts la, je n'y vais pas", "We'd lose that fight, not coming", 20.0);
                 _request = null;
             }
             else
