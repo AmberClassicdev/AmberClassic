@@ -156,8 +156,8 @@ public static class BbEzrealChecks
         NoFailures(shielded);
     }
 
-    [Check("scripting.bb-ezreal-q-and-w-complete-the-client-cast-at-launch-and-the-next-order-stops-the-clip")]
-    public static void TheWindupChildCompletesItsCastAndTheNextOrderStopsTheClip()
+    [Check("scripting.bb-ezreal-q-and-w-complete-the-client-cast-at-launch-and-no-order-stops-the-clip")]
+    public static void TheWindupChildCompletesItsCastAndNoOrderStopsTheClip()
     {
         foreach (var slot in new[] { 0, 1 })
         {
@@ -188,11 +188,8 @@ public static class BbEzrealChecks
             wire.Packets.Clear();
             match.Runtime.Spells.CancelOrder(match.Hero);
             match.Advance(0.05);
-            TestAssert.Equal(1, wire.Packets.Count(item => item.Packet.Plaintext.Span[0] == 0x2B), $"slot {slot}: the first order after launch stops the clip");
-            wire.Packets.Clear();
-            match.Runtime.Spells.CancelOrder(match.Hero);
-            match.Advance(0.05);
-            TestAssert.Equal(0, wire.Packets.Count(item => item.Packet.Plaintext.Span[0] == 0x2B), "and only the first");
+            // 1.0.0.150: Riot's servers sent no stop after 2362 Mystic Shot and 566 Essence Flux missiles (SpellSystem.StopCastGesture).
+            TestAssert.Equal(0, wire.Packets.Count(item => item.Packet.Plaintext.Span[0] == 0x2B), $"slot {slot}: an order after launch sends no stop");
             NoFailures(match);
         }
     }
