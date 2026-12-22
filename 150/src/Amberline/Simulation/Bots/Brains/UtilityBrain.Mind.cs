@@ -185,7 +185,7 @@ public sealed partial class UtilityBrain
     {
         if (!Minded(o) || o.Self.Casting || o.Self.Unit is not { Dead: false } me || me.HealthFraction < 0.4) return false;
         if (_option is Option.Retreat or Option.Allin or Option.Trade || _call.Stance != TeamMind.Stance.None) return false;
-        if (o.Mind!.JoinOf(me.Id, o.Time) is not { } at || !Cooperates("join", (uint)(at.X / 1500.0), o.Time)) return false;
+        if (o.Mind!.JoinOf(me.Id, o.Time) is not { } at || OffErrand(o, at) || !Cooperates("join", (uint)(at.X / 1500.0), o.Time)) return false;
         Task = "join";
         Move(o, at, acts);
         return true;
