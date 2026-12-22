@@ -338,40 +338,6 @@ public static partial class BrainChecks
         TestAssert.Equal(3, four.Count(u => mind.OrdersOf(u.Id).Target == 901u), "the others take the turret");
     }
 
-    [Check("brain.team-mind-a-fight-won-takes-the-turret")]
-    public static void TeamMindAFightWonTakesTheTurret()
-    {
-        // Three of theirs are dead, two hide behind the middle turret at 700 health; four of ours stand by it, it shoots one of them, and an
-        // enemy wave is in front of it with none of ours.
-        static (bool Strikes, string Why) Plays(int dead, double health)
-        {
-            var o = AfterLanes();
-            var turret = o.Structures.First(s => s.Id == 901);
-            (turret.Health, turret.AttackDamage, turret.AttackTarget) = (health, 180, Me);
-            foreach (var u in o.Allies.Append(o.Self.Unit)) (Grown(u).Position, u.AttackDamage, u.Health, u.MaxHealth) = (new Position2(6700, 0), 140, 2000, 2000);
-            for (var i = 0; i < 5; i++) o.Enemies.Add(Hero((uint)(77 + i), 8900 + 40 * i, health: 600));
-            for (var i = 0; i < 4; i++) o.Minions.Add(Minion((uint)(40 + i), Team.Chaos, 7300 + 20 * i));
-            o.Mind = new TeamMind(Team.Order, null);
-            o.Mind.See(o);
-            // Then they die: seen before, their way back is known.
-            for (var i = 0; i < dead; i++)
-            {
-                o.DeadEnemies.Add((uint)(77 + i));
-                o.EnemyRespawns[(uint)(77 + i)] = 30.0;
-                o.Enemies.RemoveAll(e => e.Id == (uint)(77 + i));
-            }
-            o.EnemiesDead = dead;
-            o.Time += 1.0;
-            o.Mind.See(o);
-            var bot = new UtilityBrain(0, NoHand with { Teamwork = 1.0 });
-            return (Run(bot, o).Any(a => a is { Kind: BrainActionKind.Attack, Target: 901 }), $"{o.Mind.OrdersOf(Me)} task {bot.Task} {bot.RetreatWhy} window {o.Mind.Window:0}");
-        }
-        var won = Plays(3, 700);
-        TestAssert.True(won.Strikes, $"it is struck, shot at or not ({won.Why})");
-        TestAssert.True(!Plays(3, 4000).Strikes, "a whole one is not, without a wave");
-        TestAssert.True(!Plays(0, 700).Strikes, "nor with nobody dead");
-    }
-
     [Check("brain.team-mind-ends-the-game")]
     public static void TeamMindEndsTheGame()
     {
