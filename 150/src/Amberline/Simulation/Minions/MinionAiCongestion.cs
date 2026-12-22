@@ -111,12 +111,17 @@ public sealed partial class MinionAiSystem
     private const int HeldMarchAttempts = 2;
     // How many of its next lane points a held march tries to reach.
     private const int HeldMarchPoints = 4;
+    // How much longer than the route it stands on a way round a body may be and still be taken at the nearest lane point. Choice: a champion or
+    // a minion is walked round within it, a way back to a point the minion has passed is not.
+    private const double HeldMarchDetour = 100.0;
 
     /// <summary>
     /// 1.0.0.150 copy: the repath of a held march that has interior waypoints. The client's bend does not always clear a standing body (an
     /// allied champion or turret beside the lane), and the attempts that ask for a new path come at 0.1, 0.2, 0.3 and 0.4 s, then only at
-    /// 3.1 s and later: with none of them answered the minion stood for 3 to 5 s. It is planned round the body to the first of its next lane
-    /// points the planner reaches, and keeps the rest of its lane. Riot's two 1.0.0.150 spectator replays (3 990 lane minions) show no lane
+    /// 3.1 s and later: with none of them answered the minion stood for 3 to 5 s. It is planned round the body to the nearest of its next
+    /// points that lengthens its way little, or, with none, to the one that lengthens it least, and keeps the rest of its lane. The nearest point
+    /// alone is not enough: it can lie behind the body or on the way round of the attempt before, and the minion then walked back and round
+    /// for 6 s. Riot's two 1.0.0.150 spectator replays (3 990 lane minions) show no lane
     /// minion waiting 1 s on its route. Reconstruction: the server's <c>RefreshPath</c> is not in the client, so its own goal is not known.
     /// </summary>
     private void RepathHeldMarch(Entity minion, Position2[] current)
@@ -124,6 +129,9 @@ public sealed partial class MinionAiSystem
         if (minion.MinionState != MinionAiState.March || minion.RepathAttempts < HeldMarchAttempts) return;
         var bounds = new NavigationBounds(_navigation.MinX, _navigation.MaxX, _navigation.MinZ, _navigation.MaxZ);
         var before = Geometry.ClientWaypoints(current, bounds);
+        var length = RouteLength(current);
+        Position2[]? best = null;
+        var bestLength = double.PositiveInfinity;
         for (var index = 1; index < current.Length && index <= HeldMarchPoints; index++)
         {
             // A plan that stops short of the point (a body stands on it) is no way round: the next lane point is tried.
@@ -131,8 +139,18 @@ public sealed partial class MinionAiSystem
             var route = new[] { minion.Position }.Concat(path.Skip(1)).Concat(current.Skip(index + 1)).ToArray();
             var after = Geometry.ClientWaypoints(route, bounds);
             if (before.Count == after.Count && before.Zip(after).All(pair => DistanceSquared(pair.First, pair.Second) <= 1.0)) continue;
-            EmitWaypoints(minion, _movement.InstallPath(minion, route), "held-march-repath");
-            return;
+            var routeLength = RouteLength(route);
+            if (routeLength >= bestLength - 1.0) continue;
+            (best, bestLength) = (route, routeLength);
+            if (routeLength <= length + HeldMarchDetour) break;
+        }
+        if (best is not null) EmitWaypoints(minion, _movement.InstallPath(minion, best), "held-march-repath");
+
+        static double RouteLength(IReadOnlyList<Position2> route)
+        {
+            var total = 0.0;
+            for (var index = 1; index < route.Count; index++) total += Distance(route[index - 1], route[index]);
+            return total;
         }
     }
 
