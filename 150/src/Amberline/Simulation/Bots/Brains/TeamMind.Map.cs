@@ -242,10 +242,12 @@ public sealed partial class TeamMind
     /// </summary>
     private void Hold(Observation o, List<UnitView> alive, List<LaneNow> lanes, Dictionary<uint, Orders> orders, HashSet<uint> free)
     {
+        AllHome = false;
         foreach (var s in o.Structures.Where(s => s.Team == _team && !s.Dead && !s.Guardian && !s.Shrine)
                      .OrderByDescending(s => s.Kind == UnitKind.Nexus ? 3 : s.RoleLane < 0 ? 2 : s.Kind == UnitKind.Inhibitor ? 1 : 0))
         {
-            var raiders = o.Enemies.Where(e => !e.Dead && MinimalBrain.Distance(e.Position, s.Position) < 1700.0).ToList();
+            var reach = RaidReach(o, s, out var all);
+            var raiders = o.Enemies.Where(e => !e.Dead && MinimalBrain.Distance(e.Position, s.Position) < reach).ToList();
             // One who has just stepped out of sight there is there still.
             if (_steady) raiders.AddRange(Unseen(o).Where(t => t.Since < 4.0 && MinimalBrain.Distance(t.Foe.Position, s.Position) < 1700.0).Select(t => t.Foe));
             var basic = s.RoleLane < 0 || s.Kind == UnitKind.Inhibitor;
@@ -262,7 +264,7 @@ public sealed partial class TeamMind
             foreach (var (u, eta) in alive.Where(u => !u.Recalling && (u.HealthFraction > 0.35 || basic))
                          .Select(u => (u, Eta: Math.Max(0.0, Walk(u.Position, s.Position) - 700.0) / Math.Max(200.0, u.MoveSpeed))).OrderBy(x => x.Eta))
             {
-                if (eta > (basic ? 30.0 : 14.0) || !(free.Contains(u.Id) || u.Player)) continue;
+                if (eta > (all ? 45.0 : basic ? 30.0 : _siege >= 0 && raiders.Count < 2 && sent.Count > 0 ? 7.0 : 14.0) || !(free.Contains(u.Id) || u.Player)) continue;
                 if (_racing && o.Structures.Any(x => x.Kind == UnitKind.Nexus && x.Team != _team && MinimalBrain.Distance(u.Position, x.Position) < 2500.0)) continue;
                 // Not one who stands at their turret: the one falling there is worth the one lost here.
                 if (!basic && OrdersOf(u.Id) is { Kind: Errand.Press or Errand.Boss } busy && MinimalBrain.Distance(u.Position, busy.At) < 2500.0) continue;
@@ -273,9 +275,10 @@ public sealed partial class TeamMind
                 held.Add(Strength(u, eta < falls - 4.0 ? 0.0 : eta));
                 if (free.Contains(u.Id)) sent.Add(u.Id);
                 // Those who came for it stay for it unless it goes badly.
-                if (Judge(held, them) >= (_steady && OrdersOf(u.Id) is { Kind: Errand.Defend } on && on.Target == s.Id ? 0.0 : 0.2)) { won = true; break; }
+                if (!all && Judge(held, them) >= (_steady && OrdersOf(u.Id) is { Kind: Errand.Defend } on && on.Target == s.Id ? 0.0 : 0.2)) { won = true; break; }
             }
             if (!won && !basic) continue;
+            AllHome |= all;
             var lane = s.RoleLane >= 0 ? s.RoleLane : lanes.OrderBy(l => MinimalBrain.Distance(PointAt(l.Route, Along(l.Route, raiders[0].Position)), raiders[0].Position)).First().Id;
             foreach (var id in sent)
             {
@@ -293,7 +296,7 @@ public sealed partial class TeamMind
     private double Press(Observation o, List<UnitView> fit, List<LaneNow> lanes, Dictionary<uint, Orders> orders, HashSet<uint> free, out Action? apply)
     {
         apply = null;
-        var baron = o.Self.Buffs.Contains("ExaltedWithBaronNashor") || o.Allies.Any(a => !a.Dead && a.Buffs.Contains("ExaltedWithBaronNashor"));
+        var baron = Empowered(o.Self.Buffs) || o.Allies.Any(a => !a.Dead && Empowered(a.Buffs));
         UnitView? best = null;
         var bestLane = -1;
         var bestScore = 0.0;
@@ -323,6 +326,8 @@ public sealed partial class TeamMind
             List<Fighter> Of(bool hidden) => answers.Where(a => a.Hidden == hidden).Select(a => Strength(a.Foe, Math.Max(0.0, Math.Min(5.0, a.Eta - arrive)))).ToList();
             var (them, maybe) = (Of(false), Of(true));
             var heroes = answers.Count;
+            // A team of three keeps to the lane it has chosen (SiegeLane); the other's structure only when nobody can answer, or the open base.
+            if (_siege >= 0 && lane.Id != _siege && Lead <= 0 && !open && heroes > 0) continue;
             // A structure nearly down with a wave at it is finished in passing by whoever is by it, if no enemy in sight comes in time: a turret at
             // 108 health stood eleven minutes with fifteen minions round it and one bot of ours waiting out of its reach.
             bool Seen(double before) => o.Enemies.Any(e => !e.Dead && e.Kind == UnitKind.Hero && (Walk(e.Position, s.Position) - 700.0) / Math.Max(300.0, e.MoveSpeed) < before);
@@ -333,6 +338,10 @@ public sealed partial class TeamMind
             // The nexus ends the game: it is struck to the end, whoever comes, if it falls before those who strike it do.
             var end = s.Kind == UnitKind.Nexus && s.Targetable && (_racing || done - arrive < 0.6 * Outlasts(units.Select(u => Strength(u)), [.. them, .. maybe]));
             var alone = going.Count < (Laning ? 1 : 2) && Lead < 2 && heroes > 0 && !finish && !end;
+            // Between two waves a siege begun waits out of the turret's reach: its shots are no loss, nor a reason to go elsewhere. Counted whole
+            // against them each time a wave died, they turned a team of five from a turret to the next lane and back three times in fifteen seconds.
+            var kept = _steady && s.Id == _press && o.Time < _pressUntil;
+            covered |= kept && (wave.Count >= 2 && wave.Eta < 25.0 || bare < 1e5);
             // The wave bears the turret's shots until a hero strikes a hero.
             if (s.Kind == UnitKind.Turret) them.Add(Turret(s) with { Weight = covered ? 0.4 : 1.0 });
             // Those out of sight may be there or not; and a team that strikes from behind its wave sees them come and walks off, at a part of what
@@ -355,8 +364,7 @@ public sealed partial class TeamMind
                 : !Laning && going.Count >= group ? 0.5 : 0.9;
             // Nobody to defend it: with a wave that bears the shots, or bare-handed when it falls before its shots tell (BareSeconds).
             var sure = end || (heroes == 0 ? wave.Count >= 2 && wave.Eta <= arrive + 10.0 || bare < 1e5 : edge >= needed && done < 1e5 && !alone);
-            // Begun, it goes on while those in sight do not win: ten seconds without a sight of them, or until the next wave, are no reason to go.
-            var kept = _steady && s.Id == _press && o.Time < _pressUntil;
+            // Begun, it goes on while those in sight do not win: ten seconds without a sight of them are no reason to go.
             if (BotTrace.On && !Laning)
                 BotTrace.Line($"{o.Time:0} {_team} look {lane.Id} {(s.Id == _press ? "on" : "off")} sure {sure} finish {finish} passing {passing} calm {calm:0.00} edge {edge:0.00} needed {needed:0.00} done {done:0} arrive {arrive:0} wave {wave.Count}/{wave.Eta:0} bare {Math.Min(bare, 999):0} seen {them.Count} maybe {maybe.Count} going {going.Count} hp {s.Health:0}");
             if (sure) { if (kept) _pressSure = o.Time; }
@@ -429,6 +437,7 @@ public sealed partial class TeamMind
         var treeline = o.Lanes.Count != 3;
         // On the Twisted Treeline a team with a person leaves the call to the person (owner, 18 December 2026).
         if (treeline && o.Allies.Any(a => a.Player)) return false;
+        if (treeline && !BossTime(o)) return false;
         CampView? best = null;
         List<UnitView>? team = null;
         var bestScore = 0.0;
@@ -436,7 +445,8 @@ public sealed partial class TeamMind
         {
             var baron = camp.Index == o.BaronCamp;
             if ((!baron && camp.Index != o.DragonCamp) || camp.Index < 0 || camp.DownUntil > o.Time + 5.0 || camp.Monsters.Count == 0) continue;
-            if (o.Time < (baron ? 900.0 : 300.0)) continue;
+            // The Treelines' own come up by the map's clock (Vilemaw at ten minutes): no camp is listed with monsters before.
+            if (o.Time < (treeline ? 300.0 : baron ? 900.0 : 300.0)) continue;
             var kept = _boss == camp.Index && o.Time < _bossUntil;
             var going = fit.Where(u => free.Contains(u.Id) || (u.Player && MinimalBrain.Distance(u.Position, camp.Position) < 2000.0))
                 .Select(u => (Unit: u, Eta: Math.Max(0.0, Walk(u.Position, camp.Position) - 500.0) / Math.Max(200.0, u.MoveSpeed)))
@@ -449,7 +459,7 @@ public sealed partial class TeamMind
             var dps = going.Sum(g => Strength(g.Unit) is var f ? f.Physical + 0.35 * (f.BurstPhysical + f.BurstMagic) / 3.0 : 0.0) * 100.0 / (100.0 + Math.Max(0.0, boss.Armor));
             var kill = health / Math.Max(1.0, dps);
             var taken = camp.Monsters.Sum(m => m.Ad * m.Hits) * kill * 0.7;
-            if (kill > (baron ? 45.0 : 30.0) || taken > (kept ? 0.75 : 0.5) * going.Sum(g => g.Unit.Health)) continue;
+            if (kill > (baron && !treeline ? 45.0 : 30.0) || taken > (kept ? 0.75 : 0.5) * going.Sum(g => g.Unit.Health)) continue;
             var arrive = going.Max(g => g.Eta);
             var answers = Answers(o, camp.Position).Where(a => a.Eta <= arrive + kill).ToList();
             List<Fighter> Of(bool hidden) => answers.Where(a => a.Hidden == hidden).Select(a => Strength(a.Foe, Math.Max(0.0, Math.Min(5.0, a.Eta - arrive)), hidden ? 0.5 : 1.0)).ToList();
