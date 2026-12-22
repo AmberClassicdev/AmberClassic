@@ -57,7 +57,7 @@ public static class TibbersChecks
     }
 
     [Check("spells-annie-tibbers-data-regen-and-exclusions")]
-    public static void TibbersRegeneratesWithoutAdmittingOtherPets()
+    public static void TibbersAndTheOtherSpawnedUnitsRegenerate()
     {
         foreach (var rank in new[] { 1, 2, 3 })
         {
@@ -67,9 +67,11 @@ public static class TibbersChecks
             runtime.Session.CreateWorld();
             var owner = runtime.World.Heroes().Single(hero => hero.Team == Team.Order);
             var tibbers = AnnieChecks.SummonTibbers(runtime, owner, rank, new Position2(7000, 7000));
-            TestAssert.Near(.5, tibbers.HealthRegen, 1e-9, "AnnieTibbers BaseStaticHPRegen");
-            tibbers.Health -= 10;
-            var excluded = new List<Entity>();
+            // 0.5 a second and 0.0015 of its maximum health (2.3 at rank 1), as the recorded 1.0.0.132 games replicate it.
+            var rate = .5 + .0015 * tibbers.MaxHealth;
+            TestAssert.Near(rate, tibbers.HealthRegen, 1e-6, "AnnieTibbers BaseStaticHPRegen and BaseFactorHPRegen");
+            tibbers.Health -= 100;
+            var others = new List<Entity>();
             foreach (var kind in new[] { EntityKind.YorickGhoul, EntityKind.YorickRevenant,
                          EntityKind.ShacoClone, EntityKind.ShacoBox, EntityKind.Neutral })
             {
@@ -80,12 +82,13 @@ public static class TibbersChecks
                     Created = true,
                 };
                 runtime.World.Register(unit);
-                excluded.Add(unit);
+                others.Add(unit);
             }
             runtime.Combat.CombatTick(10);
-            TestAssert.Near(tibbers.MaxHealth - 5, tibbers.Health, 1e-9, $"rank {rank} restores five HP in ten seconds");
-            foreach (var unit in excluded)
-                TestAssert.Near(50, unit.Health, 1e-9, unit.Kind + " stays outside ordinary pet regen");
+            TestAssert.Near(tibbers.MaxHealth - 100 + 10 * rate, tibbers.Health, 1e-6, $"rank {rank} regains its rate for ten seconds");
+            foreach (var unit in others)
+                TestAssert.Near(unit.Kind == EntityKind.Neutral ? 50 : 55, unit.Health, 1e-9,
+                    unit.Kind + " regenerates too, but for a camp monster (its own pass)");
             tibbers.Health = tibbers.MaxHealth - 1;
             runtime.Combat.CombatTick(10);
             TestAssert.Near(tibbers.MaxHealth, tibbers.Health, 1e-9, "regen caps at maximum HP");

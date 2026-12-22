@@ -15,6 +15,14 @@ public sealed partial class CombatService : IEndOfGameEngine
     /// <summary>The heal factors of a hero apply to its health regeneration too (the 1.0.0.132 line leaves them out, as its recorded games do).</summary>
     private static double RegenerationFactor(double healing) => healing;
 
+    /// <summary>The spawned units that regenerate: Tibbers alone on this line, scaled by the heal factors.</summary>
+    private bool RegeneratesAsSpawnedUnit(Entity entity) =>
+        entity.Kind == EntityKind.Pet && entity.PetState is { Kind: Pets.CloneKind.Tibbers } &&
+        entity.HealthRegen > 0.0 && HealingMultiplier(entity) > 0.0;
+
+    private double SpawnedUnitRegenerationFactor(Entity entity) =>
+        entity.PetState is { Kind: Pets.CloneKind.Tibbers } ? HealingMultiplier(entity) : 1.0;
+
     // Reconstruction: the server removes a dead non-hero unit after this long and sends it as the NpcDie duration; retail's
     // corpse lifetime is not recovered (the client plays the death animation and drops the unit itself).
     public const double CorpseReapSeconds = 8.0;

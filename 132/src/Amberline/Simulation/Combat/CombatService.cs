@@ -20,6 +20,21 @@ public sealed partial class CombatService : IEndOfGameEngine
     /// </summary>
     private static double RegenerationFactor(double healing) => healing > 0.0 ? 1.0 : 0.0;
 
+    /// <summary>
+    /// The spawned units that regenerate: every one, at the rate it replicates. Recorded 1.0.0.132 games (136 games, 22 December 2026): the health of
+    /// a wounded Tibbers, voidling, clone, Heimerdinger turret, mushroom, box or revenant rises by 0.96 to 1.0 of its mHPRegenRate. The revenant does
+    /// although its script refuses heals (BuffOnHeal returns 0), so that hook does not stop the regeneration; a unit whose healing is off
+    /// altogether (HealingReceivedMult -1) gets none, as a champion. A camp monster has its own pass (NeutralAiService), and a capture point's
+    /// guardian its tree.
+    /// </summary>
+    private static bool RegeneratesAsSpawnedUnit(Entity entity) =>
+        entity.UnitType == UnitType.Monster && entity.Kind is not (EntityKind.Neutral or EntityKind.Hero) && !entity.ParIsCaptureMeter &&
+        entity.HealthRegen > 0.0 && entity.Health < entity.MaxHealth &&
+        1.0 + entity.Buffs.Where(buff => buff.Payload.Has(BuffPayloadField.HealingReceivedMult))
+            .Sum(buff => buff.Payload.HealingReceivedMult) > 0.0;
+
+    private static double SpawnedUnitRegenerationFactor(Entity entity) => 1.0;
+
     // Reconstruction: the server removes a dead non-hero unit after this long and sends it as the NpcDie duration; retail's
     // corpse lifetime is not recovered (the client plays the death animation and drops the unit itself).
     public const double CorpseReapSeconds = 8.0;

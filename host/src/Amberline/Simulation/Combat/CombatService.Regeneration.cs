@@ -103,7 +103,7 @@ public sealed partial class CombatService
     {
         foreach (var minion in _world.Entities.Values.Where(entity =>
                      (entity.UnitType == UnitType.Minion || entity.Kind is EntityKind.Inhibitor or EntityKind.Nexus ||
-                      CanRegenerateTibbers(entity)) &&
+                      RegeneratesAsSpawnedUnit(entity)) &&
                      entity.Alive &&
                      // SetBuildingHealthRegenEnabled switches a building's own regeneration off
                      // (EndOfGame.txt proto 0.0 pc 0026-0044 does it to both HQs).
@@ -111,7 +111,7 @@ public sealed partial class CombatService
                      entity.HealthRegen > 0.0 && entity.Health < entity.MaxHealth))
         {
             minion.Health = Math.Min(minion.MaxHealth, minion.Health + minion.HealthRegen * dt *
-                (minion.PetState is { Kind: Pets.CloneKind.Tibbers } ? HealingMultiplier(minion) : 1.0));
+                SpawnedUnitRegenerationFactor(minion));
             if (!_transport.IsWireReady(minion)) continue;
             if (!_lastMinionRegenSend.TryGetValue(minion.NetId, out var last) || _time - last >= GoldSendInterval ||
                 minion.UnitType == UnitType.Structure && minion.Health >= minion.MaxHealth)
@@ -121,10 +121,6 @@ public sealed partial class CombatService
             }
         }
     }
-
-    private bool CanRegenerateTibbers(Entity entity) =>
-        entity.Kind == EntityKind.Pet && entity.PetState is { Kind: Pets.CloneKind.Tibbers } &&
-        entity.HealthRegen > 0.0 && HealingMultiplier(entity) > 0.0;
 
     private double HealingMultiplier(Entity hero)
     {

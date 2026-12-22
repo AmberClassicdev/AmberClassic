@@ -385,7 +385,7 @@ internal static class ProductionMatchComposition
         var damage = new ItemDamageService(world, buffs, buffEffects, passives,
             spellCombat, effects);
 
-        var clones = new SharedCloneService(world, movement, combat, effects, data);
+        var clones = new SharedCloneService(world, movement, combat, effects, data, catalog);
         var boxes = new ShacoBoxService(world, movement, combat, effects, rng, navigation, data);
         // Recipient callbacks retain their legacy order; hero ticks follow world order.
         var dispatcher = new ChampionSpellDispatcher([

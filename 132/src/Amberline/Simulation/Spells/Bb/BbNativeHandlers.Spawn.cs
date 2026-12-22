@@ -332,8 +332,7 @@ internal sealed partial class BbNativeHandlers
         // B2 YV6, 26 Sept 2026).
         // Reconstruction: the YorickSummon* scripts BBSpawnMinion at the cast point as given (retail's native handling of a point in terrain is not recovered); the projection onto the nearest valid
         // floor is the owner's 24 September 2026 placement rule.
-        // What this path gives a ghoul that the retired YorickGhoulService did not, all from its record: HealthRegen
-        // (Data*BaseStaticHPRegen 2.00), the gold and XP of its death (both '0', as the service left them), ChampionName
+        // What this path gives a ghoul that the retired YorickGhoulService did not, all from its record: the gold and XP of its death (both '0', as the service left them), ChampionName
         // "Yorick*Ghoul" instead of the placeholder "Annie" (its basic attack is CastType 0, so AttackMissileSpeed is still
         // 0 and MissileSpeed is unchanged), AiState "idle" instead of the entity default "march", and UnitAttackTiming's
         // AttackSpeedMod and BasicAttackAnimationProbabilities. The record wins (owner, 20 October 2026).
@@ -359,7 +358,6 @@ internal sealed partial class BbNativeHandlers
             IsWard = flags.IsWard,
             Health = data.BaseHp,
             MaxHealth = data.BaseHp,
-            HealthRegen = data.HpRegen,
             // The unit is spawned with its record's pool filled from Data*BaseMP (the ward scripts tick BBIncPAR PAR_SHIELD -1 a second
             // against it). Every record has a pool: the loader reads PARType with the default "MP" (mana) and
             // BaseMP with the default 100.0, which GameData's BaseMp already applies (batch 320).
@@ -385,6 +383,7 @@ internal sealed partial class BbNativeHandlers
             Visible = false,
             NodeId = 0x40,
         };
+        SpawnedUnitRecord.ApplyHealthRegen(unit, data);
         // The 0x81 SkinId is the skin of the hero the unit belongs to, whatever the unit's own record holds. Measured in the 1.0.0.132 replays (44
         // games, every spawn whose owner packet names a hero wearing a skin above 0): the SkinId equals that hero's skin in all of them, for
         // records with a MeshSkin section of that number and for records without one (TestCubeRender 255 of 255, SightWard 243, JarvanIVWall 204,
