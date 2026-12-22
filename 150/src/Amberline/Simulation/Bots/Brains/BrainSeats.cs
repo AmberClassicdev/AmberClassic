@@ -400,10 +400,10 @@ public sealed class BrainSeats
         return learned;
     }
 
-    /// <summary>A bot hero's attack (and the procs at the same instant) on an enemy hero, against what its stats predict.</summary>
     /// <summary>When a hero last struck another or was struck by one.</summary>
     private readonly Dictionary<uint, double> _foughtAt = new();
 
+    /// <summary>A bot hero's attack (and the procs at the same instant) on an enemy hero, against what its stats predict.</summary>
     private void OnDamageDealt(Entity source, Entity target, double amount, DamageSourceKind kind, double time)
     {
         WatchHit(source, target, amount, kind, time);
