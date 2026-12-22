@@ -12,9 +12,6 @@ CharOnActivateBuildingBlocks = {
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DariusHemoMarker",
     BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Aura, Duration = 25000, MaxStack = 1, NumberOfStacks = 1,
     StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
-  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DariusAxeGrabArmorPen",
-    BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Internal, Duration = 25000, MaxStack = 1, NumberOfStacks = 1,
-    StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ChampionChampionDelta",
     BuffAddType = BUFF_RENEW_EXISTING, BuffType = BUFF_Internal, Duration = 25000, MaxStack = 1, NumberOfStacks = 1,
     StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
@@ -92,6 +89,16 @@ PreLoadBuildingBlocks = {
 -- attack damage (the ratio DariusExecute uses) and @f3@ = its maximum, (base + that) doubled by five stacks of Hemorrhage (Effect3 x 5).
 -- Without these writes the client shows +0 whatever Darius owns.
 UpdateSelfBuffActionsBuildingBlocks = {
+  -- Honed Blade shows in his buff bar from the first pass after Apprehend is learnt, once per game (Riot's 1.0.0.150/151 replays: 16 adds, type
+  -- Aura, 25000 s, 0.24 s after the rank).
+  { Function = BBGetSlotSpellInfo, Params = { Function = GetSlotSpellLevel, OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SpellSlotValue = 2, DestVar = "ApprehendRank" } },
+  { Function = BBIf, Params = { Src1Var = "ApprehendRank", Value2 = 0, CompareOp = CO_GREATER_THAN }, SubBlocks = {
+    { Function = BBIfNotHasBuff, Params = { OwnerVar = "Owner", CasterVar = "Owner", BuffName = "DariusAxeGrabArmorPen" }, SubBlocks = {
+      { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DariusAxeGrabArmorPen",
+        BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Aura, Duration = 25000, MaxStack = 1, NumberOfStacks = 1,
+        StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+    } },
+  } },
   { Function = BBGetStat, Params = { Stat = GetFlatPhysicalDamageMod, TargetVar = "Owner", DestVar = "BonusAD" } },
   { Function = BBMath, Params = { Src1Var = "BonusAD", Src1Value = 0, Src2Value = 1.05, MathOp = MO_MULTIPLY, DestVar = "QFirst" } },
   { Function = BBSetSpellToolTipVar, Params = { Value = 0, ValueVar = "QFirst", Index = 1, SlotNumber = 0, SlotType = SpellSlots, SlotBook = SPELLBOOK_CHAMPION, TargetVar = "Owner" } },
