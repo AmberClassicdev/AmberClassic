@@ -508,6 +508,29 @@ public sealed class BrainSeats
     public static bool HasSmite(SessionParticipant seat) =>
         seat.SummonerSpell1.Contains("Smite", StringComparison.OrdinalIgnoreCase) || seat.SummonerSpell2.Contains("Smite", StringComparison.OrdinalIgnoreCase);
 
+    // The lane each person's champion is read on at the start (ComposeLanes), until the brain has seen where the person stands.
+    private readonly Dictionary<ulong, int> _peopleLanes = new();
+
+    /// <summary>
+    /// NOT SUNDIAL (Amber Classic, owner, 22 December 2026: "a viable composition"): the laners' lanes on a three-lane map, by the places the
+    /// whole team's champions fit best (<see cref="TeamComposition.Assign"/>), the rule the platform draws the bots' champions with: Lux goes
+    /// mid when the team has a support, Corki bottom. The people's places count, a person with Smite jungles. A team over five keeps
+    /// <see cref="AssignLanes(IReadOnlyList{string}, IReadOnlyList{string})"/>.
+    /// </summary>
+    public int[] ComposeLanes(IReadOnlyList<SessionParticipant> people, IReadOnlyList<SessionParticipant> laners, SessionParticipant? jungler)
+    {
+        var count = people.Count + laners.Count + (jungler is null ? 0 : 1);
+        if (count is 0 or > TeamComposition.FullTeam)
+            return AssignLanes(people.Where(seat => !HasSmite(seat)).Select(seat => seat.ChampionName).ToList(), laners.Select(seat => seat.ChampionName).ToList());
+        var seats = people.Select(seat => new TeamSeat(seat.ChampionName, Person: true, HasSmite(seat)))
+            .Concat(laners.Select(seat => new TeamSeat(seat.ChampionName, Person: false)));
+        if (jungler is not null) seats = seats.Append(new TeamSeat(jungler.ChampionName, Person: false, Smite: true));
+        var lanes = TeamComposition.Assign(seats.ToArray()).Select(TeamComposition.LaneOf).ToArray();
+        for (var i = 0; i < people.Count; i++)
+            if (!HasSmite(people[i])) _peopleLanes[people[i].PlayerId] = lanes[i];
+        return lanes[people.Count..(people.Count + laners.Count)];
+    }
+
     public static int[] AssignLanes(IReadOnlyList<string> people, IReadOnlyList<string> bots) =>
         AssignLanes(people.Concat(bots).Select(BotController.RoleLaneIndex).ToList(), MapDefinitions.Lanes.Count == 3)[people.Count..];
 
@@ -993,6 +1016,7 @@ public sealed class BrainSeats
                             // Amber Classic (owner, game 587): a person who brings Smite jungles, so no lane counts him (Lee Sin kept the
                             // Vayne bot out of the empty top lane).
                             if (HasSmite(person)) { ally.Jungler = true; ally.RoleLane = -1; }
+                            else if (_peopleLanes.TryGetValue(person.PlayerId, out var peopleLane)) ally.RoleLane = peopleLane;
                         }
                         else
                             foreach (var other in _seats.Values)

@@ -35,7 +35,8 @@ public sealed class BotMemory
         public Dictionary<string, Tally> Engage { get; set; } = new(StringComparer.Ordinal);
         public Dictionary<string, Cell> Cells { get; set; } = new(StringComparer.Ordinal);
         public Dictionary<string, Entry> Threat { get; set; } = new(StringComparer.Ordinal);
-        public Dictionary<string, Tally> Throws { get; set; } = new(StringComparer.Ordinal);
+        /// <summary>Spell names compare without case: the game writes Lux's E as LuxLightStrikeKugel and as LuxLightstrikeKugel.</summary>
+        public Dictionary<string, Tally> Throws { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     }
 
     private readonly Store _known;
@@ -291,8 +292,12 @@ public sealed class BotMemory
             store.Cells = new Dictionary<string, Cell>(store.Cells.Where(pair => pair.Value is { Seconds: >= 0, Deaths: >= 0 }), StringComparer.Ordinal);
             store.Threat = new Dictionary<string, Entry>(store.Threat.Where(pair => pair.Value is { Samples: > 0 } entry &&
                 double.IsFinite(entry.Factor) && entry.Factor is >= 0.2 and <= 5.0), StringComparer.Ordinal);
-            store.Throws = new Dictionary<string, Tally>(store.Throws.Where(pair => pair.Value is { N: > 0 } t && t.Good >= 0 && t.Bad >= 0 &&
-                t.Good + t.Bad <= t.N + 1e-6), StringComparer.Ordinal);
+            // A file written before may hold one spell under two spellings: added together.
+            var throws = new Dictionary<string, Tally>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (key, t) in store.Throws)
+                if (t is { N: > 0 } && t.Good >= 0 && t.Bad >= 0 && t.Good + t.Bad <= t.N + 1e-6)
+                    throws[key] = Add(throws.GetValueOrDefault(key), t);
+            store.Throws = throws;
             return store;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
