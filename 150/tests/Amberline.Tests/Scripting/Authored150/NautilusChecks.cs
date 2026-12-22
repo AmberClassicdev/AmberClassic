@@ -73,7 +73,7 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.True(nautilus.SpellCooldowns[0] < full * 0.5, $"the cooldown is cut: {nautilus.SpellCooldowns[0]} of {full}");
     }
 
-    // Riot's 1.0.0.151 and 152 replays: 16 throws that met nothing end 1073 to 1077 from Nautilus.
+    // Riot's replays: throws that met nothing end 1074 to 1075 from Nautilus in 1.0.0.146 (3) and 1073 to 1077 in 1.0.0.151 and 152 (17).
     [Check("scripting.authored150-nautilus-q-reaches-1075")]
     public static void NautilusQReach()
     {
