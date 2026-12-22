@@ -46,8 +46,8 @@ BuffOnUpdateActionsBuildingBlocks = {
       { Function = BBSetVarInTable, Params = { DestVar = "PixAway", DestVarTable = "CharVars", SrcValue = 0 } },
       { Function = BBSetVarInTable, Params = { DestVar = "PixTarget", DestVarTable = "CharVars", SrcVar = "Attacker" } },
       { Function = BBSetVarInTable, Params = { DestVar = "Follow", SrcVar = "Attacker" } },
-      { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "PixWas" } },
-      { Function = BBSpellEffectCreate, Params = { EffectName = "lulu_faerie_blink.troy", BindObjectVar = "Nothing", PosVar = "PixWas", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN,
+      -- Riot (1.0.0.150/151 replays): both blinks of the return are bound to Pix (164 of 164 pairs 0.1 to 8 s after the cast), unlike the cast's first one.
+      { Function = BBSpellEffectCreate, Params = { EffectName = "lulu_faerie_blink.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN,
           SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false,
           UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "BlinkOut" } },
       { Function = BBGetUnitPosition, Params = { UnitVar = "Follow", PositionVar = "FollowPos" } },

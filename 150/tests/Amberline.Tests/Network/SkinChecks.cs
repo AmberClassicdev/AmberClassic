@@ -50,7 +50,8 @@ public static partial class ChampionLiveRegressionChecks
             var expectedSkin = source.SkinId;
             match.Cast(0, champion == "Orianna" ? 0 : 3,
                 champion is "Annie" or "Orianna" ? match.Hero(1) : source);
-            match.Runtime.Tick(0.6);
+            // Shaco's clone comes 0.26 to 0.51 s after the cast frame on Riot's servers (40 casts, 150/151).
+            match.Runtime.Tick(0.8);
             uint objectId;
             byte creationOpcode;
             if (champion == "Orianna")

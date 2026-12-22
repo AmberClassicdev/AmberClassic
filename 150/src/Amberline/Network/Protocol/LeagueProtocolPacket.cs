@@ -36,7 +36,11 @@ public sealed class PlaintextPacket
 
     /// <summary>The same buff add with <see cref="MeetsLapsedBuff"/> set.</summary>
     internal PlaintextPacket AsLapsedBuffRenewal() =>
-        new(Channel, _plaintext, Encrypt, Reliability, _entityReferences) { MeetsLapsedBuff = true };
+        new(Channel, _plaintext, Encrypt, Reliability, _entityReferences) { MeetsLapsedBuff = true, RenewsByCount150 = RenewsByCount150 };
+
+    /// <summary>The same buff add with <see cref="RenewsByCount150"/> set.</summary>
+    internal PlaintextPacket AsCountRenewal() =>
+        new(Channel, _plaintext, Encrypt, Reliability, _entityReferences) { MeetsLapsedBuff = MeetsLapsedBuff, RenewsByCount150 = true };
 
     internal PlaintextPacket(
         byte channel,
@@ -67,6 +71,12 @@ public sealed class PlaintextPacket
     /// (<c>BbBuffRuntime.MeetsLapsed</c>): the client still holds that copy, so the delivery renews it.
     /// </summary>
     public bool MeetsLapsedBuff { get; init; }
+
+    /// <summary>
+    /// 1.0.0.150: a buff add that, over a copy the client holds, goes out as the count packet (<c>BuffPayload.RenewsByCount150</c>). Read when the
+    /// buff is already gone at the flush: Kennen's KennenDoubleStrikeLive by the replace on 45 of 45, KennenMarkOfStorm by the count on 58 of 58.
+    /// </summary>
+    public bool RenewsByCount150 { get; init; }
 
     public IReadOnlyList<LeaguePacketEntityReference> EntityReferences => _entityReferences;
 

@@ -158,8 +158,8 @@ public static class Authored150HecarimChecks
             fled |= match.Foe.Buffs.Any(buff => buff.Name == "Flee" && buff.Type == BuffType.Flee);
             minionFled |= minion.Buffs.Any(buff => buff.Type == BuffType.Flee);
         }
-        // Riot's 1.0.0.151 traffic: the charge stops 55 short of the point.
-        TestAssert.True(Dist(match.Hero.Position, new Position2(7345, 7000)) < 30, $"Hecarim charges to 55 short of the point ({match.Hero.Position})");
+        // Riot's 1.0.0.151 traffic: the charge ends on the point.
+        TestAssert.True(Dist(match.Hero.Position, new Position2(7400, 7000)) < 30, $"Hecarim charges to the point ({match.Hero.Position})");
         // 1.0.0.150: the shockwave makes the enemies flee from Hecarim (Flee, BUFF_Flee), where a Fear wanders at random.
         TestAssert.True(fled, "the shockwave adds Flee to the enemy");
         TestAssert.True(!match.Foe.Buffs.Any(buff => buff.Name is "Flee" or "Fear"), "the flee has ended after its second, and no Fear was added");

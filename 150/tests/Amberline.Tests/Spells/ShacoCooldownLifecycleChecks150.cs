@@ -24,7 +24,7 @@ public static partial class ChampionLiveRegressionChecks
             var owner = match.Hero(0);
             var enemy = match.Hero(1);
             match.Cast(0, 3, owner);
-            runtime.Tick(0.6);
+            runtime.Tick(0.8); // the clone comes 0.26 to 0.51 s after the cast frame on Riot's servers (40 casts, 150/151)
             var clone = runtime.World.Entities.Values.Single(unit =>
                 unit.Kind == EntityKind.ShacoClone && unit.Alive);
             TestAssert.Equal("HallucinateGuide", owner.ActiveSpellNames[3], cleanup + ": the clone's life puts the guide in the R slot");
@@ -65,7 +65,7 @@ public static partial class ChampionLiveRegressionChecks
             var enemy = match.Hero(1);
             owner.CooldownsDisabled = true;
             match.Cast(0, 3, owner);
-            runtime.Tick(0.6);
+            runtime.Tick(0.8); // the clone comes 0.26 to 0.51 s after the cast frame on Riot's servers (40 casts, 150/151)
             var clone = runtime.World.Entities.Values.Single(unit =>
                 unit.Kind == EntityKind.ShacoClone && unit.Alive);
             match.Clear();

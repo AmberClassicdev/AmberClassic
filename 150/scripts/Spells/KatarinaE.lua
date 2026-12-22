@@ -1,38 +1,41 @@
 -- NOT RETAIL. Shunpo, 1.0.0.150 (kit remade in 1.0.0.145). Globals are the 150 file's. The blink is the 1.0.0.132 Shunpo (ShadowStep)
--- script: Katarina teleports just past the target unit, friend or foe. An enemy takes KatarinaE Effect1 (+ Coefficient x ability power)
+-- script: Katarina teleports past the target unit, friend or foe: 250 beyond the gap between the two bodies, 200 less when that point is not
+-- pathable. Riot's 1.0.0.150/151 replays (439 Shunpos on enemies): she lands 120 past the centre of a champion of radius 65, 105 of one of
+-- radius 80, 137 past a minion (48), or 80 short of it at a wall. An enemy takes KatarinaE Effect1 (+ Coefficient x ability power)
 -- magic damage. She then takes Effect2 percent less damage for 3 s (KatarinaEReduction): "reduced damage for 3 seconds" (150 tooltip,
 -- fontconfig_en_US 0.0.0.112; the 1.0.0.145 notes say the same, 20% fixed to the intended 15% in 1.0.0.146; 1.5 s only from V3.01).
 -- Sandstorm Katarina (skin 6: DesertKatarina, the seventh skin mesh of Katarina.inibin) gets the _sand variants the 150 file preloads.
 -- Riot's 1.0.0.150/151 replays: PlayAnimation "spell3" in the frame of every Shunpo cast (530 of 530), with the no-blend bit 0x80 (543 of 543).
 SelfExecuteBuildingBlocks = {
   {Function = BBPlayAnimation, Params = {AnimationName = "spell3", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = false, Lock = false}},
+}
+TargetExecuteBuildingBlocks = {
+  {Function = BBFaceDirection, Params = {TargetVar = "Owner", LocationVar = "Target"}},
+  {Function = BBDistanceBetweenObjects, Params = {DestVar = "Distance", ObjectVar1 = "Owner", ObjectVar2 = "Target"}},
+  {Function = BBMath, Params = {Src1Var = "Distance", Src1Value = 0, Src2Value = 250, DestVar = "FinalDistance", MathOp = MO_ADD}},
+  {Function = BBGetPointByUnitFacingOffset, Params = {UnitVar = "Owner", Distance = 0, DistanceVar = "FinalDistance", OffsetAngle = 0,
+    PositionVar = "TargetPos"}},
+  {Function = BBIsPathable, Params = {DestPosVar = "TargetPos", ResultVar = "Pathable"}},
+  {Function = BBIf, Params = {Src1Var = "Pathable", Value2 = false, CompareOp = CO_EQUAL}, SubBlocks = {
+    {Function = BBMath, Params = {Src1Var = "FinalDistance", Src1Value = 0, Src2Value = 200, DestVar = "FinalDistance", MathOp = MO_SUBTRACT}},
+    {Function = BBGetPointByUnitFacingOffset, Params = {UnitVar = "Owner", Distance = 0, DistanceVar = "FinalDistance", OffsetAngle = 0,
+      PositionVar = "TargetPos"}},
+  }},
+  -- Riot: the three effects name the landing point as their target point (604 of 604) and stand where she left.
   {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Owner", EffectName = "katarina_shadowStep_cas.troy", Flags = 0, EffectIDVar = "Smoke",
-    TargetObjectVar = "Target", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+    TargetObjectVar = "Owner", TargetPosVar = "TargetPos", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
     FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
   {Function = BBGetUnitPosition, Params = {UnitVar = "Owner", PositionVar = "CastPos"}},
   {Function = BBGetSkinID, Params = {UnitVar = "Owner", SkinIDVar = "KatarinaSkin"}},
   {Function = BBIf, Params = {Src1Var = "KatarinaSkin", Value2 = 6, CompareOp = CO_EQUAL}, SubBlocks = {
     {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Nothing", PosVar = "CastPos", EffectName = "katarina_shadowstep_sand_return.troy", Flags = 0,
-      EffectIDVar = "Return", TargetObjectVar = "Target", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
+      EffectIDVar = "Return", TargetObjectVar = "Owner", TargetPosVar = "TargetPos", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
       FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
   }},
   {Function = BBElse, Params = {}, SubBlocks = {
     {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Nothing", PosVar = "CastPos", EffectName = "katarina_shadowStep_return.troy", Flags = 0,
-      EffectIDVar = "Return", TargetObjectVar = "Target", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
+      EffectIDVar = "Return", TargetObjectVar = "Owner", TargetPosVar = "TargetPos", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
       FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
-  }},
-}
-TargetExecuteBuildingBlocks = {
-  {Function = BBFaceDirection, Params = {TargetVar = "Owner", LocationVar = "Target"}},
-  {Function = BBDistanceBetweenObjects, Params = {DestVar = "Distance", ObjectVar1 = "Owner", ObjectVar2 = "Target"}},
-  {Function = BBMath, Params = {Src1Var = "Distance", Src1Value = 0, Src2Value = 75, DestVar = "FinalDistance", MathOp = MO_ADD}},
-  {Function = BBGetPointByUnitFacingOffset, Params = {UnitVar = "Owner", Distance = 0, DistanceVar = "FinalDistance", OffsetAngle = 0,
-    PositionVar = "TargetPos"}},
-  {Function = BBIsPathable, Params = {DestPosVar = "TargetPos", ResultVar = "Pathable"}},
-  {Function = BBIf, Params = {Src1Var = "Pathable", Value2 = false, CompareOp = CO_EQUAL}, SubBlocks = {
-    {Function = BBMath, Params = {Src1Var = "FinalDistance", Src1Value = 0, Src2Value = 150, DestVar = "FinalDistance", MathOp = MO_SUBTRACT}},
-    {Function = BBGetPointByUnitFacingOffset, Params = {UnitVar = "Owner", Distance = 0, DistanceVar = "FinalDistance", OffsetAngle = 0,
-      PositionVar = "TargetPos"}},
   }},
   {Function = BBTeleportToPosition, Params = {OwnerVar = "Owner", CastPositionName = "TargetPos"}},
   {Function = BBGetSpellEffect, Params = {DestVar = "Percent", Effect = 2}},
@@ -50,7 +53,7 @@ TargetExecuteBuildingBlocks = {
     {Function = BBApplyDamage, Params = {AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", TargetVar = "Target", Damage = 0,
       DamageVar = "Damage", DamageType = MAGIC_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELL, PercentOfAttack = 1, SpellDamageRatio = 0, SpellDamageRatioVar = "APRatio",
       PhysicalDamageRatio = 1, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false}},
-    {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Target", PosVar = "TargetPos", EffectName = "katarina_shadowStep_tar.troy", Flags = 0,
+    {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Target", PosVar = "Target", EffectName = "katarina_shadowStep_tar.troy", Flags = 0,
       EffectIDVar = "Hit", TargetObjectVar = "Target", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
       FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
     {Function = BBIf, Params = {Src1Var = "Target", CompareOp = CO_IS_TYPE_HERO}, SubBlocks = {
