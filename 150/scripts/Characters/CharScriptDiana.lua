@@ -30,7 +30,8 @@ CharOnHitUnitBuildingBlocks = {
     { Function = BBMath, Params = { Src1Var = "Strikes", Src1VarTable = "CharVars", Src1Value = 0, Src2Value = 1, MathOp = MO_ADD, DestVarTable = "CharVars", DestVar = "Strikes" } },
     { Function = BBGetGameTime, Params = { SecondsVar = "LastStrike", SecondsVarTable = "CharVars" } },
     { Function = BBIf, Params = { Src1VarTable = "CharVars", Src1Var = "Strikes", Value2 = 2, CompareOp = CO_EQUAL }, SubBlocks = {
-      { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DianaArcReady", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Aura, Duration = 25000, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
+      -- Hidden from the buff bar, as Riot's server sent it (978 of 978 adds).
+      { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "DianaArcReady", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Aura, Duration = 25000, IsHiddenOnClient = true, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
     } },
     { Function = BBIf, Params = { Src1VarTable = "CharVars", Src1Var = "Strikes", Value2 = 3, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
       { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "Strikes", SrcValue = 0 } },
