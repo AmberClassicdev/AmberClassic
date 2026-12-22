@@ -12,18 +12,43 @@ public sealed partial class SpellSystem
     /// 0.2 s, or while an attack's windup holds the cast) sends its release before the charge buff exists; the script used to clear the
     /// release when the cast started, so that release was lost and the bow stayed drawn until the hold ran out (owner, 0.1.17: "le Q de
     /// Varus reste bloqué parfois même après relâchement"). A press while a charge already runs changes nothing.
+    /// A press held behind another spell's windup is noted when it arrives (the dispatcher's hold) and not again when it goes off
+    /// (<see cref="ReplayingHeldPress"/>): the key may have been let go in between, and clearing that release left
+    /// the bow drawn (0.1.28, Q pressed during Hail of Arrows' windup and let go before its cast frame).
     /// </summary>
-    private void NoteChargePress(Core.Entity hero, int slot)
+    internal void NoteChargePress(Core.Entity hero, int slot)
     {
-        if (slot >= ChampionSlotCount || _championDispatcher.FindModule(hero.ChampionName) is not BbChampionModule module) return;
-        var name = _championDispatcher.SpellName(hero, slot);
-        if (string.IsNullOrEmpty(name) || !_data.HasSpell(name)) return;
-        if (!_data.Spell(name).Raw.TryGetValue(Amberline.Data.InibinReader.KeyHash("SpellData*UseChargeChanneling"), out var value) ||
-            value.AsClientNumber() == 0) return;
+        if (ReplayingHeldPress || slot >= ChampionSlotCount || _championDispatcher.FindModule(hero.ChampionName) is not BbChampionModule module) return;
+        if (ChargedSpell(hero, slot) is null) return;
         var vars = module.CharVars(hero);
         if (vars["Charging"] is 1.0) return;
         vars["ChargeReleased"] = 0.0;
     }
+
+    /// <summary>
+    /// Whether the unit holds a charged shot (the buff named after its charged spell). It casts none of its other spells meanwhile: in 408 charges of
+    /// Varus in the 1.0.0.151 and 152 replays Riot's servers answered no champion spell before the release (one Flash went off), and the first spell
+    /// after it came 0.47 s later at the earliest, so the press is dropped, not kept. A cast answered inside would also make the 1.0.0.150 client drop the charge
+    /// without sending the release (0x837e20 tests that the active cast is still the charged spell).
+    /// </summary>
+    private bool HoldsCharge(Core.Entity hero)
+    {
+        for (var slot = 0; slot < ChampionSlotCount; slot++)
+            if (ChargedSpell(hero, slot) is { } name && hero.Buffs.Any(buff => string.Equals(buff.Name, name, StringComparison.OrdinalIgnoreCase))) return true;
+        return false;
+    }
+
+    // The name of the slot's spell when its record is a charged one (SpellData*UseChargeChanneling).
+    private string? ChargedSpell(Core.Entity hero, int slot)
+    {
+        var name = _championDispatcher.SpellName(hero, slot);
+        if (string.IsNullOrEmpty(name) || !_data.HasSpell(name)) return null;
+        return _data.Spell(name).Raw.TryGetValue(Amberline.Data.InibinReader.KeyHash("SpellData*UseChargeChanneling"), out var value) &&
+            value.AsClientNumber() != 0 ? name : null;
+    }
+
+    /// <summary>True while the dispatcher handles, for the second time, a press it held behind a windup (<see cref="NoteChargePress"/>).</summary>
+    internal bool ReplayingHeldPress { get; set; }
 
     /// <summary>
     /// Patch 150 (NOT RETAIL: no server source for it): a charged-cast update (<see cref="ChargePackets"/>) is handed to the hero's
