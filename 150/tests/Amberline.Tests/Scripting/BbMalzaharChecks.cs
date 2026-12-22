@@ -199,7 +199,7 @@ public static class BbMalzaharChecks
         using var match = Arena();
         var ap = match.Hero.AbilityPower;
         TestAssert.True(match.Cast(2, match.Foe), "Malefic Visions is accepted");
-        match.Advance(4.5);
+        match.Advance(4.7);     // on the match's 0.26 s pass
         var hits = HitsOn(match, "Foe");
         TestAssert.Equal(8, hits.Count, "eight ticks: one every 0.45 seconds for four seconds");
         var expected = Mitigated(CurseDamage[0] + 0.1 * ap, match.Foe.SpellBlock);
