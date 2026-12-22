@@ -199,7 +199,7 @@ public sealed partial class UtilityBrain
             _wayAt = o.Time;
             var home = Distance(me.Position, o.OwnFountain);
             var goal = _call.Stance == TeamMind.Stance.Gather && Distance(_call.Rally, me.Position) > 300.0 ? _call.Rally
-                : o.Structures.Where(s => s.Team == me.Team && !s.Dead && s.Kind == UnitKind.Turret && Distance(s.Position, o.OwnFountain) < home - 200.0 &&
+                : o.Structures.Concat(o.Points).Where(s => s.Team == me.Team && !s.Dead && s.Kind == UnitKind.Turret && Distance(s.Position, o.OwnFountain) < home - 200.0 &&
                         !foes.Any(e => Distance(e.Position, s.Position) + 300.0 < Distance(me.Position, s.Position)))
                     .OrderBy(s => Distance(s.Position, me.Position)).Select(s => (Position2?)Toward(s.Position, o.OwnFountain, 250.0)).FirstOrDefault()
                     ?? o.OwnFountain;

@@ -195,6 +195,13 @@ public sealed partial class TeamMind
             if (t.Team == _team) { if (us.Any(u => MinimalBrain.Distance(u.Position, t.Position) < reach) && theirs.Any(e => MinimalBrain.Distance(e.Position, t.Position) < reach + 200.0)) ours.Add(Turret(t)); }
             else if (theirs.Any(e => MinimalBrain.Distance(e.Position, t.Position) < reach)) foes.Add(Turret(t));
         }
+        // So does the guardian of a point held, while nobody channels it.
+        foreach (var p in o.Points)
+        {
+            if (p.Team is not (Team.Order or Team.Chaos) || p.AttackDamage <= 0.0 || ours.Concat(foes).Any(f => f.Turret)) continue;
+            var side = p.Team == _team ? theirs : us;
+            if (side.Any(u => MinimalBrain.Distance(u.Position, p.Position) < 700.0 && u.Capturing != p.Id)) (p.Team == _team ? ours : foes).Add(Turret(p));
+        }
         var now = Judge(ours, foes);
         var coming = others.Where(m => !m.Recalling && m.HealthFraction > 0.35)
             .Select(m => (Mate: m, Eta: Math.Max(0.5, Walk(m.Position, at) - 600.0) / Math.Max(200.0, m.MoveSpeed)))
