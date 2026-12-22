@@ -6,13 +6,16 @@
 -- binds them to her).
 -- The LuluW record is an instant cast (SpellData Flags bit 2): the client does not play its AnimationName (Spell2) by itself, so the
 -- script plays it at the cast, unlocked and blended (Riot's own 1.0.0.150/151 replays: PlayAnimation of the record's clip in the CastSpellAns's frame; RiotZed 4.17 traffic too).
-SelfExecuteBuildingBlocks = {
-  {Function = BBPlayAnimation, Params = {AnimationName = "Spell2", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = true, Lock = false}},
-}
 TargetExecuteBuildingBlocks = {
   { Function = BBGetSlotSpellInfo, Params = { DestVar = "Level", SpellSlotValue = 1, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
       OwnerVar = "Owner", Function = GetSlotSpellLevel } },
   { Function = BBIf, Params = { Src1Var = "Owner", Src2Var = "Target", CompareOp = CO_SAME_TEAM }, SubBlocks = {
+    -- On an ally only: the clip, and the blended unlock on her pass at least half a second later (Riot's 1.0.0.150/151 servers: 0x28 0.52 to
+    -- 0.76 s after the cast, 120 of 126). On an enemy LuluWTwo's own windup draws the clip on the client and neither is sent (62 of 62).
+    { Function = BBPlayAnimation, Params = { AnimationName = "Spell2", ScaleTime = 0, TargetVar = "Owner", Loop = false, Blend = true, Lock = false } },
+    { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "UnlockAnimation", BuffAddType = BUFF_REPLACE_EXISTING,
+        StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 0.5, BuffVarsTable = "NextBuffVars",
+        TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
     { Function = BBSpellEffectCreate, Params = { EffectName = "lulu_w_cast_ally-audio.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN,
         SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false,
         UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Sound" } },

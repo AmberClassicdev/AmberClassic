@@ -203,17 +203,18 @@ public sealed partial class SpellSystem
     // BuildingBlocksBase.luaobj of 1.0.0.150, function 92: track = track + period, one run per call) has no drift of its own: the
     // drift of the periodics is the pass's. The old line advanced by whole intervals from the last one and alternated 7 and 8 steps
     // (0.233/0.267 s): a 0.25 s buff re-added on it was still alive one time in two.
-    // Riot spreads the units over the interval: a unit made during the game takes its first pass 0 to 0.27 s after its creation, evenly
-    // (replays, delay from the cast: Noxious Blast's poison 0.50 to 0.77 s, Pillar of Flame's hit 0.77 to 1.03 s, Twilight Shroud's first
-    // buffs 0.25 to 0.50 s, each flat over its range), where one fixed delay would give a single value.
+    // Riot gives a unit made during the game its first pass anywhere inside one interval of its creation, evenly spread, not one interval after
+    // (150/151 replays, 21 December 2026): Cannon Barrage's cube slows for the first time 0.01 to 0.25 s after it appears (29 casts), and Leona's
+    // Solar Flare, a 0.5 s buff on a cube, falls 0.48 to 0.77 s after the cast frame (55 casts). Always one interval gave 0.27 and 0.53 each time.
     // Batch 256: a bound non-champion unit (Bb.BbUnitCharacterModule) steps its own line here too, and forgets it when unbound.
     internal bool StepSelfUpdate(Entity unit)
     {
         // A hero is there from the game's start and takes its first pass at once; a unit made during the game (a minion, a ward, a
-        // placemarker cube, a pet) takes it on one of the steps of the interval, drawn from its net id.
+        // placemarker cube, a pet) somewhere inside its first interval. Where, Riot's replays do not tell (an even spread); here the netId picks it
+        // (multiples of the golden ratio spread evenly), so a match plays the same way twice.
         if (!_updateLines.TryGetValue(unit, out var line))
             _updateLines.Add(unit, line = new UpdateLine
-                { NextAt = unit.UnitType == UnitType.Hero ? _time : _time + FirstPassStep(unit.NetId) / 30.0 });
+                { NextAt = unit.UnitType == UnitType.Hero ? _time : _time + FirstPassShare(unit.NetId) * Bb.BbSelfUpdate.Interval });
         line.SteppedAt = _time;
         line.Due = _time + 1e-9 >= line.NextAt;
         if (line.Due) line.NextAt = _time + Bb.BbSelfUpdate.Interval;
@@ -222,8 +223,7 @@ public sealed partial class SpellSystem
         return line.Due;
     }
 
-    /// <summary>The step of a new unit's first pass, 0 to 7, spread evenly over consecutive net ids (golden-ratio hash) and the same on every run.</summary>
-    internal static int FirstPassStep(uint netId) => (int)(unchecked(netId * 2654435769u) >> 29);
+    private static double FirstPassShare(uint netId) => netId * 0.6180339887498949 % 1.0;
 
     internal void ForgetSelfUpdate(Entity unit) => _updateLines.Remove(unit);
 
@@ -618,22 +618,18 @@ public sealed partial class SpellSystem
         hero.AutoAttackResumeAt = 0.0;
         hero.CastPostponedOrder = null;
         _scriptAttackOrders.Remove(hero.NetId);
-        StopCastGesture(hero);   // also sends a held unlock (batch 912)
+        StopCastGesture(hero);
         if (hero.PendingCast is not null) hero.PendingCast = null;
         // Every fresh order is the stop source Move/Attack of a running script channel (Janna's Monsoon).
         _championHooks.CancelChannel(hero, "order");
     }
 
-    // The cast clip of a windup child cast (Ezreal Q/W, Sivir Q, Blitzcrank Q) outlasts its 0.25 s
-    // uncancellable windup. The stock client refuses Stop during that windup
-    // (the cancel-blocked check), so only a later order cuts the clip;
-    // that keeps the hero from sliding in it (playtest #7/#22).
+    // 1.0.0.150: a cast's clip is the client's to end. The 132 server cut it with a stop (0x2B) at the first order after the windup (playtest
+    // #7/#22: Ezreal Q/W, Sivir Q, Blitzcrank Q); Riot's 150/151 servers never do: no 0x28 after 2362 Mystic Shot, 356 Rocket Grab, 252 Spiral
+    // Blade, 260 Barrel Roll, 189 Smoke Screen, 105 Final Spark and 49 Void Ooze missiles.
     internal void StopCastGesture(Entity hero)
     {
-        ReleaseHeldUnlock(hero);
-        if (!hero.CastClipActive || SpellWindup.IsWindingUp(hero)) return;
-        hero.CastClipActive = false;
-        if (_effects.IsReferenceReady(hero)) _effects.StopAnimation(hero);
+        if (!SpellWindup.IsWindingUp(hero)) hero.CastClipActive = false;
     }
 
     /// <summary>
@@ -648,27 +644,6 @@ public sealed partial class SpellSystem
         if (!hero.AnimationLocked || hero.ForcedMove is not null) return;
         foreach (var buff in hero.Buffs.Where(buff => string.Equals(buff.Name, "UnlockAnimation", StringComparison.Ordinal)).ToArray())
             if (buff.Slot >= 0) _buffs.Remove(hero, buff.Slot);
-        // The unlock that buff ran may have been held (batch 912): the cast's gesture still needs the client's lock gone first.
-        ReleaseHeldUnlock(hero);
-    }
-
-    /// <summary>
-    /// Batch 912 (owner, 19 November 2026: "After using Ahri W it cancels the animation after ~0.5s"): units whose timed unlock
-    /// (the <c>UnlockAnimation</c> buff's <c>BBUnlockAnimation</c>) was held while their scripted clip still plays, with the clip's end
-    /// (<see cref="Bb.BbNativeHandlers"/>). The 132 client has no 0x2B that releases a lock and keeps the clip (every flag combination stops it,
-    /// client runs of batch 912), so the stop goes out with the first thing that needs the lock gone: an order, a cast or a scripted play. A
-    /// unit nothing interrupts plays the clip to its end, when the client's lock goes with it. Reconstruction: the 2011 Ahri spotlight shows
-    /// Fox-Fire's whole spin while she stands; the retail server's unlock is server code.
-    /// </summary>
-    private readonly Dictionary<uint, double> _heldUnlocks = new();
-
-    internal void HoldUnlock(Entity unit, double clipEnd) => _heldUnlocks[unit.NetId] = clipEnd;
-
-    /// <summary>Sends a held unlock's stop (0x2B) before whatever needs the client's lock gone; nothing once the clip has ended.</summary>
-    internal void ReleaseHeldUnlock(Entity unit)
-    {
-        if (!_heldUnlocks.Remove(unit.NetId, out var clipEnd) || _time >= clipEnd) return;
-        if (_effects.IsReferenceReady(unit)) _effects.StopAnimation(unit, blend: true);
     }
 
     public void Tick(double dt)

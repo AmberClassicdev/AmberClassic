@@ -37,16 +37,16 @@ public static partial class ChampionLiveRegressionChecks
             // installs its mark like any other, and the recipient's death retires it in the same beat
             // (MatchGameplayHooks.RecipientDeathMarks). The hand-written path ran from OnBasicAttackHit, after Health
             // reached zero, and skipped the fresh mark on a fatal hit.
-            // Batch 389: on a fatal hit the mark's add and the death's removal share the flush, so the pair coalesces and neither reaches the
-            // client (ReplicationDelivery.CoalescesBuffPair); the server still installs the mark and retires it with its recipient.
-            TestAssert.Equal(!lethal, packets.Any(packet => IsBuffAdd(packet, target, "OdinLightbringer")),
-                $"{team}/{itemId}/{lethal}: the mark's add reaches the client only when the hit is not fatal");
+            // 1.0.0.150 (21 December 2026): on a fatal hit the mark's add and the death's removal share the flush and both reach the client, as in
+            // Riot's replays (ReplicationDelivery.CoalescesBuffPair).
+            TestAssert.True(packets.Any(packet => IsBuffAdd(packet, target, "OdinLightbringer")),
+                $"{team}/{itemId}/{lethal}: the mark's add reaches the client");
             if (lethal)
             {
                 TestAssert.False(target.Alive);
                 AssertNoLightbringerSight(runtime, team, target);
-                TestAssert.False(packets.Any(packet => IsLightbringerRemoval(packet, target)),
-                    "the coalesced pair sends no deactivation either");
+                TestAssert.True(packets.Any(packet => IsLightbringerRemoval(packet, target)),
+                    "the death's removal follows the mark's add");
                 TestAssert.True(runtime.Combat.RespawnImmediately(target));
                 AssertNoLightbringerSight(runtime, team, target);
                 continue;

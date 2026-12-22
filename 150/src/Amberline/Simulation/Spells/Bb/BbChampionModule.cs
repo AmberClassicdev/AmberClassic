@@ -1001,7 +1001,7 @@ public sealed class BbChampionModule : IChampionSpellModule
             system.Effects.HoldCastHooks(hero, hooksMark);
         }
         // Reconstruction (owner playtest 25 September 2026, #7 and #22): a child cast with a cast time of its own plays its clip (Mystic Shot's,
-        // Spiral Blade's), which outlasts that cast time: the first order after the cast frame stops it (Entity.CastClipActive, SpellSystem.CancelOrder).
+        // Spiral Blade's), which outlasts that cast time: the client ends it (SpellSystem.StopCastGesture).
         // A child that carries the force-casting bit (Yorick's three summons) gets a SpellCaster on the client (its cast routine), which owns the
         // winddown as it does for a slot spell; the children of the playtest (Ezreal, Sivir, Blitzcrank: the script passes ForceCastingOrChannelling false) run
         // at once with no SpellCaster, so the clip is the server's to cut (Reconstruction; the F4 decision of 27 September for Yorick's W is kept).
