@@ -120,13 +120,15 @@ public sealed partial class CombatService
     }
 
     // Owner decision 27 Sept 2026: edge-to-edge gameplay radii, no start slack.
-    // Turret.lua delegates to unrecovered native gates; its indicator/data do
-    // not establish edge geometry. Preserve turret-as-attacker admission.
-    public static double AttackReach(Entity attacker, Entity target) =>
-        attacker.UnitType == UnitType.Turret
-            ? FountainSightCap(attacker, attacker.AttackRange + target.Radius +
-                (target.UnitType is UnitType.Turret or UnitType.Structure ? attacker.Radius : 3.0))
-            : attacker.AttackRange + attacker.CombatRadius + target.CombatRadius;
+    // 1.0.0.150: a turret too. Riot's 151 replays (22 800 shots of Summoner's Rift turrets): the farthest shots start at 750 plus the turret's
+    // 88.4 plus the target's gameplay radius: 886 on the 48 of a minion (measured 885 to 890), 903 on the 65 of a champion (905), 918 on an 80
+    // (920). The rule before (the target's pathing radius and 3) gave about 790 with the shipped 750, so turrets held their fire inside their
+    // circle; the range of 800 that stood in for it (17 December 2026) is gone with it (TurretRules).
+    public static double AttackReach(Entity attacker, Entity target)
+    {
+        var reach = attacker.AttackRange + HitRadius.Of(attacker) + HitRadius.Of(target);
+        return attacker.UnitType == UnitType.Turret ? FountainSightCap(attacker, reach) : reach;
+    }
 
     // Reconstruction (owner decision, 26 October 2026: "the laser range limited by the perception bubble radius"): the fountain shrine
     // reaches only what its own perception bubble covers, centre to centre: the shrine character's PerceptionBubbleRadius (absent from
