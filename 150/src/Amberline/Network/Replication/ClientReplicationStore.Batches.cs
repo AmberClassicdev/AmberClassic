@@ -54,6 +54,7 @@ public sealed partial class ClientReplicationStore
         if (hold && HoldRoute(packet)) return [];
         // Any other packet: the routes held before it go first, so nothing is reordered around them.
         var routes = DrainRoutes();
+        NoteTeleport(packet.Plaintext.Span);
         if (_held.Count == 0 || hold && !_sendHeldFirst)
         {
             _sendHeldFirst = false;
@@ -74,6 +75,7 @@ public sealed partial class ClientReplicationStore
     /// </summary>
     public IReadOnlyList<PlaintextPacket> TakeBatch(double now, bool force = false)
     {
+        _routeClock = now;
         var routes = DrainRoutes();
         if (!force && now - _lastBatch < BatchInterval - 1e-6) return routes;
         _lastBatch = now;
@@ -90,6 +92,7 @@ public sealed partial class ClientReplicationStore
     {
         _routes.Clear();
         _routeSync = 0;
+        _teleports.Clear();
         _held.Clear();
         _heldOrder.Clear();
         _heldReferences.Clear();
