@@ -104,10 +104,13 @@ public static partial class ChampionLiveRegressionChecks
             using var match = new Match("Vayne", team, extraEnemy: true);
             var runtime = match.Runtime; var vayne = match.Hero(0); var target = match.Hero(1);
             LearnSilverBolts(match, vayne);
+            // Two attacks land in two steps: in one step the second would remove the first ring before it is sent.
             for (var hit = 0; hit < 2; hit++)
+            {
                 TestAssert.True(runtime.Combat.ApplyHit(vayne.NetId, target.NetId, 1,
                     DamageType.True, DamageSourceKind.Basic));
-            runtime.Delivery.Flush();
+                runtime.Delivery.Flush();
+            }
             foreach (var capture in match.Captures)
                 foreach (var hash in new[] { 0x01F8CFB1u, 0x01F8CFB2u })
                 {
