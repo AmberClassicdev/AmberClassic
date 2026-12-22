@@ -191,6 +191,11 @@ internal sealed class BbSpellHost : IBbHost
         }
     }
 
+    /// <summary>The live effects a table owns (<see cref="OwnEffect"/>) and still names in one of its variables.</summary>
+    internal uint[] HeldEffects(BbTable vars) => _ownedEffects.TryGetValue(vars, out var ids)
+        ? ids.Where(id => !KilledEffects.Contains(id) && vars.Entries.Any(entry => entry.Value is double held && held == id)).ToArray()
+        : [];
+
     // The InstanceVars of the channels and buff stacks this host still runs (an ended instance has left both collections).
     private IEnumerable<BbTable> LiveInstanceTables() =>
         Channels.Active.Select(channel => channel.InstanceVars)
