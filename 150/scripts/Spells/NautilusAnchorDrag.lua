@@ -8,10 +8,10 @@
 -- Presentation and pulls, from the 150 files and RiotZed's notes of Riot's 4.17 server (kit.nautilus.q-traffic, q-pull-traffic,
 -- q-hold-traffic, q-animation-traffic), where the 150 stubs name the same buffs and effects: while the anchor flies Nautilus neither
 -- moves nor attacks and holds the clip Spell1_idle (NautilusFacingFix carries both here); when it lands he plays Spell1_dash. On an enemy
--- the two are pulled to 75 units apart, at the point and the speeds fitted on Riot's 1.0.0.150/151 replays (NautilusAnchorDragMissile.lua); on
+-- the two are pulled to 75 units apart, at the point and the speeds fitted on Riot's 1.0.0.151 replays (NautilusAnchorDragMissile.lua); on
 -- terrain Nautilus goes to the wall at 1600. The chain (nautilus_q_mis_tar_base.troy, from the anchor to his right hand) and the dust trail last for the pull, and
 -- when it ends the enemy is thrown back a little (NautilusMinorKnockAway).
--- The throw has its own cast time, 0.25 s: Riot's 1.0.0.150/151 servers sent the missile's cast answer with that windup beside the spell's own
+-- The throw has its own cast time, 0.25 s: Riot's 1.0.0.151 servers sent the missile's cast answer with that windup beside the spell's own
 -- (74 of 74), the clip Spell1_idle 0.23 to 0.26 s after the cast and no hit before 0.33 s. Ours threw at the cast.
 SelfExecuteBuildingBlocks = {
   { Function = BBGetCastSpellTargetPos, Params = { DestVar = "TargetPos" } },
@@ -21,6 +21,7 @@ SelfExecuteBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVar = "Scanning", SrcValue = 1 } },
   { Function = BBSetVarInTable, Params = { DestVar = "AnchorWall", DestVarTable = "CharVars", SrcValue = 0 } },
   { Function = BBSetVarInTable, Params = { DestVar = "AnchorHit", DestVarTable = "CharVars", SrcValue = 0 } },
+  { Function = BBSetVarInTable, Params = { DestVar = "AnchorThrown", DestVarTable = "CharVars", SrcValue = 0 } },
   { Function = BBWhile, Params = { Src1Var = "Scanning", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
     { Function = BBMath, Params = { Src1Var = "Step", Src1Value = 0, Src2Value = 25, DestVar = "Step", MathOp = MO_ADD } },
     { Function = BBIf, Params = { Src1Var = "Step", Src2Var = "Range", CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
@@ -50,14 +51,14 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetCanAttack } },
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetCanMove } },
   { Function = BBRequireVar, Params = { RequiredVar = "PullSpeed", RequiredVarTable = "InstanceVars" } },
-  -- Unlocked, no blend: Riot's 1.0.0.150/151 servers send Spell1_dash with flags 0x80 only (34 of 34), then one stop at the end.
+  -- Unlocked, no blend: Riot's 1.0.0.151 servers send Spell1_dash with flags 0x80 only (34 of 34), then one stop at the end.
   { Function = BBPlayAnimation, Params = { AnimationName = "Spell1_dash", TargetVar = "Owner", ScaleTime = 1.5, Lock = false, Blend = false, Loop = false } },
   { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "Destination", Speed = 0, SpeedVar = "PullSpeed", SpeedVarTable = "InstanceVars", Gravity = 0, MoveBackBy = 0,
       MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER, MovementOrdersFacing = FACE_MOVEMENT_DIRECTION,
       IdealDistance = 0 } },
 }
 OnBuffDeactivateBuildingBlocks = {
-  -- One stop without a clip name (flags 2): Riot's 150/151 servers end the drag with that packet alone (33 of the 36 drags of the replays).
+  -- One stop without a clip name (flags 2): Riot's 1.0.0.151 server end the drag with that packet alone (33 of the 36 drags of the replays).
   { Function = BBUnlockAnimation, Params = { OwnerVar = "Owner", Blend = false } },
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Chain", EffectIDVarTable = "InstanceVars" } },
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Dust", EffectIDVarTable = "InstanceVars" } },
