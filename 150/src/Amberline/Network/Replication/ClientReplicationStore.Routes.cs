@@ -42,6 +42,43 @@ public sealed partial class ClientReplicationStore
 
     public long RouteGroups { get; private set; }
 
+    /// <summary>
+    /// How long after a teleport the unit's routes carry its teleport flag and id (match seconds). Riot's 1.0.0.150 player replays
+    /// (14aa14e8, 5f6e5c45): every hero route within 0.1 s of a teleport has the flag and the teleport's id (23 of 23 and 5 of 5), fewer and
+    /// fewer after that, most of them gone within a second, as if the server stopped at the client's acknowledgement. Reconstruction: the
+    /// fixed second; this server does not read that acknowledgement.
+    /// <para>
+    /// Why it matters: a plain route that reaches the client together with the teleport undoes its jump, and the model slides from where it
+    /// was, through walls (seen in the 1.0.0.150 client, 22 December 2026; a Discord report on Fiddlesticks' Crowstorm). A unit that walked
+    /// when it cast gets both in one step: the teleport, then the walk it takes up again. The same route with the flag does not slide.
+    /// An id the client already has does nothing, so repeating it is safe, and it stands in for a teleport packet that a later route overtook.
+    /// </para>
+    /// </summary>
+    public const double TeleportFlagSeconds = 1.0;
+
+    private readonly Dictionary<uint, (byte Id, double Until)> _teleports = new();
+    private double _routeClock;
+
+    // A teleport sent to this client (VisionPackets.Teleport: one flagged one-point entry, or two when it is staged; the last id counts).
+    private void NoteTeleport(ReadOnlySpan<byte> bytes)
+    {
+        const int header = 11, entry = 13;
+        if (bytes.Length < header + entry || bytes[0] != VisionPackets.TeleportOpcode || (bytes.Length - header) % entry != 0) return;
+        for (var at = header; at < bytes.Length; at += entry)
+        {
+            if (BinaryPrimitives.ReadUInt32LittleEndian(bytes[at..]) != 0x10001) return;
+            _teleports[BinaryPrimitives.ReadUInt32LittleEndian(bytes[(at + 4)..])] = (bytes[at + 8], _routeClock + TeleportFlagSeconds);
+        }
+    }
+
+    private byte? TeleportOf(uint netId)
+    {
+        if (!_teleports.TryGetValue(netId, out var teleport)) return null;
+        if (_routeClock <= teleport.Until) return teleport.Id;
+        _teleports.Remove(netId);
+        return null;
+    }
+
     private bool HoldRoute(PlaintextPacket packet)
     {
         if (RouteBounds is not { } bounds) return false;
@@ -96,7 +133,7 @@ public sealed partial class ClientReplicationStore
         var references = new List<LeaguePacketEntityReference>(routes.Length);
         foreach (var (netId, points) in routes)
         {
-            VisionPackets.WriteWaypointEntry(writer, netId, points, bounds);
+            VisionPackets.WriteWaypointEntry(writer, netId, points, bounds, TeleportOf(netId));
             references.Add(new LeaguePacketEntityReference(LeaguePacketEntityRole.Hero, netId));
         }
         writer.Flush();
