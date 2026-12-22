@@ -37,14 +37,25 @@ internal static partial class PlayerInstallWindow
             exception => PlayerInstall.Log(profile, "language pack: " + exception)) && GameLanguagePack.FindNewestRelease(game, choice.Locale) is not null;
     }
 
-    /// <summary>Downloads the autumn and winter rifts (<see cref="RiftScenePack"/>) in the same window; true when both are in the game folder afterwards.</summary>
+    /// <summary>
+    /// Downloads the autumn and winter rifts (<see cref="RiftScenePack"/>) in the same window; true when both are in the game folder afterwards. After a
+    /// failure or a Cancel a dialog says what the player goes without and offers another try; the start goes on when it is closed.
+    /// </summary>
     internal static bool FetchRiftScenes(string game)
     {
         var profile = PlayerProfile.Current();
         var work = Path.Combine(profile.PlayerFolder, "map-packs");
-        return Download("Maps", "Downloading the Autumn and Winter maps…", "Maps download", "Stops the download; the next start asks again.",
-            (report, stop) => RiftScenePack.EnsureAsync(game, work, report, stop, text => PlayerInstall.Log(profile, text)),
-            exception => PlayerInstall.Log(profile, "map pack: " + exception)) && RiftScenePack.Installed(game);
+        while (true)
+        {
+            var why = "";
+            void Log(string text) => PlayerInstall.Log(profile, why = text);
+            if (Download("Maps", "Downloading the Autumn and Winter maps…", "Maps download", "Stops the download; the next start asks again.",
+                    (report, stop) => RiftScenePack.EnsureAsync(game, work, report, stop, Log), exception => Log("map pack: " + exception.Message)) &&
+                RiftScenePack.Installed(game)) return true;
+            if (!AskTryAgain(new("Maps", "The Autumn and Winter maps were not downloaded.",
+                    "Do not join a game on these two maps: it cannot load on this PC. The other maps work. Close this window to play; the next start asks again.",
+                    why, null))) return false;
+        }
     }
 
     /// <summary>A small window with a bar and Cancel, on its own Windows thread, while <paramref name="work"/> runs; its result.</summary>
