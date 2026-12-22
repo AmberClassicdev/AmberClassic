@@ -36,12 +36,20 @@ internal sealed partial class BbNativeHandlers
     /// ends here, aimed at <c>AimVar</c> (the cast answer flagged isEndCharge, <see cref="Network.Protocol.SpellPackets.CastSpellAnswerEndCharge"/>).
     /// Varus's Piercing Arrow (150/scripts) calls it at the release, after the arrow: Riot's 1.0.0.151 servers sent it there, and the 1.0.0.150
     /// client keeps the bow drawn and its cast bar up until it comes. The shipped scripts have no charged spell and no such block.
+    /// <c>Failed = true</c>: the charge ended without a shot (the hold ran out, a stun, a silence, a taunt); Riot's servers sent the unit's stop (0x33 on the 150
+    /// wire) and no such answer.
     /// </summary>
     private void EndChargeCast150(BbCall call)
     {
         var owner = Unit(call, "OwnerVar");
+        if (owner is null) return;
+        if (Flag(call, "Failed", false))
+        {
+            if (Spells.Effects.IsReferenceReady(owner)) Spells.Effects.SendStopAttack(owner);
+            return;
+        }
         var aim = PositionOf(PositionOperand(call, "AimVar"));
-        if (owner is null || aim is null) return;
+        if (aim is null) return;
         Spells.Effects.SendEndChargeCast(owner, (int)Sum(call, "SlotNumber"), aim.Value);
     }
 

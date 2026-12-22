@@ -510,6 +510,7 @@ public sealed partial class SpellSystem
         }
         if (req.Slot == RecallSlot) return HandleRecall(hero, now);
         if ((uint)req.Slot >= ChampionSlotCount) return false;
+        if (HoldsCharge(hero)) return false;
         NoteChargePress(hero, req.Slot);
         var validation = CanCast(hero, req.Slot, req.TargetNetId, req.Position, now, req.EndPosition);
         if (!validation.Allowed || moving)
