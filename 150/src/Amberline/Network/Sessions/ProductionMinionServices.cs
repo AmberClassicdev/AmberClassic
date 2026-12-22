@@ -44,7 +44,9 @@ internal sealed class ProductionMinionPacketSink : IMinionPacketSink
         Func<IEnumerable<Entity>>? minions = null, Func<long>? routeSync = null)
     { _navigation = navigation; _delivery = delivery; _sync = sync;
       _fidelityTrace = fidelityTrace; _movementTrace = movementTrace; _clock = clock;
-      _minions = minions; _routeSync = routeSync; }
+      _minions = minions; _routeSync = routeSync;
+      // A Chaos lane minion's first route reaches its clients inside its creation: its 2 s refresh starts there, as an Order one's does.
+      _delivery.CreatedWithRoute += minion => NoteRoute(minion, minion.Waypoints.Prepend(minion.Position).ToArray()); }
 
     public bool IsReferenceReady(Entity minion) => minion.Created;
     public bool TryGetClientPosition(Entity minion, out Position2 position)
@@ -99,6 +101,15 @@ internal sealed class ProductionMinionPacketSink : IMinionPacketSink
             HoldOrder(minion, waypoints, syncId, reason);
             return;
         }
+        // While the match makes up for a pause (ReplicationDelivery.CatchingUp), a new march waits for the steps still owed and then starts
+        // where the minion stands. The clients never stopped walking: sent now, it would put the minion back by the time the match is late,
+        // and the next route would put it forward again. A stop goes at once, waiting would only take the clients farther past it.
+        if (_delivery.CatchingUp && waypoints.Count > 1)
+        {
+            HoldOrder(minion, waypoints, syncId, reason, late: true);
+            return;
+        }
+        _held.RemoveAll(order => ReferenceEquals(order.Minion, minion));
         SendNow(minion, waypoints, syncId, reason);
     }
 
@@ -115,7 +126,7 @@ internal sealed class ProductionMinionPacketSink : IMinionPacketSink
     // real-client captures of 17 October 2026), so an order issued while the minion's own forced move runs waits for the move's wire end.
     // The AI decides on the script's schedule (OnCanMove at the status end); only the packet waits, and the route starts where the dash lands.
     private readonly List<HeldOrder> _held = new();
-    private sealed record HeldOrder(Entity Minion, Position2[] Waypoints, long SyncId, string Reason);
+    private sealed record HeldOrder(Entity Minion, Position2[] Waypoints, long SyncId, string Reason, bool Late);
     // Batch 225 follow-up (batch 211's rule): the stock client replaces a dash with the first 0xC1 it receives, and the dash ends
     // at its wire end, the start plus the announced path's length over the speed. The server can complete a move a few
     // milliseconds before that, so an order waits for the later of the completion and the wire end. The wire end is sighted
@@ -141,10 +152,10 @@ internal sealed class ProductionMinionPacketSink : IMinionPacketSink
     private double WireEndOf(Entity minion) =>
         _wireEnds.TryGetValue(minion.NetId, out var end) ? end : double.NegativeInfinity;
 
-    private void HoldOrder(Entity minion, IReadOnlyList<Position2> waypoints, long syncId, string reason)
+    private void HoldOrder(Entity minion, IReadOnlyList<Position2> waypoints, long syncId, string reason, bool late = false)
     {
         _held.RemoveAll(order => ReferenceEquals(order.Minion, minion));
-        _held.Add(new HeldOrder(minion, waypoints.ToArray(), syncId, reason));
+        _held.Add(new HeldOrder(minion, waypoints.ToArray(), syncId, reason, late));
     }
 
     public void FlushHeldOrders()
@@ -158,13 +169,15 @@ internal sealed class ProductionMinionPacketSink : IMinionPacketSink
         {
             if (order.Minion.Alive && order.Minion.ForcedMove is { Completed: false }) return false;
             if (order.Minion.Alive && now + 1e-9 < WireEndOf(order.Minion)) return false;
+            if (order.Minion.Alive && order.Late && _delivery.CatchingUp) return false;
             due.Add(order);
             return true;
         });
         foreach (var order in due)
         {
             if (!order.Minion.Alive) continue;
-            var route = order.Waypoints.ToArray();
+            // The minion walked a late march while it was held: what is left of it goes out.
+            var route = order.Late ? order.Minion.Waypoints.Prepend(order.Minion.Position).ToArray() : order.Waypoints.ToArray();
             if (route.Length > 0) route[0] = order.Minion.Position;
             SendNow(order.Minion, route, order.SyncId, order.Reason);
         }
@@ -191,7 +204,9 @@ internal sealed class ProductionMinionPacketSink : IMinionPacketSink
 
     private void RefreshLaneRoutes()
     {
-        if (_clock is null || _routeSync is null || _laneRoutes.Count == 0) return;
+        // A repeat tells the clients nothing new; sent while the match makes up for a pause it would only pull the minion back, then
+        // forward again at the next one (800 ms late: 260 units). It goes out once the match has caught up.
+        if (_clock is null || _routeSync is null || _laneRoutes.Count == 0 || _delivery.CatchingUp) return;
         var now = _clock();
         List<Entity>? due = null;
         List<uint>? gone = null;
