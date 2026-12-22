@@ -1702,6 +1702,9 @@ public sealed partial class UtilityBrain : IBrain
         // laner that spends most of its recent time backing off (8 s of the last 20) below 55% goes home to heal and shop.
         else if (!o.Jungler && o.Lanes.Count == 3 && InLaningPhase(o) && _retreatHeat >= 8.0)
             healAt = 0.55;
+        // The lane phase over, a bot too hurt for the team's sieges and fights (0.4, as the team's mind counts it) goes home at once rather than
+        // hang about its lane until it is under 30%.
+        else if (Minded(o) && !o.Mind!.Laning && o.Map != CrystalScar) healAt = 0.4;
         // An objective trip waits for no mana trip; a lost turret defence commits to the ordinary trip home.
         // Sundial RiftPolicy::sustain: a shopping trip with 1300 gold and a purchase to make, 35 s after the last trip (not on an
         // objective trip, nor holding Baron's buff).
@@ -1739,6 +1742,9 @@ public sealed partial class UtilityBrain : IBrain
             o.Enemies.Any(e => !e.Dead && Distance(e.Position, mate.Position) < 1000.0);
         // Game 625 at 24:30: no shopping trip in a siege (Sieging: an enemy turret with its side's wave at it, over half health).
         if (shopping && !outOfMana && Sieging(o)) shopping = false;
+        // Nor on the way to a structure or a boss the team goes for: the gold is as good after it.
+        if (shopping && !outOfMana && hp >= 0.4 && Minded(o) && _errand.Kind is TeamMind.Errand.Press or TeamMind.Errand.Boss &&
+            Distance(_errand.At, me.Position) < 4000.0) shopping = false;
         if (_rest == Rest.Lane && !home && (withdraw || hp < healAt || shopping) && !(partnerFighting && hp >= 0.35))
         {
             _events.Add(new TeamEvent("recall", 0, 0, me.Position));
