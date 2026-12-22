@@ -902,15 +902,23 @@ internal sealed class BbBuffRuntime
     internal uint WirePackageOverride150 { get; set; }
 
     /// <summary>
-    /// 1.0.0.150: a renewing or replacing add meets a buff of its name that ran out and still waits for its holder's pass, and renews it. The
+    /// 1.0.0.150: a renewing, replacing or stacking add meets a buff of its name that ran out and still waits for its holder's pass, and renews it. The
     /// units take their pass in the order of their net ids, so whether an aura finds the lapsed buff is a matter of that order. Riot's 150 to 152
     /// replays, Sona's three auras (0.25 s, every 0.26 s) on allies: holder before her, 25 024 remove-and-add pairs and 78 renewals; holder
     /// after her, 0 pairs and 31 582 renewals. HecarimDefileLifeLeech alike: 378 and 0, 0 and 625. A buff its own holder renews on its pass
     /// is kept (RenektonRageReady, 8 900 renewals and 4 pairs), as is one on a unit whose pass falls at another time (a minion's). Ours ended the
     /// lapsed buff before every such add, so RenektonRageReady left and came back every other pass.
+    /// An ammo buff (BUFF_AmmoStack) is renewed under every add type: its timer's end recharges it on the pass and never ends it
+    /// (BuffLifecycle.ContinueAmmo). The packet met there in the 150/151 replays: 1 076 count packets (0x1C) and 38 removes over seven buffs,
+    /// MissileBarrage 159 and 0, AkaliShadowDance 140 and 5. Ours took Missile Barrage's icon off and put it back at each new rocket.
+    /// A stacking add that renews (BUFF_STACKS_AND_RENEWS) meets it too and raises its count, as on a live buff: DariusHemo 1 to 2 (15 of 17),
+    /// GatlingDebuff (16 of 17), EzrealRisingSpellForce (19 of 19, 4 to 5 among them), JaxRelentlessAssaultAS (17 of 17), MissFortunePassiveStack
+    /// (5 of 5). Ours dropped the stacks and started again at one.
     /// </summary>
-    private static bool MeetsLapsed(BbBuffRequest request) =>
-        (BbBuffAddType)request.AddType is BbBuffAddType.BUFF_RENEW_EXISTING or BbBuffAddType.BUFF_REPLACE_EXISTING;
+    internal static bool MeetsLapsed(BbBuffRequest request) =>
+        ServerBuffType(request.ScriptBuffType) == BuffType.AmmoStack ||
+        (BbBuffAddType)request.AddType is BbBuffAddType.BUFF_RENEW_EXISTING or BbBuffAddType.BUFF_REPLACE_EXISTING or
+            BbBuffAddType.BUFF_STACKS_AND_RENEWS;
 
     public BuffState? Add(BbBuffRequest request, ICollection<BuffState>? landed = null)
     {
@@ -938,7 +946,7 @@ internal sealed class BbBuffRuntime
         }
         var services = _host.Spells.Buffs;
         // 1.0.0.150 (Riot 150 replays): a buff of this name that ran out and waits for its holder's pass ends before this add, so the add
-        // is a new one (remove 0x79 then add 0xB4 in the same frame), but for the renewing and replacing adds (MeetsLapsed).
+        // is a new one (remove 0x79 then add 0xB4 in the same frame), but for the adds that renew it (MeetsLapsed).
         var meetsLapsed = MeetsLapsed(request);
         if (!meetsLapsed) services.EndLapsed(request.Target, request.Name);
         // The buff's own script: the closure's, else the shipped Spells/<name>.luaobj. The summoner spells name buffs
