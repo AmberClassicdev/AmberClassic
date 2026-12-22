@@ -328,6 +328,8 @@ public sealed partial class MatchRuntimeNetwork : IDisposable
                     var plain = Patch150Wire.FromClient((byte)@event.Channel,
                         @event.Channel == 1 && @event.Payload.Length >= LegacyBlowfishCipher.BlockSize
                             ? _runtime.Cipher.Decrypt(@event.Payload) : @event.Payload);
+                    if (@event.Channel == 1 && plain.Length != 0 && plain[0] == ClientReplicationStore.WaypointAccOpcode)
+                        _runtime.Session.Participant(receivePeer.ConnectionId)?.View.Store.ConfirmTeleports(plain);
                     if (@event.Channel == 1 && plain.Length >= 5 && plain[0] == 0x95 &&
                         _runtime.Session.Participant(receivePeer.ConnectionId) is not null)
                     {
