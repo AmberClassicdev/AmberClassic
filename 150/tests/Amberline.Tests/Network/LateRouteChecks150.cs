@@ -158,6 +158,51 @@ public static class LateRouteChecks150
         }
     }
 
+    /// <summary>
+    /// The clients end a minion's walk when its attack arrives. The server has it stand there too, through the windup, and says so one step
+    /// later, as Riot's did (CombatService.MinionSwingStop150).
+    /// </summary>
+    [Check("network.a-minion-whose-attack-cuts-its-walk-stops-there", Serial = true, TimeoutSeconds = 300)]
+    public static void AMinionWhoseAttackCutsItsWalkStopsThere()
+    {
+        using var match = new Match("Annie");
+        var (capture, _) = FirstChaosMinion(match);
+        var cuts = 0;
+        var swings = new Dictionary<uint, (Position2 At, uint? Target, int Step)>();
+        for (var step = 0; step < 2400 && cuts < 3; step++)
+        {
+            var from = capture.Packets.Count;
+            match.Advance(Step);
+            foreach (var (netId, swing) in swings.ToArray())
+            {
+                // The windup of a lane minion is 0.3 s or more: eight steps are inside it. The stop seats it on the 2-unit lattice of the wire.
+                if (step - swing.Step > 8 || match.Runtime.World.Get(netId) is not { Alive: true, ForcedMove: null } swinger || swinger.AttackTarget != swing.Target)
+                {
+                    swings.Remove(netId);
+                    continue;
+                }
+                TestAssert.Near(0.0, Apart(swing.At, swinger.Position), 3.0, $"{swinger.Name} stands where it attacked, {step - swing.Step} steps later");
+                foreach (var route in Routes(capture, from, swinger))
+                {
+                    TestAssert.Equal(1, route.Count, "no walk inside the windup");
+                    TestAssert.Equal(1, step - swing.Step, "the stop leaves one step after the attack");
+                    TestAssert.Near(0.0, Apart(swing.At, route[0]), 3.0, "and is where it attacked");
+                    cuts++;
+                }
+            }
+            foreach (var (_, packet) in capture.Packets.Skip(from))
+            {
+                var span = packet.Plaintext.Span;
+                if (span.Length < 5 || span[0] is not (CombatPackets.BasicAttackOpcode or CombatPackets.BasicAttackPositionedOpcode)) continue;
+                if (match.Runtime.World.Get(BinaryPrimitives.ReadUInt32LittleEndian(span[1..])) is { Kind: EntityKind.Minion, Alive: true } attacker)
+                    swings[attacker.NetId] = (attacker.Position, attacker.AttackTarget, step);
+            }
+        }
+        TestAssert.True(cuts >= 3, $"minions attack out of a walk: {cuts}");
+    }
+
+    private static double Apart(Position2 a, Position2 b) => Math.Sqrt(Math.Pow(a.X - b.X, 2) + Math.Pow(a.Z - b.Z, 2));
+
     private static (RouteDrift Drift, Entity Unit, List<IReadOnlyList<Position2>> Sent) Walking()
     {
         var clock = new GameClock();
