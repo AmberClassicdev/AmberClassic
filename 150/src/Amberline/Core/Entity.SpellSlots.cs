@@ -156,5 +156,6 @@ public sealed partial class Entity
     public Dictionary<int, double> ScriptSlotReadyAt { get; } = new();
 }
 
-/// <summary>A character-data layer a script pushed on a unit: the id the client stack knows it by, the model and whether it carried its spells.</summary>
-public sealed record ScriptCharacterLayer(uint Id, string SkinName, bool OverrideSpells);
+/// <summary>A character-data layer a script pushed on a unit: the id the client stack knows it by, the model, whether it carried its spells and
+/// the gameplay radius of the model's record (null: the unit keeps its own; <c>HitRadius</c>).</summary>
+public sealed record ScriptCharacterLayer(uint Id, string SkinName, bool OverrideSpells, double? CombatRadius = null);
