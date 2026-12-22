@@ -101,6 +101,7 @@ internal sealed class BbLineMissile : ISharedSpellProjectile
         _minSpeed = ChampionSpellSupport.RawNumber(data, "SpellData*MissileMinSpeed");
         _maxSpeed = ChampionSpellSupport.RawNumber(data, "SpellData*MissileMaxSpeed");
         _width = ChampionSpellSupport.LineWidth(data, 90.0);
+        PerceptionRadius = ChampionSpellSupport.RawNumber(data, "SpellData*MissilePerceptionBubbleRadius");
         _flags = flags;
         _instant = data.IsInstant || createdByMissilePacket;
         _bounces = BbChampionModule.RawCount(data, "SpellData*LineMissileBounces");
@@ -130,6 +131,10 @@ internal sealed class BbLineMissile : ISharedSpellProjectile
     public static bool Tracks(SpellData data) => BbChampionModule.RawCount(data, "SpellData*LineMissileTrackUnits") != 0;
 
     public Entity Caster { get; }
+
+    /// <summary>How far the line sees for its caster's team while it flies (SpellSystem.MissileSight).</summary>
+    public double PerceptionRadius { get; }
+
     public bool Cancelled { get; private set; }
 
     public SharedProjectileSnapshot Snapshot => new(_spellName, Caster.NetId, 0, _missileNetId, _delay, _launched, _position, _speed,

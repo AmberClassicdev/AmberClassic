@@ -18,6 +18,9 @@ public sealed class ItemVisionService
         _world = world ?? throw new ArgumentNullException(nameof(world));
     }
 
+    /// <summary>The sight of a team's missiles in the air, for a line whose client gives missiles a bubble (SpellSystem.MissileSight); null: none.</summary>
+    public Func<Team, IEnumerable<VisionProvider>>? MissileSight { get; set; }
+
     public IReadOnlyList<VisionProvider> Providers(Team team) => Providers(team, includeTimed: true);
 
     public IReadOnlyList<VisionProvider> Providers(Team team, bool includeTimed) =>
@@ -39,6 +42,9 @@ public sealed class ItemVisionService
         foreach (var ward in _world.Entities.Values)
             if (ward.Alive && ward.IsWard && !ward.IsSummonerBeacon && ward.Team == team)
                 yield return new VisionProvider(ward.Position, VisibilityRules.WardVisionRange);
+        if (MissileSight is { } missiles)
+            foreach (var provider in missiles(team))
+                yield return provider;
         // Batch 550: the Lightbringer mark (OdinLightbringer: 3185's hit, 3187's spell damage, HextechSweeperArea) has no rule here. Its sight is
         // its own script's two unit bubbles (OnBuffActivate: 400 without, 50 with RevealSteath; OnBuffDeactivate removes both), read above as
         // timed bubbles; the Python-era buff-name rule that also gave a 400 disc was a duplicate, as Lee Sin's were (6704fa64).

@@ -623,6 +623,7 @@ internal static class ProductionMatchComposition
         var spells = new SpellSystem(world, movement, spellCombat, effects,
             spellBuffs, hooks, dispatcher, data, rng, HeroOrderVisible,
             heroStats: stats);
+        itemVision.MissileSight = spells.MissileSight;
         spells.ScriptPets = new BbPetServices(clones, boxes); // the spawn natives of the BuildingBlocks engine
         spells.EndZombieLife = hooks.EndZombieLife; // BBForceDead of a unit in a zombie life (Yorick's Omen of Death)
         stats.CastGateOpen = (hero, slot) => spells.ScriptCastGateOpen(hero, slot); // finding 32: Starcall's gate clears its castable bit
