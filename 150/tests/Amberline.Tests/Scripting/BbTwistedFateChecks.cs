@@ -177,9 +177,10 @@ public static class BbTwistedFateChecks
         }
         var swing = swings.Where(answer => answer.Hash == SpellSystem.ProtocolHash("GoldCardPreAttack")).ToArray();
         TestAssert.Equal(1, swing.Length, "the throw is announced once as the gold card's swing");
-        TestAssert.Equal(0x01, swing[0].Flags & 0x01, "the swing is the hero's own attack (isAutoAttack)");
-        TestAssert.Near(hero.AttackPeriod, swing[0].Total, 0.01,
-            "the swing keeps the attack period as its total (batch 168's clip); its order window is the windup, because an auto attack is not a channel");
+        // 1.0.0.150: Riot's server sent the three PreAttacks with the force-casting bit alone and the record's total, 0.5 s (557 of 557 in the
+        // 150/151 replays); the 132 tests had the isAutoAttack bit and the attack period here.
+        TestAssert.Equal(0x04, swing[0].Flags & 0x05, "the throw is a forced cast, not an auto attack");
+        TestAssert.Near(0.5, swing[0].Total, 0.01, "its total is the record's");
         TestAssert.True(firstWaypoint >= 0 && firstWaypoint < 0.5,
             $"the hero's move is applied once the windup is over, not after the attack period (first own waypoint {firstWaypoint:0.00} s after the order)");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));

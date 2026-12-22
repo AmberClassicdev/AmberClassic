@@ -244,7 +244,7 @@ public static class BbUdyrChecks
         TestAssert.True(stun is not null, "the first hit stuns");
         TestAssert.Near(1.0, stun!.ExpiresAt, 0.05, "for a second");
         TestAssert.True(Of(match.Foe, "UdyrBearStunCheck") is not null, "and marks the unit");
-        match.Advance(1.2);
+        match.Advance(1.3); // it ends on the holder's first pass after its second: 0 to 0.27 s later
         TestAssert.True(Of(match.Foe, "Stun") is null, "the stun is over");
         Swing(match, match.Foe, 0.6);
         TestAssert.True(Of(match.Foe, "Stun") is null, "the second hit, inside the five seconds, stuns nobody");

@@ -484,6 +484,11 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         if (!ChampionSpellSupport.CanAddControl(attacker, target, "Taunt")) return;
         // Added without ChampionSpellSupport.AddBuff: that helper records the assist marker for every "Taunt" add and credits a pet's owner,
         // while Taunt.luaobj applies it only when the attacker itself is a champion (CO_IS_TYPE_HERO).
+        // 1.0.0.150: a taunt over the same taunter's live one ends it and adds a new one (Riot's 1.0.0.150/151 replays: 5 081 pairs of 0x79 and
+        // 0xB4 in one frame, no 0x1C nor 0x2F).
+        if (target.Buffs.FirstOrDefault(item => item.Type == BuffType.Taunt && item.CasterNetId == attacker.NetId &&
+                                                string.Equals(item.Name, "Taunt", StringComparison.Ordinal)) is { } running)
+            Spells.Buffs.Remove(target, running.Slot);
         var buff = Spells.Buffs.Add(target, "Taunt", BuffType.Taunt, duration, attacker.NetId, null, canMitigateDuration: true);
         if (buff is not null && attacker.UnitType == UnitType.Hero) Spells.Combat.RecordSupportAssist(attacker, target, 10.0);
         // Batch 945: and Taunt.luaobj's OnBuffActivate particles, by the taunter's mark (DrawTauntEffects).
@@ -566,7 +571,11 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         // and the enemy attack reveals (VisibilityRules.BuildObserverProviders, batch 438); its radius is Paranoia's shipped -300.
         // Not recovered: the pointer target of the setter and the fog code that reads the status bit (bit 9).
         // Reconstruction: BUFF_NearSight is the buff type of the name, and the script's PersistsThroughDeath is not modelled.
-        ChampionSpellSupport.AddBuff(Spells, target, "NearSight", BuffType.NearSight, duration, caster.NetId, null, mitigate: false);
+        // 1.0.0.150: the native renews the buff its caster already has on the unit. Riot's 1.0.0.150/151 replays: 880 renewals (0x1C), no
+        // remove-and-add pair, in Graves's smoke, whose BuffOnUpdateStats asks for 0.25 s on each of the unit's passes. Ours ended the lapsed
+        // buff and added it again on every pass, so the darkness blinked.
+        _host.Buffs.Add(new BbBuffRequest(target, caster, "NearSight", (int)BbBuffAddType.BUFF_RENEW_EXISTING, (int)BbBuffType.BUFF_NearSight, 1,
+            duration, 0.0, false, new BbTable()));
     }
 
     // ------------------------------------------------------------------------------------------------------------

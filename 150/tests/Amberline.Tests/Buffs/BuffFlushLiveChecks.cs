@@ -146,6 +146,19 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.True(Math.Abs(speed - 75.0) < 1e-9, $"one 25 percent Slow leaves 75 of 100 speed (saw {speed:F4})");
     }
 
+    // 1.0.0.150, from Riot's replays: the additive stat is one sum with the holder's bonuses; only the multiplicative slows stack at 35 %.
+    [Check("movement.line150-slows-add-on-the-additive-stat-and-stack-at-35-percent-on-the-multiplicative")]
+    public static void SlowStagesAsRiot()
+    {
+        static double Share(double bonus, params BuffPayload[] payloads) =>
+            MovementSpeedCalculator.Calculate(300.0, 0.0, bonus, 0.0, payloads, false) / MovementSpeedCalculator.Calculate(300.0, 0.0, bonus, 0.0, [], false);
+        var exhaust = new BuffPayload { MoveSpeedMult = -0.4 };
+        TestAssert.Near(0.524, Share(0.05, new BuffPayload { MoveSpeedPercent = -0.5 }), 0.001, "rank 5 Majestic Roar on a hero with +5 %");
+        TestAssert.Near(0.42, Share(0.0, new BuffPayload { MoveSpeedPercent = -0.3 }, exhaust), 0.001, "rank 1 Majestic Roar and Exhaust");
+        TestAssert.Near(0.537, Share(0.0, new BuffPayload { MoveSpeedMult = -0.3 }, exhaust), 0.001, "a 30 % Slow and Exhaust");
+        TestAssert.Near(0.6, Share(0.1, exhaust), 1e-9, "a multiplicative slow leaves the same share whatever the bonuses");
+    }
+
     // The rules the live checks above rest on, read directly: an overlapping add carries the wire margin (Slow, the carpet bomb missile), and an
     // instant marker is one whose duration is one step at most.
     [Check("buffs.same-flush.rules-for-margins-and-instant-markers")]
