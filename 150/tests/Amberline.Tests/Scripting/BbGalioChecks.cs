@@ -114,6 +114,41 @@ public static class BbGalioChecks
     // Bulwark (W): armor and magic resist on an ally, a heal of Galio on each hit that falls by a fifth
     // ------------------------------------------------------------------------------------------------------------
 
+    /// <summary>
+    /// 1.0.0.150: Riot's servers renewed an overlapping, exclusive buff the same caster's script put again (Heimerdinger's frost turret 65 re-adds of 65,
+    /// Olaf's axe 108 of 108, Cripple 41 of 41 in the 150/151 replays): one instance, one count, a new timer; and only by the count packet, since the
+    /// replace is for BUFF_REPLACE_EXISTING.
+    /// </summary>
+    [Check("scripting.150-exclusive-overlap-of-one-caster-renews-instead-of-stacking")]
+    public static void ExclusiveOverlapRenews()
+    {
+        using var match = Arena();
+        var at = match.Foe.Position;
+        TestAssert.True(match.Cast(0, at: at), "Resolute Smite is cast");
+        match.Advance(1.2);
+        var slow = Buff(match.Foe, "GalioResoluteSmite")!;
+        var speed = match.Foe.Speed;
+        match.Refill();
+        match.Foe.Position = at;
+        TestAssert.True(match.Cast(0, at: at), "a second Resolute Smite lands before the first slow ends");
+        match.Advance(1.2);
+        var held = match.Foe.Buffs.Where(buff => buff.Name == "GalioResoluteSmite").ToArray();
+        TestAssert.Equal(1, held.Length, "one instance of the slow");
+        TestAssert.Equal(1, held[0].Stacks, "one stack");
+        TestAssert.True(ReferenceEquals(slow, held[0]), "the live one was renewed");
+        TestAssert.Near(speed, match.Foe.Speed, 1e-6, "the slow does not add up");
+        match.Advance(1.1);
+        TestAssert.True(Buff(match.Foe, "GalioResoluteSmite") is not null, "the timer restarted with the second hit");
+        match.Advance(1.6);
+        TestAssert.True(Buff(match.Foe, "GalioResoluteSmite") is null, "and it ends 2.5 seconds after it");
+
+        TestAssert.True(BbBuffRuntime.RenewalByCount150("GalioResoluteSmite", BbBuffAddType.BUFF_STACKS_AND_OVERLAPS), "an overlap renews by the count packet");
+        TestAssert.True(BbBuffRuntime.RenewalByCount150("Tailwind", BbBuffAddType.BUFF_RENEW_EXISTING), "a renewing add by the count packet");
+        TestAssert.False(BbBuffRuntime.RenewalByCount150("Sheen", BbBuffAddType.BUFF_REPLACE_EXISTING), "a replacing add by the replace");
+        TestAssert.True(BbBuffRuntime.RenewalByCount150("WillRevive", BbBuffAddType.BUFF_REPLACE_EXISTING), "WillRevive by the count packet at Riot");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
+    }
+
     [Check("scripting.bb-galio-bulwark-shields-an-ally-and-heals-galio-on-each-hit")]
     public static void BulwarkShieldsAnAllyAndHealsGalio()
     {

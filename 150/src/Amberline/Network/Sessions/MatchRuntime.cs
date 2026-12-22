@@ -644,6 +644,7 @@ internal sealed class BuffLifecycleAdapter : ISpellBuffService
         // BuffOnUpdateStats (TT_SpeedShrine_Buff, whose bonus fades) had its every renewal sent as 0x32, whose torch restart re-lights
         // tt_speedshrine_buf.troy at each of the shrine's half-second re-adds (no speed-boost effect seen in game, 0.1.15, 19 December 2026).
         perStackPayload.ClientActivationFx = buff.Payload.ClientActivationFx;
+        perStackPayload.RenewsByCount150 = buff.Payload.RenewsByCount150;
         perStackPayload.ScriptOwnsActivationFx = buff.Payload.ScriptOwnsActivationFx;
         return _lifecycle.ReplaceScriptPayload(unit, buff, perStackPayload);
     }
