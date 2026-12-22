@@ -41,7 +41,7 @@ public sealed partial class UtilityBrain : IBrain
     private const double OwnEffect = 0.05, HealRoom = 0.7, HealBelow = 0.65, UltHealFight = 0.5, UltHealAlone = 0.4, UltHealAlly = 0.4;
     private const double MinionCall = 600.0, MinionHitsASecond = 0.8, TradeSeconds = 3.0, WaveCost = 0.12, MobCost = 0.08, MobCostFor = 0.15, MobCostHealthy = 0.25;
     private const double WaveNear = 900.0, WaveStandoff = 800.0, WaveHome = 0.2;
-    private const double LastHitSoon = 2.0, LastHitWalk = 400.0;
+    private const double LastHitWalk = 400.0;
     private const double HealSelf = 0.35, HealAlly = 0.25, HealReach = 600.0, IgniteAllin = 0.5, FlashChased = 0.45, FlashKill = 0.25;
     private const double AimFloor = 300.0, TemperLow = 0.7, TemperHigh = 1.4, PressBelow = 0.5, PressLead = 0.2;
     private const double HuntHealth = 0.5, HuntNear = 1500.0, HuntSeconds = 5.0, HuntBeyond = 700.0;
@@ -2355,7 +2355,7 @@ public sealed partial class UtilityBrain : IBrain
             if (m.Team == me.Team || m.Dead || !m.Targetable || m.Lane != o.LaneId || !Hittable(o, m) ||
                 Distance(m.Position, me.Position) > me.AttackRange + me.Radius + m.Radius || LeavesWave(o, m))
                 continue;
-            if (LastHitNow(me, m) && !Slips(m.Id) && (kill is null || m.Health < kill.Health)) kill = m;
+            if (LastHitNow(me, m) && !Slips(m.Id) && (kill is null || LostSooner(m, kill))) kill = m;
         }
         if (kill is null)
         {
@@ -2366,7 +2366,8 @@ public sealed partial class UtilityBrain : IBrain
                 if (m.Team == me.Team || m.Dead || !m.Targetable || m.Lane != o.LaneId || !Hittable(o, m) || LeavesWave(o, m)) continue;
                 var d = Distance(m.Position, me.Position);
                 // Sundial 0241f226 (lane-execution): not to a minion the hits already on their way kill first.
-                if (d > me.AttackRange + me.Radius + m.Radius + LastHitWalk || m.HealthAtAttack > Hit(me, m) || m.HealthAtAttack <= 0.0) continue;
+                if (d > me.AttackRange + me.Radius + m.Radius + LastHitWalk || Slips(m.Id) || !LastHitNow(me, m) ||
+                    m.HealthAt(m.LandsIn) <= 0.0) continue;
                 var spot = Toward(m.Position, me.Position, me.AttackRange + me.Radius + m.Radius - 30.0);
                 if (o.Enemies.Any(e => !e.Dead && Distance(e.Position, spot) < e.AttackRange + e.Radius + me.Radius + 100.0)) continue;
                 if (soon is null || m.HealthAtAttack < soon.HealthAtAttack) soon = m;
@@ -5203,33 +5204,46 @@ public sealed partial class UtilityBrain : IBrain
             Hold(o, KeepOutOfTurrets(o, LanePoint(o, foremost - WaveStandoff / LaneLength(o))), acts);
             return;
         }
+        // Amber Classic (22 December 2026): it struck minions a moment too early, and they died before its next swing. It looks one swing ahead:
+        // it does not strike a minion while the swing would leave this one, or another in reach, to die before the next.
         UnitView? kill = null, weakest = null, next = null;
+        var wait = Math.Max(0.0, o.Self.AttackWait);
+        var period = me.AttackPeriod > 0.05 ? me.AttackPeriod : 1.5;
+        UnitView? later = null;
+        double nextStart = double.MaxValue, laterStart = double.MaxValue;
         foreach (var m in o.Minions)
         {
             if (m.Team == me.Team || m.Dead || !m.Targetable || m.Lane != o.LaneId || !Hittable(o, m) ||
                 LeavesWave(o, m)) continue;
-            var d = Distance(m.Position, me.Position);
-            var hit = Hit(me, m);
-            // Sundial 0241f226 (server.bot.utility.lane-execution): a minion the hits already on their way kill first (forecast at or
-            // under 0) is no one's to wait for or to hit, and the minions are compared on their forecast health, not their health now.
+            var gap = Distance(m.Position, me.Position) - me.AttackRange - me.Radius - m.Radius;
+            if (gap > LastHitWalk) continue;
+            // Sundial 0241f226 (server.bot.utility.lane-execution): a minion the hits already on their way kill first is no one's to wait for.
             if (m.HealthAtAttack <= 0.0) continue;
-            if (d <= me.AttackRange + me.Radius + m.Radius + LastHitWalk && m.HealthAtAttack <= LastHitSoon * hit &&
-                (next is null || m.HealthAtAttack < next.HealthAtAttack))
-                next = m;
-            if (d > me.AttackRange + me.Radius + m.Radius + 300.0) continue;
+            var slips = Slips(m.Id);
             // Amber Classic (owner, 18 December 2026: farming): a last hit is swung only from within reach (+50); one further away is walked
             // to as the next (the forecast counts the wind-up and the flight, not a walk, so it died on the way).
-            if (d <= me.AttackRange + me.Radius + m.Radius + 50.0 && LastHitNow(me, m) && (kill is null || m.Health < kill.Health)) kill = m;
-            if (weakest is null || m.HealthAtAttack < weakest.HealthAtAttack) weakest = m;
+            if (!slips && gap <= 50.0 && wait <= SwingReady && LastHitNow(me, m) && (kill is null || LostSooner(m, kill))) kill = m;
+            // A minion it does not follow well (LastHitSlip) neither holds its swing back nor is waited for, and is let go at its last hit.
+            if (slips && m.HealthAtAttack <= Hit(me, m)) continue;
+            if (!slips && LastHitStart(me, m, wait) is { } start)
+            {
+                if (start < nextStart && (start <= WaitForHit || m.HealthAt(wait + period + m.LandsIn) <= 0.0)) (next, nextStart) = (m, start);
+                if (start < laterStart) (later, laterStart) = (m, start);
+            }
+            if (gap > 300.0) continue;
+            var left = m.HealthAt(wait + period + m.LandsIn) - Hit(me, m);
+            if ((slips || left > 0.0) && (weakest is null || m.Health < weakest.Health)) weakest = m;
         }
         var heroesNear = o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 800.0);
         if (kill is not null) Orbwalk(o, kill, acts);
-        else if (next is not null)
+        else if (next is not null || ((weakest is null || heroesNear) && later is not null))
         {
+            // With nothing else worth a swing it waits for the soonest one, however far off.
+            if (next is null) (next, nextStart) = (later!, laterStart);
             var reach = me.AttackRange + me.Radius + next.Radius;
-            if (Distance(next.Position, me.Position) > reach - 40.0)
+            if (Distance(next.Position, me.Position) > reach - 10.0)
                 Hold(o, KeepOutOfTurrets(o, Toward(next.Position, me.Position, reach - 60.0)), acts);
-            else if (_attacking == 0 || o.Minions.All(m => m.Id != _attacking)) Hold(o, me.Position, acts);
+            else StandReady(o, nextStart, acts);
         }
         else if (weakest is not null && !heroesNear) Orbwalk(o, weakest, acts);
         else if (!heroesNear && o.Minions.Where(m => m.Team != me.Team && !m.Dead && m.Targetable && m.Lane == o.LaneId && Hittable(o, m) &&
@@ -5239,6 +5253,64 @@ public sealed partial class UtilityBrain : IBrain
             Hold(o, KeepOutOfTurrets(o, Toward(wave.Position, me.Position, me.AttackRange + me.Radius + wave.Radius)), acts);
         else if (_attacking == 0 || o.Minions.All(m => m.Id != _attacking)) Hold(o, KeepOutOfTurrets(o, stand), acts);
     }
+
+    /// <summary>A swing is as good as ready; a minion due within this time is waited for.</summary>
+    private const double SwingReady = 0.15, WaitForHit = 0.5;
+
+    /// <summary>Of two minions a swing kills now, the one that would be lost first; the weaker when neither dies soon.</summary>
+    private static bool LostSooner(UnitView a, UnitView b)
+    {
+        double Death(UnitView m)
+        {
+            var health = m.Health;
+            foreach (var (at, damage) in m.Incoming)
+                if ((health -= damage) <= 0.0) return at;
+            return double.MaxValue;
+        }
+        double x = Death(a), y = Death(b);
+        return x == y ? a.Health < b.Health : x < y;
+    }
+
+    /// <summary>In how many seconds a swing at the minion would be its last hit (0: now), or null when its forecast shows no such moment.</summary>
+    private static double? LastHitStart(UnitView me, UnitView m, double wait)
+    {
+        var hit = Hit(me, m);
+        var lands = wait + m.LandsIn;
+        var health = m.HealthAt(lands);
+        if (health <= 0.0) return null;
+        if (health <= hit) return wait;
+        foreach (var (at, damage) in m.Incoming)
+        {
+            if (at <= lands) continue;
+            health -= damage;
+            if (health <= 0.0) return null;
+            if (health <= hit) return at - m.LandsIn;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Waiting in reach for a minion to come down to its last hit: a champion left on its target, or standing idle, swings on its own, and
+    /// that swing is the one it lacks a moment later. It presses stop, as a player does; with a hero near and time left it steps aside.
+    /// </summary>
+    private void StandReady(Observation o, double start, List<BrainAction> acts)
+    {
+        var me = o.Self.Unit;
+        if (o.Self.AttackWindup) return;
+        if (start > 0.8 && o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1600.0))
+        {
+            Hold(o, me.Position, acts);
+            return;
+        }
+        if (me.AttackTarget == 0 && me.Path.Count == 0) return;
+        if (o.Time - _stoodAt < 0.3) return;
+        _stoodAt = o.Time;
+        _attacking = 0;
+        _goal = null;
+        acts.Add(BrainAction.Stop(me.Position));
+    }
+
+    private double _stoodAt = -100.0;
 
     /// <summary>An enemy wave it would face alone and that would cost it too much.</summary>
     private static bool Outwaved(Observation o)
@@ -6039,9 +6111,18 @@ public sealed partial class UtilityBrain : IBrain
             // alive and sees empty from 1500 is cleared at once, whatever the clock (the spawn-time guard is for camps never seen).
             // Amber Classic (owner, 18 December 2026, game 602: Skarner had cleared everything and wandered between empty camps): a camp it
             // saw die is back after the map's respawn delay, as a player times it (it was taken for empty 45 s only, then scouted again).
-            else if (_campAlive.Remove(c.Index) && Distance(me.Position, c.Position) < 1500.0)
+            // Amber Classic (22 December 2026): a camp whose fall its team saw is back at a known time. One that only left its sight (a wall, the
+            // fog) is still up: it was marked cleared for its whole respawn. Taken unseen, it is found empty at its site, below.
+            else if (c.Timed && c.BackAt > 0.0)
+            {
+                Mark(c.Index, c.BackAt);
+                _campAlive.Remove(c.Index);
+            }
+            else if (!c.Timed && _campAlive.Remove(c.Index) && Distance(me.Position, c.Position) < 1500.0)
                 Mark(c.Index, o.Time + (c.RespawnDelay > 0.0 ? c.RespawnDelay : 45.0));
-            else if (Distance(me.Position, c.Position) < Scout(c.Index) && o.Time >= AllSpawned(o) && CampInSight(o, c.Position))
+            else if (Distance(me.Position, c.Position) < Scout(c.Index) && o.Time >= AllSpawned(o) && CampInSight(o, c.Position) &&
+                     // Not in the seconds around a known return: its monsters are coming up.
+                     !(c.Timed && Math.Abs(o.Time - Until(_checkedUntil, c.Index)) < 2.0))
                 Mark(c.Index, o.Time + 45.0);
         }
         // Leave a contested camp before going on: a hero on it within 1200, or within 800 while it just lost health, is a 900 step away.

@@ -122,6 +122,9 @@ public sealed partial class UtilityBrain
     // ShiftPause + ShiftSpread seconds after the last such shift it followed.
     private const double ShiftStep = 300.0, ShiftAt = 200.0, ShiftPause = 0.4, ShiftSpread = 1.2;
 
+    /// <summary>Seconds after its last click at which a hand whose walk is over clicks on (see <see cref="Decide"/>).</summary>
+    private const double StandingGap = 0.35;
+
     private ulong _rng;
     private bool _personaDrawn;
     private double _tempo = 1, _reach = 1, _scatter = 30, _reaction = 6 * HandTick, _commit = 9 * HandTick;
@@ -238,6 +241,10 @@ public sealed partial class UtilityBrain
             _turn = null;
             Take(o, turn, ref fresh);
         }
+        // Amber Classic (22 December 2026): the walk it clicked is over and it still wants to be elsewhere: the hand's idle gaps (up to 3 s)
+        // left it standing in the open between two clicks.
+        if (_intent is { Kind: BrainActionKind.Move } on && me.Path.Count == 0 && !me.Immobile && Distance(me.Position, on.Point) > 200.0)
+            _nextClick = Math.Min(_nextClick, Math.Max(o.Time, _lastClick + StandingGap));
         if (cast)
             // The hand that just pressed a key does not click on the same instant (a move now would end the cast).
             _nextClick = Math.Max(_nextClick, o.Time + (2 + (int)(Next() % 3)) * HandTick);
