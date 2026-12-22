@@ -20,6 +20,9 @@ public static class Authored150JaycePresentationChecks
         return match;
     }
 
+    private static double Travelled(Match match, Position2 from) =>
+        Math.Sqrt(Math.Pow(match.Hero.Position.X - from.X, 2) + Math.Pow(match.Hero.Position.Z - from.Z, 2));
+
     private static void Shown(Match match, params string[] names)
     {
         var effects = match.Log.EffectCalls.Select(e => e.Name.ToLowerInvariant()).ToList();
@@ -32,11 +35,17 @@ public static class Authored150JaycePresentationChecks
         foreach (var gap in new[] { 250.0, 550.0 })
         {
             using var match = Arena(gap);
+            // Off the lattice's axis: a dash along it is stepped aside (MovementSystem.OffClientAxis), which lengthens a leap of 5.
+            match.Foe.Position = new Position2(match.Foe.Position.X, match.Foe.Position.Z + 60.0);
+            var start = match.Hero.Position;
             TestAssert.True(match.Cast(0, match.Foe), "To the Skies! casts");
             match.Advance(0.3);
             TestAssert.True(Buff(match.Hero, "JayceToTheSkiesLock") is not null, $"still in the air after 0.3 s from {gap}");
-            match.Advance(0.2);
-            TestAssert.True(Buff(match.Hero, "JayceToTheSkiesLock") is null, $"landed within 0.5 s from {gap}");
+            // Riot's 1.0.0.150/151 replays: 0.445 s from every distance; from 250 he leaps where he stands.
+            var landed = 0.3;
+            for (; landed < 1.0 && Buff(match.Hero, "JayceToTheSkiesLock") is not null; landed += 1.0 / 30.0) match.Advance(1.0 / 30.0);
+            TestAssert.True(landed is > 0.4 and < 0.58, $"landed 0.445 s of flight after the cast from {gap} ({landed:0.00} s, at {Travelled(match, start):0.0})");
+            TestAssert.Near(gap < 280 ? 5.0 : Math.Sqrt(gap * gap + 3600.0) - 50.0 - match.Hero.CombatRadius - match.Foe.CombatRadius, Travelled(match, start), 4.0, $"the leap from {gap}");
             var clips = string.Join(" | ", match.Log.Animations);
             var play = match.Log.Animations.FindIndex(a => a.Contains("play") && a.Contains("Spell1"));
             var stop = match.Log.Animations.FindIndex(a => a.Contains("stop"));

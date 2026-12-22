@@ -137,8 +137,7 @@ internal sealed class BbBuffRuntime
     };
     private static readonly HashSet<string> ReplaceRenewals150 = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Backstab", "EliseHumanEHeal", "FioraDuelistHot", "FioraRiposteBuff", "HecarimDefileLifeLeech", "HecarimDefileLifeLeechMinion",
-        "ShadowWalkRevealedWarning",
+        "Backstab", "EliseHumanEHeal", "FioraDuelistHot", "FioraRiposteBuff", "ShadowWalkRevealedWarning",
     };
 
     /// <summary>The renewal packet of a script's add (<see cref="Core.Buffs.BuffPayload.RenewsByCount150"/>).</summary>

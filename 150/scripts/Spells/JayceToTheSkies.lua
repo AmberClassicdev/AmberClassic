@@ -1,9 +1,10 @@
 -- NOT RETAIL. To the Skies!, 1.0.0.150 (Jayce released in 1.0.0.140). The globals are the 150 file's. Jayce leaps to the target enemy
--- (a move to where the target stands at the cast, stopping 50 short) and, as he lands, every enemy within
+-- (a move towards where the target stands at the cast, see the flight) and, as he lands, every enemy within
 -- JayceToTheSkies' secondary cast radius takes Effect1 (+ Coefficient x bonus attack damage) physical damage and is slowed by Effect3
 -- percent for Effect5 seconds (150 tooltip; JayceSlow). The landing is the BuffOnMoveEnd of the buff JayceToTheSkiesLock on Jayce.
--- The flight: whatever its length it lasts about 0.385 s, without an arc; the Spell1 clip is played locked at the cast and unlocked at the
--- landing (the RiotZed public source's notes of 4.14-4.16 traffic, kit.jayce.q-leap-traffic and kit.jayce.q-animation-traffic-416).
+-- The flight, from Riot's 1.0.0.150/151 replays (67 leaps): it lasts 0.445 s whatever its length, without an arc, and stops 50 before the two
+-- bodies touch (180 from the centre of a champion, 163 from a minion's). With less than 100 to cover he leaps where he stands, a move of
+-- about 5 (27 of the 67, up to 283 between the centres). The Spell1 clip is played locked at the cast and unlocked at the landing.
 -- jayce_jump_reticle.troy, which the 150 file preloads, is drawn at the target's point at the cast, on no unit, as Riot's 1.0.0.151 server
 -- sent it (replays of 151 games; Jayce has no change in 151). That server also sent, bound to Jayce, an effect whose name hashes to 0x092E67C9
 -- (jayce_jump_cas.troy by the RiotZed source); the 150 files have no such particle, so it is not sent here.
@@ -19,11 +20,16 @@ TargetExecuteBuildingBlocks = {
   {Function = BBGetUnitPosition, Params = {UnitVar = "Owner", PositionVar = "From"}},
   {Function = BBGetUnitPosition, Params = {UnitVar = "Target", PositionVar = "To"}},
   {Function = BBDistanceBetweenPoints, Params = {DestVar = "Leap", Point1Var = "From", Point2Var = "To"}},
-  {Function = BBMath, Params = {Src1Var = "Leap", Src1Value = 0, Src2Value = 50, DestVar = "Leap", MathOp = MO_SUBTRACT}},
-  {Function = BBMath, Params = {Src1Var = "Leap", Src1Value = 0, Src2Value = 10, DestVar = "Leap", MathOp = MO_MAX}},
-  {Function = BBMath, Params = {Src1Var = "Leap", Src1Value = 0, Src2Value = 0.385, DestVar = "LeapSpeed", MathOp = MO_DIVIDE}},
+  {Function = BBDistanceBetweenObjects, Params = {DestVar = "Gap", ObjectVar1 = "Owner", ObjectVar2 = "Target"}},
+  {Function = BBMath, Params = {Src1Var = "Gap", Src1Value = 0, Src2Value = 50, DestVar = "Gap", MathOp = MO_SUBTRACT}},
+  {Function = BBIf, Params = {Src1Var = "Gap", Value2 = 100, CompareOp = CO_LESS_THAN}, SubBlocks = {
+    {Function = BBSetVarInTable, Params = {DestVar = "Gap", SrcValue = 5}},
+  }},
+  {Function = BBMath, Params = {Src1Var = "Leap", Src2Var = "Gap", Src1Value = 0, Src2Value = 0, DestVar = "Short", MathOp = MO_SUBTRACT}},
+  {Function = BBMath, Params = {Src1Var = "Short", Src1Value = 0, Src2Value = 0, DestVar = "Short", MathOp = MO_MAX}},
+  {Function = BBMath, Params = {Src1Var = "Gap", Src1Value = 0, Src2Value = 0.445, DestVar = "LeapSpeed", MathOp = MO_DIVIDE}},
   {Function = BBFaceDirection, Params = {TargetVar = "Owner", LocationVar = "To"}},
-  {Function = BBMove, Params = {UnitVar = "Owner", TargetVar = "To", Speed = 0, SpeedVar = "LeapSpeed", Gravity = 0, MoveBackBy = 50,
+  {Function = BBMove, Params = {UnitVar = "Owner", TargetVar = "To", Speed = 0, SpeedVar = "LeapSpeed", Gravity = 0, MoveBackBy = 0, MoveBackByVar = "Short",
     MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER, MovementOrdersFacing = FACE_MOVEMENT_DIRECTION, IdealDistance = 0,
-    IdealDistanceVar = "Leap"}},
+    IdealDistanceVar = "Gap"}},
 }

@@ -452,7 +452,8 @@ public static partial class ChampionLiveRegressionChecks
         match.CastGround(0, hero.Position, 2);
         // The script's SelfExecute runs when the windup ends, ahead of the bubble aging of the same spell tick: in 0.01 s steps the bubble is made in
         // the last step and loses at most that step (one 0.25 s step would age it by the whole 0.25 s, the old module made it after the aging).
-        for (var step = 0; step < 25; step++) SpellStep(match, .01);
+        // The windup counts from the cast packet, one 1/30 s step after the press (SpellSystem.WindupLead).
+        for (var step = 0; step < 40 && runtime.World.TimedVisionBubbles.All(value => mapBubbles.Contains(value.BubbleId)); step++) SpellStep(match, .01);
         // DEV-06, 27 Sept 2026 base-game sweep: preserve the shrine provider during this mutation.
         var bubble = runtime.World.TimedVisionBubbles.Single(value => !mapBubbles.Contains(value.BubbleId));
         var bubbleIndex = runtime.World.TimedVisionBubbles.IndexOf(bubble);
