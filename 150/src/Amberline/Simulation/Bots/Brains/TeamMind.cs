@@ -109,16 +109,16 @@ public sealed partial class TeamMind(Team team, WalkGrid? walk, BotTuning? tunin
             }
     }
 
-    /// <summary>The living enemies, and the soonest each could stand at a point (seconds).</summary>
-    private List<(UnitView Foe, double Eta)> Answers(Observation o, Position2 at)
+    /// <summary>The living enemies, and the soonest each could stand at a point (seconds); hidden: out of sight, so it may be anywhere near or far.</summary>
+    private List<(UnitView Foe, double Eta, bool Hidden)> Answers(Observation o, Position2 at)
     {
-        var list = new List<(UnitView, double)>();
+        var list = new List<(UnitView, double, bool)>();
         foreach (var e in o.Enemies)
-            if (!e.Dead && e.Kind == UnitKind.Hero) list.Add((e, Math.Max(0.0, Walk(e.Position, at) - 700.0) / Math.Max(300.0, e.MoveSpeed)));
+            if (!e.Dead && e.Kind == UnitKind.Hero) list.Add((e, Math.Max(0.0, Walk(e.Position, at) - 700.0) / Math.Max(300.0, e.MoveSpeed), false));
         foreach (var (foe, since) in Unseen(o))
-            list.Add((foe, Math.Max(0.0, (Walk(foe.Position, at) - 700.0) / Math.Max(300.0, foe.MoveSpeed) - since)));
+            list.Add((foe, Math.Max(0.0, (Walk(foe.Position, at) - 700.0) / Math.Max(300.0, foe.MoveSpeed) - since), true));
         foreach (var track in _foes.Values)
-            if (track.Dead) list.Add((track.Last, track.Back - o.Time + Math.Max(0.0, Walk(o.EnemyFountain, at) - 700.0) / Math.Max(300.0, track.Last.MoveSpeed)));
+            if (track.Dead) list.Add((track.Last, track.Back - o.Time + Math.Max(0.0, Walk(o.EnemyFountain, at) - 700.0) / Math.Max(300.0, track.Last.MoveSpeed), false));
         return list;
     }
 }
