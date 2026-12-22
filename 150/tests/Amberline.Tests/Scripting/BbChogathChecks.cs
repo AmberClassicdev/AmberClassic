@@ -133,6 +133,25 @@ public static class BbChogathChecks
         TestAssert.True(Buff(match.Hero, "Feast") is { Stacks: 1 }, "and gives the stack");
     }
 
+    // The mark over a hero Feast would kill (feast_tar_indicator, FeastMarker): on while it would, gone once he is above the threshold.
+    [Check("scripting.bb-chogath-marks-a-hero-feast-would-kill")]
+    public static void FeastMarksAKillableHero()
+    {
+        using var match = new Match("Chogath", foeChampion: "Ezreal");
+        match.Learn(1);
+        match.Refill();
+        match.Hero.Position = new Position2(7000, 7000);
+        match.Foe.Position = new Position2(7600, 7000);
+        match.Advance(1.5);
+        TestAssert.True(Buff(match.Foe, "FeastMarker") is null, "no mark at full health");
+        match.Foe.Health = 200.0;
+        match.Advance(1.5);
+        TestAssert.True(Buff(match.Foe, "FeastMarker") is not null, "the mark is on a hero under the threshold");
+        match.Foe.Health = match.Foe.MaxHealth;
+        match.Advance(1.0);
+        TestAssert.True(Buff(match.Foe, "FeastMarker") is null, "and goes with it");
+    }
+
     // Vorpal Spikes is a toggle that costs no mana: the first cast adds the aura, the second removes it.
     [Check("scripting.bb-chogath-vorpal-spikes-toggles-without-mana")]
     public static void VorpalSpikesTogglesWithoutMana()
