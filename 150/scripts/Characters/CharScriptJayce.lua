@@ -18,12 +18,28 @@ CharOnActivateBuildingBlocks = {
     TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
   {Function = BBIncSpellLevel, Params = {SpellSlotOwnerVar = "Owner", SpellSlot = 3, SlotType = SpellSlots}},
   {Function = BBSetAttackSlots150, Params = {TargetVar = "Owner", Slot1 = 0, Slot2 = 1, CritSlot = 4}},
+  {Function = BBSetVarInTable, Params = {DestVar = "HyperFlying", DestVarTable = "CharVars", SrcValue = 0}},
   {Function = BBSetVarInTable, Params = {DestVar = "HammerReady0", DestVarTable = "CharVars", SrcValue = 0}},
   {Function = BBSetVarInTable, Params = {DestVar = "HammerReady1", DestVarTable = "CharVars", SrcValue = 0}},
   {Function = BBSetVarInTable, Params = {DestVar = "HammerReady2", DestVarTable = "CharVars", SrcValue = 0}},
   {Function = BBSetVarInTable, Params = {DestVar = "GunReady0", DestVarTable = "CharVars", SrcValue = 0}},
   {Function = BBSetVarInTable, Params = {DestVar = "GunReady1", DestVarTable = "CharVars", SrcValue = 0}},
   {Function = BBSetVarInTable, Params = {DestVar = "GunReady2", DestVarTable = "CharVars", SrcValue = 0}},
+}
+-- Hyper Charge's shots (JayceHyperCharge counts them as they leave) deal its percentage of their damage where they land. A shot that never lands
+-- is forgotten a second after the last one left.
+CharOnHitUnitBuildingBlocks = {
+  {Function = BBIf, Params = {Src1Var = "HyperFlying", Src1VarTable = "CharVars", Value2 = 0, CompareOp = CO_GREATER_THAN}, SubBlocks = {
+    {Function = BBGetGameTime, Params = {SecondsVar = "Now"}},
+    {Function = BBMath, Params = {Src1Var = "Now", Src1Value = 0, Src2Var = "HyperShotAt", Src2VarTable = "CharVars", Src2Value = 0, DestVar = "Since", MathOp = MO_SUBTRACT}},
+    {Function = BBIf, Params = {Src1Var = "Since", Value2 = 1, CompareOp = CO_LESS_THAN_OR_EQUAL}, SubBlocks = {
+      {Function = BBMath, Params = {Src1Var = "DamageAmount", Src1Value = 0, Src2Var = "HyperScale", Src2VarTable = "CharVars", Src2Value = 0, DestVar = "DamageAmount", MathOp = MO_MULTIPLY}},
+      {Function = BBMath, Params = {Src1Var = "HyperFlying", Src1VarTable = "CharVars", Src1Value = 0, Src2Value = 1, DestVar = "HyperFlying", DestVarTable = "CharVars", MathOp = MO_SUBTRACT}},
+    }},
+    {Function = BBElse, Params = {}, SubBlocks = {
+      {Function = BBSetVarInTable, Params = {DestVar = "HyperFlying", DestVarTable = "CharVars", SrcValue = 0}},
+    }},
+  }},
 }
 CharOnDisconnectBuildingBlocks = {
   {Function = BBSpellCast, Params = {CasterVar = "Owner", TargetVar = "Owner", PosVar = "Owner", EndPosVar = "Owner", OverrideCastPosition = false,

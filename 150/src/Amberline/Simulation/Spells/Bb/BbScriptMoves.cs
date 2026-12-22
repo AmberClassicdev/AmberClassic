@@ -128,6 +128,9 @@ internal sealed class BbScriptMoves
                 BbSpellHost.Distance(origin, destination) / speed + FollowSafetyStop, unit) == destination))
             destination = stepped;
         var length = BbSpellHost.Distance(origin, destination);
+        // The step off the axis lengthens a sized move of a few units by half: it keeps the time of the requested travel too. Riot's close To the
+        // Skies!, a move of about 5, lands with the long ones (63 landings, 0.39 to 0.53 s after the cast).
+        if (!firstCollision && sizedTravel > 0.0 && length > sizedTravel * 1.05) speed = (float)(speed * length / sizedTravel);
         var (source, effect) = Origin(unit);
         // An update hook that repeats a move sends every repeat, a move to the endpoint the unit already dashes to included. Riot's 151 replays,
         // SkarnerImpale with Skarner standing still: a 0x61 on the victim at each of his 0.26 s passes, each at 2.6 x the distance left (600, 105,

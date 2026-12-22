@@ -125,7 +125,10 @@ public static class BbGarenChecks
         TestAssert.Near(0.0, hero.SpellCooldowns[0], 1e-9, "and its cooldown has not started");
         TestAssert.False(match.CanCast(0).Allowed, "it cannot be pressed again");
 
-        Swing(match, match.Foe, 1.2);
+        // Riot's 150/151 replays: the armed buff ends when the strike leaves (0.42 s after its cast answer), not when the swing starts.
+        Swing(match, match.Foe, 0.2);
+        TestAssert.True(Of(hero, "GarenSlash3") is not null && HitsOn(match, "Foe").Count == 0, "still armed while the strike winds up");
+        match.Advance(1.0);
         var hits = HitsOn(match, "Foe");
         TestAssert.Equal(1, hits.Count, "the one attack is the one strike (no plain swing besides)");
         var expected = 1.4 * hero.AttackDamage + 55.0;
