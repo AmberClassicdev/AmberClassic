@@ -1549,8 +1549,11 @@ public sealed partial class UtilityBrain : IBrain
             var order = new[] { 0, 1, 2 }.OrderBy(s => (sp[s].Flags & AffectEnemies) != 0 ? 0 : 1).ThenBy(s => sp[s].Rank1Cooldown).ToArray();
             // Owner, 18 December 2026: a jungle Shaco takes Jack in the Box first, for the boxes he sets up at his first camp.
             if (o.Jungler && sp[1].Name == BoxSpell && sp[1].Rank == 0) order = [1, .. order.Where(s => s != 1)];
-            foreach (var s in order)
+            // 1.0.0.150: the order the jungle's players learnt them in, and the one they raised them in.
+            var habit = Habit(o);
+            foreach (var s in habit?.First ?? order)
                 if (slot is null && sp[s].Rank == 0 && sp[s].Upgradeable && !_upgradeRefused[s]) slot = s;
+            order = habit?.Raised ?? order;
             foreach (var s in order)
                 if (slot is null && sp[s].Upgradeable && !_upgradeRefused[s]) slot = s;
         }
@@ -1581,6 +1584,8 @@ public sealed partial class UtilityBrain : IBrain
         // A jungler's start, as players of the time opened the jungle: Cloth Armor and five potions; a tank or ability-power jungler,
         // Regrowth Pendant and a potion (Season 2's Philosopher's Stone path).
         var starter = o.Jungler && ApJungle(o) && JungleGold(o) == PhilosophersStone ? RegrowthPendant : ClothArmor;
+        // 1.0.0.150: Elise's players opened with boots and three potions.
+        if (Habit(o) is { Starter: not 0 } own) starter = own.Starter;
         if (o.Jungler && o.Time < 90.0 && o.Shop is { } opening && !owned.Contains(starter) && opening.Cost(starter) is double startCost &&
             o.Self.Gold >= startCost && !(_itemRefused.TryGetValue(starter, out var startRefused) && o.Time - startRefused < 30.0))
         {
@@ -1626,7 +1631,7 @@ public sealed partial class UtilityBrain : IBrain
             _wardsBought++;
             return;
         }
-        if (_potions >= (o.Jungler && o.Time < 90.0 ? JunglerPotions : PotionsAVisit) || o.Time >= PotionsUntil || o.Self.Gold < 35.0) return;
+        if (_potions >= (o.Jungler && o.Time < 90.0 ? Habit(o)?.Potions ?? JunglerPotions : PotionsAVisit) || o.Time >= PotionsUntil || o.Self.Gold < 35.0) return;
         if (_itemRefused.TryGetValue(BrainSeats.HealthPotion, out var refused) && o.Time - refused < 30.0) return;
         if (!owned.Take(6).Any(i => i == BrainSeats.HealthPotion) && slotsFree <= 1) return;
         acts.Add(BrainAction.Buy(BrainSeats.HealthPotion));
@@ -1739,6 +1744,7 @@ public sealed partial class UtilityBrain : IBrain
         var dry = o.Self.UsesMana && me.MaxMana > 0.0 && (mana < 0.12 ||
             (o.Self.Spells.Any(s => s.Slot != Ultimate && s.Rank > 0 && s.ManaCost > 0.0) &&
              o.Self.Spells.Where(s => s.Slot != Ultimate && s.Rank > 0 && s.ManaCost > 0.0).All(s => me.Mana < s.ManaCost)));
+        if (ClearsWithoutMana(o)) dry = false;
         if (!dry) _drySince = -100;
         else if (_drySince < 0) _drySince = o.Time;
         var outOfMana = dry && ((hp < 0.5) || (o.Time - _drySince >= 15.0 && !o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1400.0)));
@@ -3549,6 +3555,11 @@ public sealed partial class UtilityBrain : IBrain
                 if (fed) return true;
                 continue;
             }
+            if (EliseCamp(o, s, slot, monster, acts) is bool turned)
+            {
+                if (turned) return true;
+                continue;
+            }
             if (Forms150(o, s, slot, monster is null ? focusTarget : null, chaser, escaping, acts) is bool swapped)
             {
                 if (swapped) return true;
@@ -3566,6 +3577,8 @@ public sealed partial class UtilityBrain : IBrain
                 (RunningSpells.Contains(s.Name) && o.Self.Buffs.Contains(s.Name)) ||
                 o.Time - _slotTried[slot] < 0.5 || o.Time - _slotRefused[slot] < 2.0)
                 continue;
+            // 1.0.0.150: a spell its players keep for champions (Elise's Cocoon, Wukong's Decoy, Nautilus' Dredge Line).
+            if (monster is not null && KeptFromCamps(o, s)) continue;
             var dash = IsDash(s);
             BrainAction? act;
             if (monster is null && !escaping && SetupTrap(o, s, slot, acts)) return true;
@@ -5848,6 +5861,7 @@ public sealed partial class UtilityBrain : IBrain
         if (!FullClearOn(o) || o.Time > 600.0) return null;
         int[] route = o.Self.Unit.Team == Team.Order ? [1, 2, 3, 4, 5] : [7, 8, 9, 10, 11];
         double Until(Dictionary<int, double> times, int camp) => times.TryGetValue(camp, out var t) ? t : 0.0;
+        var me = o.Self.Unit;
         var spawned = o.Time >= AllSpawned(o) + 5.0;
         var left = new List<int>();
         foreach (var camp in route)
@@ -5865,6 +5879,9 @@ public sealed partial class UtilityBrain : IBrain
         // stands, but a camp the jungler cannot clear with its health now (CampDamage, from the 1.0.0.132 monster stats) waits for a later
         // pass; with none clearable, the one that costs least. The camp it fights stays its camp.
         if (_camp != 0 && left.Contains(_camp)) return _camp;
+        // 1.0.0.150: the blue buff first at level one with Smite and full health, as their players took it (BotTuning.BlueOpeners).
+        if (left[0] == route[0] && me.Level == 1 && me.HealthFraction >= 0.8 && Tuning.OpensAtBlue(o.Self.Champion) &&
+            o.Self.Summoners.Any(s => s.Name == "SummonerSmite" && s.Ready)) return left[0];
         foreach (var camp in left)
             if (CampClearable(o, camp)) return camp;
         return left.OrderBy(c => CampDamage(o, c)).First();
