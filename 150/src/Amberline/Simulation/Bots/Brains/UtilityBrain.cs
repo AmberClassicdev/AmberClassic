@@ -1233,7 +1233,11 @@ public sealed partial class UtilityBrain : IBrain
             Move(o, relic.Position, acts);
             return;
         }
-        if (o.Map == CrystalScar && o.Capture != 0)
+        if (o.Map == CrystalScar && Minded(o))
+        {
+            if (PlayPoint(o, acts)) return;
+        }
+        else if (o.Map == CrystalScar && o.Capture != 0)
         {
             if (o.Self.Casting)
             {
@@ -4853,8 +4857,13 @@ public sealed partial class UtilityBrain : IBrain
                         }
                         // Out of sight (the base's inner structures): it walks there first.
                         // 1.0.0.150 (22 December 2026): so for any structure out of sight: an attack on it is no order, and three bots stood 16 s
-                        // on one spot between two lanes. From outside its reach they see it.
-                        if (Minded(o) && !s.Visible && Distance(s.Position, me.Position) > 950.0) Move(o, Toward(s.Position, me.Position, 900.0), acts);
+                        // on one spot between two lanes. They come to it by its lane, to where they see it from outside its reach: straight for it, the edge
+                        // of that reach was a jungle wall, and four of them stood behind it for eighty seconds.
+                        if (Minded(o) && !s.Visible && s.RoleLane >= 0 && s.RoleLane == o.LaneId && Distance(s.Position, me.Position) > s.AttackRange)
+                        {
+                            var before = LanePoint(o, Progress(o, s.Position) - (s.AttackRange + s.Radius + me.Radius + 250.0) / LaneLength(o));
+                            Move(o, Distance(before, me.Position) > 200.0 ? before : s.Position, acts, avoidTurrets: Distance(before, me.Position) > 200.0);
+                        }
                         else if (s.Targetable) Attack(o, s.Id, s.Position, acts);
                         else Move(o, Toward(s.Position, me.Position, s.Radius + 300.0), acts);
                     }
