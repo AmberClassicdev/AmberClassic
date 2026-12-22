@@ -1122,7 +1122,7 @@ internal sealed class BbBuffRuntime
         // The copy of a buff the polls re-add every period must outlive the interval to the next re-add.
         // Riot's 150 server names, on every buff add, the package of the script run that made it (ProtocolSpellEffectSink.BuffPackageOf).
         if (WirePackageOverride150 != 0) payload.WirePackage150 = WirePackageOverride150;
-        else if (_host.HasFrame) payload.WirePackage150 = BbNativeHandlers.EffectPackage150(_host.Frame, _host.Spells.World, _host.Spells.Data.Paths);
+        else if (_host.HasFrame) payload.WirePackage150 = BbNativeHandlers.BuffPackage150(request.Name, _host.Frame, _host.Spells.World, _host.Spells.Data.Paths);
         payload.WireMeetsLapsed = meetsLapsed;
         if (fromPoll) payload.WireDurationMargin = PollWireMargin;
         if (ReplicatesWithGraceMargin(addType))
