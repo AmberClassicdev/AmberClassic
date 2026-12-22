@@ -83,7 +83,7 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBIf, Params = { Value1 = 1, Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = Wave },
 }
 -- The further waves run on the buff's own TickRate (0.28 s), not on a BBExecutePeriodically: a periodic is only tested on the holder's
--- quarter-second pass (Riot 150 replays), and Riot's waves are not on that pass (150/151 spectator replays: Nautilus_E_Impact.troy
+-- quarter-second pass (Riot 150 replays), and Riot's waves are not on that pass (1.0.0.151 spectator replays: Nautilus_E_Impact.troy
 -- 0.29 s and 0.58 s after the first ring, every cast).
 BuffOnUpdateActionsBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "Wave", Src1VarTable = "InstanceVars", Value2 = 3, CompareOp = CO_LESS_THAN }, SubBlocks = Wave },

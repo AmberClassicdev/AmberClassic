@@ -8,10 +8,6 @@
 -- resource) set: 416 on 30 of 30 hits and 4 of 4 walls; the chain at a wall also had 0x40, not reproduced (no parameter of it is known).
 BuffName = nil
 AutoCooldownByLevel = nil
--- At the throw itself: he holds until the anchor lands.
-SelfExecuteBuildingBlocks = {
-  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "NautilusFacingFix", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Internal, Duration = 1, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0, IsHiddenOnClient = true } },
-}
 TargetExecuteBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "AnchorHit", Src1VarTable = "CharVars", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
     { Function = BBSetVarInTable, Params = { DestVar = "AnchorHit", DestVarTable = "CharVars", SrcValue = 1 } },
@@ -27,7 +23,7 @@ TargetExecuteBuildingBlocks = {
     { Function = BBGetUnitPosition, Params = { UnitVar = "Target", PositionVar = "TargetPos" } },
     { Function = BBDistanceBetweenPoints, Params = { Point1Var = "From", Point2Var = "TargetPos", DestVar = "Gap" } },
     { Function = BBFaceDirection, Params = { TargetVar = "Attacker", LocationVar = "TargetPos" } },
-    -- Where the two meet and how fast, fitted on the 19 enemy pulls of Riot's 1.0.0.150/151 replays that end 75 apart (0x61 of both units,
+    -- Where the two meet and how fast, fitted on the 19 enemy pulls of Riot's 1.0.0.151 replays that end 75 apart (0x61 of both units,
     -- gap at the hit 140 to 870): Nautilus travels 0.813 * gap - 194, never less than 36 (residual 16 units at most), and the enemy the rest
     -- less the 75; Nautilus's speed is 4 * his travel + 123 (267 for the 36; within 1 %, one sample 18 off), the enemy's 2.93 * its travel + 537
     -- (610 to 1366 in the replays; residual up to 50). The script behind these numbers is not known: they are a fit, not Riot's formula.
@@ -77,6 +73,11 @@ TargetExecuteBuildingBlocks = {
 -- NautilusAnchorDrag aimed it (CharVars.AnchorStart, AnchorLength), at the wall or at full reach.
 SpellOnMissileUpdateBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "AnchorHit", Src1VarTable = "CharVars", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
+    -- The first update is the throw itself: he holds from here until the anchor lands.
+    { Function = BBIf, Params = { Src1Var = "AnchorThrown", Src1VarTable = "CharVars", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
+      { Function = BBSetVarInTable, Params = { DestVar = "AnchorThrown", DestVarTable = "CharVars", SrcValue = 1 } },
+      { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "NautilusFacingFix", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Internal, Duration = 1, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0, IsHiddenOnClient = true } },
+    } },
     { Function = BBDistanceBetweenPoints, Params = { DestVar = "Flown", Point1Var = "MissilePosition", Point2Var = "AnchorStart",
         Point2VarTable = "CharVars" } },
     { Function = BBIf, Params = { Src1Var = "Flown", Src2Var = "AnchorLength", Src2VarTable = "CharVars", CompareOp = CO_GREATER_THAN_OR_EQUAL },
