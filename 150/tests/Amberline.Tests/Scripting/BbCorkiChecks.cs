@@ -198,7 +198,7 @@ public static class BbCorkiChecks
         TestAssert.True(buff is not null, "the cast adds the Gatling Gun buff (named by its script)");
         // Rank five (Learn(5)): 1.0.0.132 Spells/GGun.luaobj's DurationByLevel is 4 seconds at every rank (126: 3.5 to 5.5); the cast was 0.2 seconds ago.
         TestAssert.Near(4.0, buff!.ExpiresAt - match.Now + 0.2, 0.3, "the buff lasts DurationByLevel 4 seconds at rank five");
-        match.Advance(4.0);
+        match.Advance(4.1);     // it goes on the match's 0.26 s pass
         TestAssert.True(Buff(match.Hero, "GGun") is null, "the buff ends with its duration");
     }
 
