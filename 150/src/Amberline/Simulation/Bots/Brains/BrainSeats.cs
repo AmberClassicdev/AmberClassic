@@ -538,8 +538,15 @@ public sealed class BrainSeats
             var health = unit.Alive ? Math.Round(100.0 * unit.Health / Math.Max(1.0, unit.MaxHealth)).ToString(System.Globalization.CultureInfo.InvariantCulture) : "dead";
             heroes.Add($"{unit.ChampionName}|{unit.Team}|{Math.Round(unit.Position.X)}|{Math.Round(unit.Position.Z)}|{health}");
         }
-        _positions.Add(new BrainPositions(Math.Round(now, 1), heroes));
+        _positions.Add(new BrainPositions(Math.Round(now, 1), heroes) { Points = Map == GameMaps.CrystalScar ? PointsLine() : null });
         if (_positions.Count > 900) _positions.RemoveAt(0);
+    }
+
+    private string PointsLine()
+    {
+        var owners = string.Concat(_world.Entities.Values.Where(unit => unit.Alive && unit.ChampionName == "OdinNeutralGuardian").OrderBy(unit => unit.NetId)
+            .Select(unit => unit.Team switch { Team.Order => 'O', Team.Chaos => 'C', _ => 'n' }));
+        return $"{owners} {_combat.DominionNexusHealth(Team.Order):0}/{_combat.DominionNexusHealth(Team.Chaos):0}";
     }
 
     private void MaybeReport()
@@ -870,7 +877,7 @@ public sealed class BrainSeats
         self.Deaths = seat.Stats.Deaths.Count;
         self.RespawnIn = hero.Alive ? 0.0 : Math.Max(0.0, hero.RespawnAt - _combat.CurrentTime);
         foreach (var person in People) if (person.Team != hero.Team) o.EnemyChampions.Add(person.ChampionName);
-        foreach (var other in _seats.Values) if (other.Participant.Team != hero.Team) o.EnemyChampions.Add(other.Participant.ChampionName);
+        foreach (var other in _seats.Values) if (other.Participant.Team != hero.Team && !People.Contains(other.Participant)) o.EnemyChampions.Add(other.Participant.ChampionName);
         o.Shop = ShopFor?.Invoke(hero);
         self.Casting = SpellWindup.IsWindingUp(hero) || hero.PendingCast is not null;
         self.Channeling = hero.ActiveScriptChannels > 0 || hero.CastChannelEndsIn is > 0.0;
@@ -1005,10 +1012,19 @@ public sealed class BrainSeats
                     MaxHealth = guard.MaxHealth, HealthAtAttack = guard.Health, Targetable = false, RoleLane = -1,
                     Garrisoned = guard.Buffs.Any(b => b.Name == "SummonerOdinGarrison"),
                     GarrisonDebuffed = guard.Buffs.Any(b => b.Name == "SummonerOdinGarrisonDebuff"),
+                    Meter = guard.MaxMana <= 0.0 ? 0.0 : guard.Team switch
+                    {
+                        Team.Order => 100.0 * guard.Mana / guard.MaxMana,
+                        Team.Chaos => -100.0 * guard.Mana / guard.MaxMana,
+                        _ => 200.0 * (guard.Mana / guard.MaxMana - 0.5),
+                    },
+                    Quest = guard.Buffs.Any(b => b.Name == "OdinQuestIndicator"),
                 };
                 o.Points.Add(point);
                 if (guard.Team != hero.Team && guard.Team != Team.Neutral) o.Structures.Add(point);
             }
+            o.OwnNexus = _combat.DominionNexusHealth(hero.Team);
+            o.EnemyNexus = _combat.DominionNexusHealth(hero.Team == Team.Order ? Team.Chaos : Team.Order);
             foreach (var e in o.Enemies)
                 if (_world.Get(e.Id) is { } enemy && _spells.CaptureChannelTarget(enemy) is { } channeled) e.Capturing = channeled.NetId;
             // Amber Classic (owner, 18 December 2026: "one bot captures while the other defends it"): its teammates' channels too.
@@ -1216,6 +1232,7 @@ public sealed class BrainSeats
         view.Level = unit.Level;
         view.AttackRange = unit.AttackRange;
         view.AttackDamage = unit.AttackDamage;
+        if (!unit.Alive && unit.Kind == EntityKind.Hero && unit.Team == observer.Team) view.BackIn = Math.Max(0.0, unit.RespawnAt - _combat.CurrentTime);
         view.AttackPeriod = unit.AttackPeriod;
         view.CritChance = unit.CritChance;
         view.CritMultiplier = unit.CritMultiplier;
@@ -1721,7 +1738,13 @@ public sealed record BrainReport(int Map, double Time, bool Final, string Tuning
 public sealed record BrainCampRow(int Camp, string Monsters, double X, double Z, double RespawnDelay, int Spawned, int Taken, double UpSeconds);
 
 /// <summary>The heroes at one moment: "Champion|Team|x|z|health %" (or "dead").</summary>
-public sealed record BrainPositions(double Time, IReadOnlyList<string> Heroes);
+public sealed record BrainPositions(double Time, IReadOnlyList<string> Heroes)
+{
+    /// <summary>1.0.0.150, the Crystal Scar only: the five points' owners in the guardians' order (O, C, or n for neutral), then both nexuses:
+    /// "OOnCC 480/455".</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Points { get; init; }
+}
 
 /// <summary>A person's creep score, beside the bots' (Amber Classic: to compare the bots' farm with the players').</summary>
 public sealed record BrainPersonRow(string Name, string Champion, string Team, int LaneMinions, int NeutralMinions);
