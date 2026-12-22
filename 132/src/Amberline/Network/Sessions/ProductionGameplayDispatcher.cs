@@ -494,6 +494,16 @@ internal sealed class ProductionGameplayDispatcher
                 if (request.Value.Slot >= SpellSystem.ChampionSlotCount &&
                     request.Value.Slot != SpellSystem.RecallSlot)
                 {
+                    // An item pressed before the cast frame of a spell waits for it like an instant spell (below). 264 recorded 1.0.0.132 games:
+                    // of the 181 items used after a champion spell with CantCancelWhileWindingUp, none was answered more than 25 ms before that
+                    // spell's cast frame (Health Potion, Deathfire Grasp, Youmuu's Ghostblade, Shurelya's Reverie, Zhonya's Hourglass, Randuin's
+                    // Omen, a ward). Every item slot takes the rule; an item no replay holds is not measured. Unlike an instant spell it leaves a
+                    // held click alone, as an item used at once does.
+                    if (HoldInstants && context.Hero.Alive && SpellWindup.IsBeforeCastFrame(context.Hero))
+                    {
+                        HoldPress(context, request.Value.Slot);
+                        return true;
+                    }
                     var used = _items.Use(context.Hero, new ItemUseRequest(
                         checked((byte)request.Value.Slot), request.Value.Position,
                         request.Value.EndPosition, request.Value.TargetNetId,
@@ -613,6 +623,11 @@ internal sealed class ProductionGameplayDispatcher
     private void HoldInstant(SessionGameplayContext context, int slot)
     {
         if (_windupQueued.TryGetValue(context.Hero.NetId, out var held) && held.Payload.Span[0] == 0x76) ReleaseHeld(context.Hero);
+        HoldPress(context, slot);
+    }
+
+    private void HoldPress(SessionGameplayContext context, int slot)
+    {
         if (!_heldInstants.TryGetValue(context.Hero.NetId, out var presses)) _heldInstants[context.Hero.NetId] = presses = new();
         presses.RemoveAll(press => press.Slot == slot);
         presses.Add((slot, context with { Payload = context.Payload.ToArray() }));
