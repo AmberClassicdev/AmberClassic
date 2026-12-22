@@ -705,7 +705,8 @@ public sealed class BrainSeats
 
     private TeamMind MindOf(Team team)
     {
-        if (!_minds.TryGetValue(team, out var mind)) _minds[team] = mind = new TeamMind(team, Walks);
+        if (!_minds.TryGetValue(team, out var mind)) _minds[team] = mind = new TeamMind(team, Walks,
+            _seats.Values.Where(seat => seat.Participant.Team == team).Select(seat => (seat.Brain as UtilityBrain)?.Tuning).FirstOrDefault(tuning => tuning is not null));
         return mind;
     }
 

@@ -112,7 +112,7 @@ public sealed partial class UtilityBrain
             case TeamMind.Stance.Engage:
             {
                 var struck = o.Enemies.Any(e => !e.Dead && e.AttackTarget == me.Id) || TurretTargetsMe(o);
-                var spent = !o.Self.Buffs.Contains("UndyingRage") && (hp < 0.15 || (hp < 0.3 && struck && _call.Edge < 1.2)) && !Finishing(o);
+                var spent = !o.Self.Buffs.Contains("UndyingRage") && (hp < 0.15 || (hp < Tuning.TeamSpent && struck && _call.Edge < 1.2)) && !Finishing(o);
                 if (spent) { bestAllin = 0.0; return; }
                 if (OwnGuess.Contains(RetreatWhy)) { _scores[retreat] = 0.0; RetreatWhy = ""; }
                 UnitView? pick = null;
