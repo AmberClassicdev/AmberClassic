@@ -100,6 +100,14 @@ public sealed partial class UtilityBrain
     {
         if (!Minded(o) || _call.Stance == TeamMind.Stance.None) return;
         var me = o.Self.Unit;
+        // The nexus falls first: nobody fights nor leaves.
+        if (_errand is { Kind: TeamMind.Errand.Press, Why: "end" } && Distance(_errand.At, me.Position) < 1800.0)
+        {
+            bestAllin = bestTrade = 0.0;
+            _scores[(int)Option.Retreat] = 0.0;
+            RetreatWhy = "";
+            return;
+        }
         var hp = me.HealthFraction;
         var edge = ReadEdge(o);
         var stance = _call.Stance;
@@ -167,6 +175,7 @@ public sealed partial class UtilityBrain
     private bool MindPresses(Observation o, UnitView s, int attackers, int defenders, int under)
     {
         if (!Minded(o) || _errand.Kind != TeamMind.Errand.Press || _errand.Target != s.Id) return false;
+        if (_errand.Why == "end") return true;
         var me = o.Self.Unit;
         if (me.HealthFraction < 0.4) return false;
         if (s.Kind != UnitKind.Turret) return attackers >= defenders;
