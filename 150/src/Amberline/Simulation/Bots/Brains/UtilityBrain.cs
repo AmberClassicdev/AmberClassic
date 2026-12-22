@@ -1681,7 +1681,7 @@ public sealed partial class UtilityBrain : IBrain
         {
             if (!home) _rest = Rest.Lane;
             else if ((hp >= 0.92 && mana >= 0.8) || o.Time - _restSince > 20.0 ||
-                     (hp >= 0.6 && Minded(o) && o.Mind!.AllHome && o.Mind.OrdersOf(me.Id).Kind == TeamMind.Errand.Defend))
+                     (hp >= 0.6 && Minded(o) && (o.Mind!.AllHome || Guards(o)) && o.Mind.OrdersOf(me.Id).Kind == TeamMind.Errand.Defend))
             {
                 _rest = Rest.Lane;
                 _lastTrip = o.Time;
@@ -1750,9 +1750,14 @@ public sealed partial class UtilityBrain : IBrain
         // Nor on the way to a structure or a boss the team goes for: the gold is as good after it.
         if (shopping && !outOfMana && hp >= 0.4 && Minded(o) && _errand.Kind is TeamMind.Errand.Press or TeamMind.Errand.Boss &&
             Distance(_errand.At, me.Position) < 4000.0) shopping = false;
+        // Nor in the seconds a won fight has bought, nor as the team turns from one siege to the next: two dead, a turret at hand, and two of
+        // four went home in full health to spend their gold.
+        if (Minded(o) && _errand.Kind is TeamMind.Errand.Press or TeamMind.Errand.Boss) _siegedAt = o.Time;
+        if (shopping && !outOfMana && hp >= 0.4 && Minded(o) && o.Lanes.Count == 3 && !o.Mind!.Laning &&
+            (o.Mind.Lead > 0 && o.Mind.Window > 8.0 || o.Time - _siegedAt < 6.0)) shopping = false;
         // 1.0.0.150 (22 December 2026): the whole Treeline team called to its open base: a Recall is sooner there than the walk from the far side
         // (Ryze stood two minutes at their base while the three of them took his).
-        var called = Minded(o) && _errand.Kind == TeamMind.Errand.Defend && o.Mind!.AllHome;
+        var called = Minded(o) && _errand.Kind == TeamMind.Errand.Defend && (o.Mind!.AllHome || Guards(o) && Distance(_errand.At, o.OwnFountain) < 4500.0);
         if (called && Distance(me.Position, _errand.At) > 5500.0 && !o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1500.0)) shopping = true;
         // Nor home at all from a nexus about to fall.
         if (Minded(o) && _errand is { Kind: TeamMind.Errand.Press, Why: "end" } && Distance(_errand.At, me.Position) < 1800.0) (healAt, shopping) = (0.0, false);
@@ -4791,6 +4796,8 @@ public sealed partial class UtilityBrain : IBrain
         }
         // As deep as the team's mind says it is safe with the enemies it sees.
         if (Minded(o) && _errand.Kind is TeamMind.Errand.Lane or TeamMind.Errand.Press && Progress(o, stand) > _errand.Depth) stand = LanePoint(o, _errand.Depth);
+        // Called to a defence: by the place it was given, not where its minions stand.
+        if (Guards(o) && Distance(stand, _errand.At) > 700.0) stand = _errand.At;
         // A hurt bot holds where it would not back off again.
         bool BacksOff(Position2 p) => Threat(o, p, 0) >= 1.3 * me.Health ||
             (hp < 0.35 && o.Enemies.Any(e => !e.Dead && Distance(e.Position, p) < 1400.0));
@@ -4820,6 +4827,13 @@ public sealed partial class UtilityBrain : IBrain
         // Heimerdinger holds by his turrets, 250 behind their middle on his fountain's side, when they stand within 1500 of his spot.
         if (_option is Option.Group or Option.Farm && Heimer(o) && TurretNest(o) is { } nest && Distance(nest, stand) < 1500.0)
             stand = Toward(nest, o.OwnFountain, 250.0);
+        // The short way to it, and no wave on the way.
+        if (Guards(o) && _option is not (Option.Retreat or Option.Allin or Option.Trade) && Distance(_errand.At, me.Position) > 1200.0)
+        {
+            Task = "to-defend";
+            Move(o, _errand.At, acts);
+            return;
+        }
         switch (_option)
         {
             case Option.Retreat:
