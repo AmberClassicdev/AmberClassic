@@ -129,6 +129,7 @@ public sealed partial class MinionAiSystem
         if (minion.MinionState != MinionAiState.March || minion.RepathAttempts < HeldMarchAttempts) return;
         var bounds = new NavigationBounds(_navigation.MinX, _navigation.MaxX, _navigation.MinZ, _navigation.MaxZ);
         var before = Geometry.ClientWaypoints(current, bounds);
+        if (before.Count < 2) return;
         var length = RouteLength(current);
         Position2[]? best = null;
         var bestLength = double.PositiveInfinity;
@@ -138,7 +139,8 @@ public sealed partial class MinionAiSystem
             if (EngineRoute(minion, current[index]) is not { } path || DistanceSquared(path[^1], current[index]) > 4.0) continue;
             var route = new[] { minion.Position }.Concat(path.Skip(1)).Concat(current.Skip(index + 1)).ToArray();
             var after = Geometry.ClientWaypoints(route, bounds);
-            if (before.Count == after.Count && before.Zip(after).All(pair => DistanceSquared(pair.First, pair.Second) <= 1.0)) continue;
+            // The minion stands held on its first leg: a route that begins with the same leg is no way round either.
+            if (after.Count < 2 || DistanceSquared(before[1], after[1]) <= 1.0) continue;
             var routeLength = RouteLength(route);
             if (routeLength >= bestLength - 1.0) continue;
             (best, bestLength) = (route, routeLength);
