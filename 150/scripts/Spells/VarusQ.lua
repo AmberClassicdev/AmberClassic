@@ -42,6 +42,10 @@ SelfExecuteBuildingBlocks = {
       CanMitigateDuration = false, IsHiddenOnClient = true } },
 }
 OnBuffActivateBuildingBlocks = {
+  -- He does not attack while he holds the shot: Riot's servers cleared the CanAttack bit of his action state for the length of the charge and gave it
+  -- back at the release (390 of the 408 charges read in the 1.0.0.151 and 152 replays), and sent none of his 4467 attacks inside one. The 1.0.0.150 client
+  -- needs it: an attack replaces the cast it watches while the bow is drawn (0x837e20, 0x833310), and it then drops the charge without sending the release.
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetCanAttack } },
   { Function = BBRequireVar, Params = { RequiredVar = "Start", RequiredVarTable = "InstanceVars" } },
   { Function = BBRequireVar, Params = { RequiredVar = "Level", RequiredVarTable = "InstanceVars" } },
   { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
@@ -55,11 +59,22 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Run", OverrideAnim = "Spell1_Walk", OwnerVar = "Owner" } },
 }
 BuffOnUpdateStatsBuildingBlocks = {
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetCanAttack } },
   -- Multiplicative: Varus already slowed keeps 0.93 of his speed (1 - 0.35 x 0.2) in Riot's replays (13 charges, 1.0.0.146 to 152), 0.8 otherwise.
   { Function = BBIncStat, Params = { Stat = IncPercentMultiplicativeMovementSpeedMod, TargetVar = "Owner", Delta = -0.2 } },
 }
 BuffOnUpdateActionsBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "ChargeReleased", Src1VarTable = "CharVars", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBSpellBuffRemoveCurrent, Params = { TargetVar = "Owner" } },
+  } },
+  -- A control that takes his casts away ends the charge at once, like a hold that runs out: Riot's servers did so at a silence, a taunt and a stun
+  -- (every one seen inside a charge in the 1.0.0.151 and 152 replays), with VarusQExpire and half the mana back; a slow left it running.
+  { Function = BBGetStatus, Params = { TargetVar = "Owner", DestVar = "CanCast", Status = GetCanCast } },
+  { Function = BBGetStatus, Params = { TargetVar = "Owner", DestVar = "Taunted", Status = GetTaunted } },
+  { Function = BBIf, Params = { Src1Var = "CanCast", Value2 = false, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBSpellBuffRemoveCurrent, Params = { TargetVar = "Owner" } },
+  } },
+  { Function = BBIf, Params = { Src1Var = "Taunted", Value2 = true, CompareOp = CO_EQUAL }, SubBlocks = {
     { Function = BBSpellBuffRemoveCurrent, Params = { TargetVar = "Owner" } },
   } },
   { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },
@@ -69,6 +84,7 @@ BuffOnUpdateActionsBuildingBlocks = {
   } },
 }
 OnBuffDeactivateBuildingBlocks = {
+  { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetCanAttack } },
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Channel", EffectIDVarTable = "InstanceVars" } },
   { Function = BBSpellBuffRemove, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "VarusQLaunch" } },
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Channel2", EffectIDVarTable = "InstanceVars" } },
@@ -89,6 +105,8 @@ OnBuffDeactivateBuildingBlocks = {
       { Function = BBMath, Params = { Src1Var = "Cost", Src1Value = 0, Src2Var = "Refund", Src2Value = 0, DestVar = "Refund", MathOp = MO_MULTIPLY } },
       { Function = BBMath, Params = { Src1Var = "Refund", Src1Value = 0, Src2Value = 0.01, DestVar = "Refund", MathOp = MO_MULTIPLY } },
       { Function = BBIncPAR, Params = { TargetVar = "Owner", Delta = 0, DeltaVar = "Refund", PARType = PAR_MANA } },
+      -- Riot's servers stopped the cast here (InstantStopAttack, in the frame the charge failed): the client lets go of the bow on it.
+      { Function = BBEndChargeCast150, Params = { OwnerVar = "Owner", SlotNumber = 0, Failed = true } },
     } },
   } },
   { Function = BBIf, Params = { Src1Var = "Released", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
