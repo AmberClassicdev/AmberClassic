@@ -579,6 +579,13 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
     /// <summary>
     /// <c>BBGetBuffRemainingDuration</c> (Target, BuffName, the output; the body is the buff's end time minus the game time).
     /// 0 when the unit has no such buff.
+    /// <para>
+    /// A buff that ran out answers with a negative time in its own deactivation: Riot's server ends it at the first buff pass after its end. The
+    /// 1.0.0.132 AhriFoxFire plays its end sound (Ahri_foxfire_obd-sound) only under -0.001, and in 264 replays 276 of the 282 fox-fires that ran
+    /// their 5 seconds play it, and none of the 2372 that ended before. Here a buff ends on the step its time reaches zero, so the time is given as one
+    /// step past the end (reconstruction: Riot's own lateness varies). The other shipped hooks that ask for their own buff's time there read
+    /// a negative time as they read zero (Yorick's over 0.5, Skarner's at most 0, Riven's cooldown, which stops at 0).
+    /// </para>
     /// </summary>
     private void GetBuffRemainingDuration(BbCall call)
     {
@@ -591,11 +598,14 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
             ReferenceEquals(holder, leaving.Owner) && call.Value("BuffName") is string leavingName &&
             string.Equals(leaving.Name, leavingName, StringComparison.OrdinalIgnoreCase) && _host.Frame.Hook == "OnBuffDeactivate")
         {
-            StoreOut(call, "Dest", Math.Max(0.0, leaving.State.ExpiresAt));
+            var left = leaving.State.ExpiresAt;
+            StoreOut(call, "Dest", left > 0.0 ? left : Math.Min(left, -ExpiredBy));
             return;
         }
         StoreOut(call, "Dest", buff is null ? 0.0 : Math.Max(0.0, buff.ExpiresAt));
     }
+
+    private const double ExpiredBy = 1.0 / 30.0;
 
     /// <summary>
     /// <c>BBGetBuffStartTime</c> (Target, BuffName, the output; the body reads the buff's start time). The name may come from
