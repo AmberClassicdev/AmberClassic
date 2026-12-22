@@ -180,12 +180,13 @@ public static partial class ChampionLiveRegressionChecks
                 TestAssert.Equal(buff.Name == "TurretShield" ? BuffType.CombatEnhancer : BuffType.Internal, buff.Type);
                 TestAssert.Equal(buff.Name is "TurretShield" or "PromoteMeBuff", buff.Payload.NonDispellable);
                 foreach (var capture in match.Captures)
-                    TestAssert.True(capture.Packets.Any(packet => Opcode(packet) == 0xC0 &&
+                    // Recorded 1.0.0.132 games: no Internal buff goes out in play, a unit coming into sight included (ProductionServices.BuildBuffs).
+                    TestAssert.Equal(buff.Type != BuffType.Internal, capture.Packets.Any(packet => Opcode(packet) == 0xC0 &&
                         Id(packet.Plaintext.Span, 1) == minion.NetId &&
                         Id(packet.Plaintext.Span, 9) == SpellPackets.BuffNameHash(
                             // Batch 181: the add carries the name the client holds (TurretShield's BuffName is Turret Shield)
                             runtime.GameData.ClientBuffName(buff.Name))),
-                        "spawn/reveal publishes the known minion buff to both observers");
+                        "spawn/reveal publishes the known minion buff to both observers, unless it is Internal");
             }
             runtime.SpellBuffs.Add(minion, "B15UnknownMinionBuff", BuffType.Internal, 1, minion.NetId);
             runtime.Delivery.Flush();

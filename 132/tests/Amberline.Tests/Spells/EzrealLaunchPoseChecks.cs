@@ -176,7 +176,10 @@ public static partial class ChampionLiveRegressionChecks
         // Recorded 1.0.0.132 games: the designer total is the spell's own (1 s for most), never under the cast time (SpellSystem.RetailCastTimes).
         TestAssert.True(BinaryPrimitives.ReadSingleLittleEndian(bytes[65..]) >= castTime - 1e-6,
             "child's designer total is at least its cast time");
-        TestAssert.Near(0, BinaryPrimitives.ReadSingleLittleEndian(bytes[69..]), 0, "no child cooldown");
+        // Recorded 1.0.0.132 games: the packet names the child's own cooldown at its rank with the caster's reduction (BbChampionModule.Announce).
+        var child = GameData.Default.SpellInibinNames.First(name => SpellSystem.ProtocolHash(name) == hash);
+        TestAssert.Near(Math.Max(0.0, GameData.Default.Spell(child, 5).Cooldowns[0]) * (1.0 + hero.CooldownMod),
+            BinaryPrimitives.ReadSingleLittleEndian(bytes[69..]), 1e-3, "the child's own cooldown");
         TestAssert.Equal(flags, bytes[77], "force-casting flags");
         TestAssert.Equal(slot, bytes[78], "absolute extra slot");
         TestAssert.Near(0, BinaryPrimitives.ReadSingleLittleEndian(bytes[79..]), 0, "no child mana charge");

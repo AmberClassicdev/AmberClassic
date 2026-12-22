@@ -91,11 +91,13 @@ public static partial class ChampionLiveRegressionChecks
         // TTYPE_SelfAOE script spell announces an empty target list, see BbChampionModule.CastSelfArea.)
         // 19 October 2026: Lee Sin's Tempest is a script spell; its cast list is the inibin CastRadius (350), although
         // BlindMonkEOne's script strikes 450 (the hand-written Tempest listed 450).
-        foreach (var (champion, slot, spell, radius, aimAhead) in new[]
+        // 22 December 2026: the packet lists the units the spell's flags admit, the caster included when they name it (Tempest: AlwaysSelf; 2 386
+        // of its 2 574 recorded casts list Lee Sin and the units he strikes, 188 list him alone). The reveal still reads the enemies only.
+        foreach (var (champion, slot, spell, radius, aimAhead, listsCaster) in new[]
                  {
-                     ("Annie", 3, "InfernalGuardian", data.Spell("InfernalGuardian").CastRadius, 400.0),
-                     ("Blitzcrank", 3, "StaticField", data.Spell("StaticField").CastRadius, 0.0),
-                     ("LeeSin", 2, "BlindMonkEOne", data.Spell("BlindMonkEOne").CastRadius, 0.0),
+                     ("Annie", 3, "InfernalGuardian", data.Spell("InfernalGuardian").CastRadius, 400.0, false),
+                     ("Blitzcrank", 3, "StaticField", data.Spell("StaticField").CastRadius, 0.0, false),
+                     ("LeeSin", 2, "BlindMonkEOne", data.Spell("BlindMonkEOne").CastRadius, 0.0, true),
 
                  })
         foreach (var inside in new[] { true, false })
@@ -112,8 +114,8 @@ public static partial class ChampionLiveRegressionChecks
             var who = $"{spell} / victim {(inside ? "inside" : "outside")} {radius:0.#}";
             var lists = CastTargetLists(match.Captures[1], spell);
             TestAssert.Equal(1, lists.Count, $"{who}: the enemy seat receives one acknowledgement");
-            TestAssert.Equal(inside ? new[] { victim.NetId } : Array.Empty<uint>(), lists[0].ToArray(),
-                $"{who}: the cast lists the enemy it strikes");
+            uint[] listed = [.. listsCaster ? new[] { hero.NetId } : [], .. inside ? new[] { victim.NetId } : []];
+            TestAssert.Equal(listed.Order().ToArray(), lists[0].Order().ToArray(), $"{who}: the cast lists the enemy it strikes");
             TestAssert.Near(inside ? RevealSeconds : 0.0, hero.AttackRevealRemaining[(int)Team.Chaos], 1e-9,
                 $"{who}: the hit team sees the caster for ca_RevealAttackerTimeOut");
             if (inside)

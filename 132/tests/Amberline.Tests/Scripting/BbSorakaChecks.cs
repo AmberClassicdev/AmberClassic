@@ -308,9 +308,9 @@ public static class BbSorakaChecks
             var retail = match.Runtime.Spells.RetailCastTimes(data);
             TestAssert.Near(retail.Cast, cast.DesignerCastTime, 1e-6, $"{spells[slot]} designer cast time is retail's");
             TestAssert.Near(retail.Total, cast.DesignerTotalTime, 1e-6, $"{spells[slot]} designer total time is retail's");
-            // A self-centred area cast lists the enemies its area holds (SpellSystem.AreaCastTargets, batch 111, the reveal rule): Starcall's
-            // radius holds the foe 300 away, Wish's is the whole map; a unit-targeted cast names its target.
-            var listed = targets[slot] is { } named ? new[] { named } : slot == 0 ? new[] { match.Foe } : slot == 3 ? new[] { match.Foe, match.FarFoe } : Array.Empty<Entity>();
+            // A self-centred area cast lists the units its flags admit in its area (BbChampionModule.ListedInArea, recorded 1.0.0.132 games):
+            // Starcall's radius holds the foe 300 away, Wish's is the whole map and takes her own team; a unit-targeted cast names its target.
+            var listed = targets[slot] is { } named ? new[] { named } : slot == 0 ? new[] { match.Foe } : slot == 3 ? new[] { match.Soraka, match.Ally } : Array.Empty<Entity>();
             TestAssert.Equal(listed.Select(unit => unit.NetId).ToArray(), cast.Targets.Select(target => target.NetId).ToArray(), $"{spells[slot]} target list");
             TestAssert.Equal(0u, cast.MissileNetId, $"{spells[slot]} has no missile");
             match.Advance(0.6);

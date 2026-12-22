@@ -191,8 +191,15 @@ public static class CooldownSyncChecks
         var hero = match.Hero;
         var height = match.Runtime.Navigation.HeightAt(hero.Position);
         var payload = Amberline.Tools.Scenarios.SeatOrders.CastPayload(hero.NetId, slot, false, hero.Position, height, hero.Position, height, 0);
+        payload[0] = ItemsWaitForTheCastFrame ? (byte)0xA3 : (byte)0xA2; // the line's own request opcode; SeatOrders writes 0xA2 on both
         return match.Runtime.Session.DispatchGameplay(1, 1, payload, match.Runtime.Dependencies.Gameplay);
     }
+
+    /// <summary>
+    /// The 1.0.0.132 line (its cast answer is 0xBE) holds an item pressed before the cast frame until that frame, as the recorded 1.0.0.132 games
+    /// show (ProductionGameplayDispatcher, case 0xA3); the 1.0.0.126 line uses it at once.
+    /// </summary>
+    private static readonly bool ItemsWaitForTheCastFrame = SpellPackets.CastSpellAnswerOpcode == 0xBE;
 
     /// <summary>The slots of the cast answers (0xBD) the hero's client received for the hero.</summary>
     private static List<int> CastAnswerSlots(WireCapture wire, uint hero)
@@ -215,7 +222,8 @@ public static class CooldownSyncChecks
     /// client's cast handler force-stops a pending windup for it as for a champion spell (batch 801). Master Yi's Meditate (W: a 3.25-frame windup
     /// whose cast frame opens the five second channel), then Youmuu's Ghostblade (an instacast self active) inside that windup: Meditate's cast
     /// frame runs with the item's answer (W's cooldown starts there and then) and the stop of its caster cuts the channel. Red before batch 823:
-    /// the server ran Meditate's cast frame at the end of its own windup and channelled on.
+    /// the server ran Meditate's cast frame at the end of its own windup and channelled on. On the 1.0.0.132 line the item waits instead: the
+    /// windup keeps its own time and Youmuu's Ghostblade follows its cast frame.
     /// </summary>
     [Check("cooldowns.an-item-active-in-a-windup-lands-the-windup-and-cuts-its-channel")]
     public static void ItemActiveInsideAWindup()
@@ -233,10 +241,15 @@ public static class CooldownSyncChecks
             match.Advance(k * Step);
             TestAssert.Near(0.0, hero.SpellCooldowns[1], 1e-6, $"k={k}: Meditate's cast frame has not run {F(k * Step)} s after the press");
             TestAssert.True(UseItem(match, 4), $"k={k}: Youmuu's Ghostblade is used");
-            TestAssert.True(hero.SpellCooldowns[1] > 1.0, $"k={k}: Meditate's cast frame ran with the item's answer (W has {F(hero.SpellCooldowns[1])} s)");
+            if (ItemsWaitForTheCastFrame)
+                TestAssert.True(hero.SpellCooldowns[1] == 0.0 && Buff(hero, "SpectralFury") is null, $"k={k}: the item waits for Meditate's cast frame");
+            else
+                TestAssert.True(hero.SpellCooldowns[1] > 1.0, $"k={k}: Meditate's cast frame ran with the item's answer (W has {F(hero.SpellCooldowns[1])} s)");
             match.Advance(0.5);
             Agree(match, client, wire, $"k={k}");
-            TestAssert.True(Buff(hero, "Meditate") is null && hero.ActiveScriptChannels == 0, $"k={k}: Meditate's channel is cut");
+            TestAssert.True(hero.SpellCooldowns[1] > 1.0, $"k={k}: Meditate is on cooldown");
+            if (!ItemsWaitForTheCastFrame)
+                TestAssert.True(Buff(hero, "Meditate") is null && hero.ActiveScriptChannels == 0, $"k={k}: Meditate's channel is cut");
             TestAssert.True(Buff(hero, "SpectralFury") is not null, $"k={k}: Youmuu's Ghostblade's own cast ran");
             TestAssert.Equal(0, match.Module.ScriptFailures.Count, $"k={k}: no script failed: " + Failures(match));
         }
@@ -244,7 +257,8 @@ public static class CooldownSyncChecks
 
     /// <summary>
     /// The negative: a consumable's use sends no cast answer (<c>ItemService.UseConsumable</c>), so the client force-stops nothing and the windup
-    /// runs on, on both sides. A Health Potion drunk inside Meditate's windup leaves its cast frame and its channel to their own time.
+    /// runs on, on both sides. A Health Potion drunk inside Meditate's windup leaves its cast frame and its channel to their own time (on the
+    /// 1.0.0.132 line it is drunk once the cast frame has passed, and the channel runs on all the same).
     /// </summary>
     [Check("cooldowns.a-potion-in-a-windup-sends-no-cast-answer-and-leaves-the-windup")]
     public static void PotionInsideAWindup()
@@ -257,12 +271,14 @@ public static class CooldownSyncChecks
         var wire = Observe(match, hero.Team, hero);
         var client = new ClientCooldowns(hero.NetId);
         TestAssert.True(match.Cast(1, hero), "Meditate casts");
-        TestAssert.True(UseItem(match, 4), "the Health Potion is drunk in the same step");
-        TestAssert.True(Buff(hero, "RegenerationPotion") is not null, "the potion's own cast ran");
+        TestAssert.True(UseItem(match, 4), "the press of the Health Potion is taken");
+        TestAssert.Equal(!ItemsWaitForTheCastFrame, Buff(hero, "RegenerationPotion") is not null, "the potion is drunk in the same step, or waits (1.0.0.132)");
         TestAssert.Near(0.0, hero.SpellCooldowns[1], 1e-6, "Meditate's cast frame has not run");
         TestAssert.False(CastAnswerSlots(wire, hero.NetId).Contains(4), "no cast answer for the potion's slot reaches the client");
         match.Advance(0.5);
         Agree(match, client, wire, "potion");
+        TestAssert.True(Buff(hero, "RegenerationPotion") is not null, "the potion's own cast ran");
+        TestAssert.False(CastAnswerSlots(wire, hero.NetId).Contains(4), "still with no cast answer");
         TestAssert.True(Buff(hero, "Meditate") is not null, "Meditate channels on");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));
     }

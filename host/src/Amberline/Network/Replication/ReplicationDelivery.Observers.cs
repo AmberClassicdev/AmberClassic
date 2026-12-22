@@ -128,6 +128,7 @@ public sealed partial class ReplicationDelivery
         if (observer.View.VisibilityRefreshSuppressed)
             return;
         var oldVisible = observer.View.Visible.ToArray();
+        observer.View.Joining = oldVisible.Length == 0;
         var now = SimulationTime();
         var desired = new HashSet<uint>();
 
