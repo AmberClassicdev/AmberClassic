@@ -1037,11 +1037,7 @@ public sealed partial class UtilityBrain : IBrain
         o.PersonThreat = Tuning.PersonThreat;
         o.PersonBurst = Tuning.PersonBurst;
         Mistakes(o);
-        if (Minded(o))
-        {
-            o.Mind!.Tuning = Tuning;
-            o.Mind.See(o);
-        }
+        if (Minded(o)) o.Mind!.See(o);
         _crash = CrashWanted(o) || (Shoving(o) && (!o.Self.UsesMana || o.Self.Unit.Mana >= 0.3 * o.Self.Unit.MaxMana));
         CloseEngagement(o);
         _tether = null;
@@ -1707,6 +1703,9 @@ public sealed partial class UtilityBrain : IBrain
         // laner that spends most of its recent time backing off (8 s of the last 20) below 55% goes home to heal and shop.
         else if (!o.Jungler && o.Lanes.Count == 3 && InLaningPhase(o) && _retreatHeat >= 8.0)
             healAt = 0.55;
+        // The lane phase over, a bot too hurt for the team's sieges and fights (0.4, as the team's mind counts it) goes home at once rather than
+        // hang about its lane until it is under 30%.
+        else if (Minded(o) && !o.Mind!.Laning && o.Map != CrystalScar) healAt = 0.4;
         // An objective trip waits for no mana trip; a lost turret defence commits to the ordinary trip home.
         // Sundial RiftPolicy::sustain: a shopping trip with 1300 gold and a purchase to make, 35 s after the last trip (not on an
         // objective trip, nor holding Baron's buff).
@@ -1744,6 +1743,9 @@ public sealed partial class UtilityBrain : IBrain
             o.Enemies.Any(e => !e.Dead && Distance(e.Position, mate.Position) < 1000.0);
         // Game 625 at 24:30: no shopping trip in a siege (Sieging: an enemy turret with its side's wave at it, over half health).
         if (shopping && !outOfMana && Sieging(o)) shopping = false;
+        // Nor on the way to a structure or a boss the team goes for: the gold is as good after it.
+        if (shopping && !outOfMana && hp >= 0.4 && Minded(o) && _errand.Kind is TeamMind.Errand.Press or TeamMind.Errand.Boss &&
+            Distance(_errand.At, me.Position) < 4000.0) shopping = false;
         if (_rest == Rest.Lane && !home && (withdraw || hp < healAt || shopping) && !(partnerFighting && hp >= 0.35))
         {
             _events.Add(new TeamEvent("recall", 0, 0, me.Position));
@@ -5055,7 +5057,7 @@ public sealed partial class UtilityBrain : IBrain
             if (m.Team == me.Team || m.Dead || !m.Targetable || UnderEnemyTurret(o, m.Position, 0.0) || Exposed(o, m.Position)) continue;
             if (Distance(m.Position, me.Position) > 3500.0 || BehindTheirTurret(o, m)) continue;
             // The team's plan keeps it on the group's lane.
-            if (_plan != Plan.None && m.Lane >= 0 && m.Lane != o.LaneId) continue;
+            if ((_plan != Plan.None || Waved(o)) && m.Lane >= 0 && m.Lane != o.LaneId || TooDeep(o, m)) continue;
             if (best is null || Distance(m.Position, me.Position) < Distance(best.Position, me.Position)) best = m;
         }
         _lateWave = best?.Id ?? 0;
@@ -5085,7 +5087,7 @@ public sealed partial class UtilityBrain : IBrain
         foreach (var m in o.Minions)
         {
             if (m.Team == me.Team || m.Dead || !m.Targetable || m.Lane != o.LaneId || !Hittable(o, m) ||
-                LeavesWave(o, m)) continue;
+                LeavesWave(o, m) || TooDeep(o, m)) continue;
             var gap = Distance(m.Position, me.Position) - me.AttackRange - me.Radius - m.Radius;
             if (gap > LastHitWalk) continue;
             var slips = Slips(m.Id);
@@ -5121,7 +5123,7 @@ public sealed partial class UtilityBrain : IBrain
         }
         else if (weakest is not null && !heroesNear) Orbwalk(o, weakest, acts);
         else if (!heroesNear && o.Minions.Where(m => m.Team != me.Team && !m.Dead && m.Targetable && m.Lane == o.LaneId && Hittable(o, m) &&
-                     !LeavesWave(o, m)).OrderBy(m => Distance(m.Position, me.Position)).FirstOrDefault() is { } wave &&
+                     !LeavesWave(o, m) && !TooDeep(o, m)).OrderBy(m => Distance(m.Position, me.Position)).FirstOrDefault() is { } wave &&
                  Distance(wave.Position, me.Position) > me.AttackRange + me.Radius + wave.Radius + 300.0)
             // A wave out of reach (Farm starts at 1600 now): it walks up to it rather than holding back.
             Hold(o, KeepOutOfTurrets(o, Toward(wave.Position, me.Position, me.AttackRange + me.Radius + wave.Radius)), acts);
