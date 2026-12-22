@@ -165,7 +165,8 @@ public static partial class ChampionLiveRegressionChecks
                 w.CastGround(0, owner.Position, 1);
                 var ghoul = WaitForGhoul(w, "Decayed");
                 TestAssert.Equal("Decayed", GhoulKind(ghoul), "W creates a Decayed ghoul");
-                w.Runtime.Tick(0.1);
+                // 1.0.0.150: its AI starts on the match's 0.26 s pass
+                for (var step = 0; step < 3; step++) w.Runtime.Tick(0.1);
                 TestAssert.True(w.Runtime.Pets.LastDestinations.ContainsKey(ghoul.NetId),
                     "production W ghoul enters chase through the shared AI");
                 owner.Position += new Position2(500.0, 0.0);

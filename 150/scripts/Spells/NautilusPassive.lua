@@ -2,7 +2,9 @@
 -- NautilusPassiveRoot is a BUFF_Net (22), as Riot's 1.0.0.151 server sent it (58 of 58) and as Riot's own roots are typed.
 -- The blow deals 2 + 6 x Nautilus's level bonus physical damage and roots for 0.5 / 0.75 / 1 s from levels 1 / 7 / 13 (LoL Wikia,
 -- Nautilus, rev 1443242 of 2012-11-02, text unchanged since rev 607995 of 2012-02-15; the 1.0.0.150 tooltip has the damage, @f1@, and the
--- root, @f2@; V3.14 patch notes give the same earlier root). Once per target every 12 s (V1.0.0.134 notes). Towers are not rooted.
+-- root, @f2@; V3.14 patch notes give the same earlier root). Towers are not rooted. Once per target every 12 s (1.0.0.150
+-- tooltip and V1.0.0.134 notes). Riot's 1.0.0.151 and 152 servers sent NautilusPassiveCheck (type 2, "Grounded") for 9.75 s on 186 of 186
+-- staggers; no 1.0.0.150 replay has Nautilus, and the project's owner chose the 150 tooltip (22 December 2026).
 -- The attack itself is one of the three attack spells of the 150 character record, each with its own clip: NautilusRavageStrikeAttack
 -- (ExtraSpell2, Attack1) for a blow that will stagger, and under Titan's Wrath NautilusWideswingAttack (ExtraSpell6, Attack2) then
 -- NautilusBackswingAttack (ExtraSpell5, Attack_back) in turn; their 150 stubs preload the passive's and the wrath's effects and buffs.
@@ -33,9 +35,13 @@ BuffOnPreAttackBuildingBlocks = {
   } },
   { Function = BBIf, Params = { Src1Var = "Slot", Value2 = 0, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
     { Function = BBOverrideAutoAttack, Params = { OwnerVar = "Owner", SlotType = ExtraSlots, SpellSlot = 0, SpellSlotVar = "Slot", CancelAttack = false, AutoAttackSpellLevel = 1 } },
+    -- Riot's 1.0.0.151 and 152 servers named the base attack (0x0C/0x1A slot byte 0x40) for each of these swings, and drew between the two
+    -- attacks of the record only for the others.
+    { Function = BBSetAttackSlots150, Params = { TargetVar = "Owner", Slot1 = 0 } },
   } },
   { Function = BBElse, Params = {}, SubBlocks = {
     { Function = BBRemoveOverrideAutoAttack, Params = { OwnerVar = "Owner", CancelAttack = false } },
+    { Function = BBSetAttackSlots150, Params = { TargetVar = "Owner", Clear = true } },
   } },
 }
 BuffOnHitUnitBuildingBlocks = {
@@ -69,7 +75,7 @@ BuffOnHitUnitBuildingBlocks = {
               Duration = 0, DurationVar = "Root", BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = true,
               IsHiddenOnClient = false } },
           { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Owner", BuffName = "NautilusPassiveCheck",
-              BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1,
+              BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_CombatEnchancer, MaxStack = 1, NumberOfStacks = 1,
               Duration = 12, BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
         } },
       } },

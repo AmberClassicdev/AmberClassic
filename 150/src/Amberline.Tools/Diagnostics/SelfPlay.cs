@@ -80,13 +80,13 @@ public sealed record SelfPlayGame(bool AIsOrder, string Outcome, bool? AWon, dou
         var (a, b) = aIsOrder ? ("Order", "Chaos") : ("Chaos", "Order");
         var winner = root.GetProperty("winner").GetString();
         int Kills(string team) => root.GetProperty("kills").GetProperty(team).GetInt32();
-        int Down(string team, string kind) => root.GetProperty("structures_down").GetProperty(team).GetProperty(kind).GetInt32();
-        int Lost(string team) => Down(team, "Turret") + Down(team, "Inhibitor");
+        int Lost(string team) => root.GetProperty("structures_lost").GetProperty(team).GetInt32();
+        int Nexus(string team) => root.GetProperty("nexus_lost").GetProperty(team).GetInt32();
         // A tuned number is worth what its games are: without the client's own movement code the bots walk another game than the server's.
         if (root.GetProperty("outcome").GetString() != "crash" && root.GetProperty("movement_engine").GetString() != "client")
             throw new InvalidOperationException("the match ran without the client's movement code: set AMBERLINE_EXEHOST to exehost (native/exehost) and put 'League of Legends.exe' in the game data folder");
         // The winner is the side whose nexus stands.
-        if (winner is not null && (Down(winner, "Nexus") != 0 || Down(winner == "Order" ? "Chaos" : "Order", "Nexus") != 1))
+        if (winner is not null && (Nexus(winner) != 0 || Nexus(winner == "Order" ? "Chaos" : "Order") != 1))
             throw new InvalidOperationException($"{file}: {winner} is said to have won, the nexuses say otherwise");
         double Gold(string team) => root.GetProperty("teams").GetProperty(team).GetProperty("GoldEarned").GetDouble();
         return new SelfPlayGame(aIsOrder, root.GetProperty("outcome").GetString()!, winner == a ? true : winner == b ? false : null,

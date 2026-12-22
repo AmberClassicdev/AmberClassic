@@ -627,6 +627,8 @@ public static class HeadlessMatch
         // Structures the team's heroes got the killing blow on (hero.TurretsKilled/InhibitorsKilled). A match that
         // ends on the minute cap writes no result envelope, so the scoreboard side of the report needs them here.
         var towers = new Dictionary<string, int>(StringComparer.Ordinal);
+        // The turrets and inhibitors each team is without at the end, whoever struck last (minions finish many).
+        var fallen = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var team in new[] { Team.Order, Team.Chaos })
         {
             var heroes = driver is null ? Array.Empty<Entity>() : driver.Runtime.Session.Participants
@@ -637,6 +639,8 @@ public static class HeadlessMatch
                 Math.Round(heroes.Sum(hero => hero.MatchStatistics.TotalDamageDealt), 1),
                 Math.Round(heroes.Sum(hero => hero.MatchStatistics.GoldEarned), 1), heroes.Sum(hero => hero.Level));
             towers[team.ToString()] = heroes.Sum(hero => hero.TurretsKilled + hero.InhibitorsKilled);
+            fallen[team.ToString()] = driver is null ? 0 : driver.Runtime.World.Entities.Values.Count(unit => unit.Team == team && !unit.Alive &&
+                unit.Kind is EntityKind.Turret or EntityKind.Inhibitor);
         }
         // Per-seat bot measurements (BotMeasure): diagnostics for judging a change to the bot port.
         var bots = new List<Dictionary<string, object?>>();
@@ -733,9 +737,10 @@ public static class HeadlessMatch
             ["monster_kills"] = monsterKills,
             ["turret_shots"] = driver?.TurretShots ?? 0,
             ["towers_taken"] = towers,
-            // What each team has lost and not got back at the end, whoever struck it down: towers_taken counts only the blows a hero struck last.
-            ["structures_down"] = new[] { Team.Order, Team.Chaos }.ToDictionary(team => team.ToString(), team => (object?)new[] { EntityKind.Turret, EntityKind.Inhibitor, EntityKind.Nexus }
-                .ToDictionary(kind => kind.ToString(), kind => driver?.Runtime.World.Entities.Values.Count(unit => unit.Kind == kind && unit.Team == team && !unit.Alive) ?? 0)),
+            ["structures_lost"] = fallen,
+            // Each team's nexuses down at the end, and what moved the units: "client" as on the live server, "fallback" the server's plain mover.
+            ["nexus_lost"] = new[] { Team.Order, Team.Chaos }.ToDictionary(team => team.ToString(),
+                team => (object?)(driver?.Runtime.World.Entities.Values.Count(unit => unit.Kind == EntityKind.Nexus && unit.Team == team && !unit.Alive) ?? 0)),
             ["movement_engine"] = driver is null ? null : driver.Runtime.Movement.HelperSummary()?.Contains("engine=Helper", StringComparison.Ordinal) == true ? "client" : "fallback",
             ["hero_stalls"] = new Dictionary<string, object?>
             {
@@ -854,6 +859,7 @@ public static class HeadlessMatch
         }
         Directory.CreateDirectory(outDirectory);
         File.WriteAllText(Path.Combine(outDirectory, "bot-report.csv"), csv.ToString());
+        driver.Fates.Write(outDirectory);
         if (driver.Brains is { } seatsOfBrains)
             File.WriteAllText(Path.Combine(outDirectory, "bots-report.json"), System.Text.Json.JsonSerializer.Serialize(seatsOfBrains.Report(final: true),
                 new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
@@ -965,6 +971,7 @@ public static class HeadlessMatch
             });
             for (var seat = 0; seat < roster.Length; seat++) _peerOf[seat + 1] = seat;
             if (options.Brain is not null) Brains = AttachBrains(options);
+            Fates = MinionFates.Watch(Runtime, () => GameSeconds);
             foreach (var plan in options.Reconnects) _reconnects.Add(new ReconnectDirector(this, plan, log));
             log.Write("SESSION", "INFO", "match.composed", new Dictionary<string, object?>
             {
@@ -976,6 +983,8 @@ public static class HeadlessMatch
 
         /// <summary>NOT RETAIL (Sundial port, step 1): the brain seats, null when every seat runs Bot.luaobj.</summary>
         public BrainSeats? Brains { get; }
+
+        public MinionFates Fates { get; }
 
         /// <summary>The brain on the brain seats (the report's controller column).</summary>
         public string BrainName => _options.Brain ?? "script";
