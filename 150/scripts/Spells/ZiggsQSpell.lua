@@ -1,15 +1,16 @@
 -- Ziggs, Bouncing Bomb: one flight of the bomb (see ZiggsQ.lua). NOT RETAIL: written for Amberline.
 -- ZiggsQSpell, ZiggsQSpell2 and ZiggsQSpell3 (the first, second and third flight) are the same script: CharVars.ZiggsQFlight counts the
--- flight that lands. An enemy within the blast radius (ZiggsQ's CastRadius) where it lands makes the bomb explode there; else it
+-- flight that lands. An enemy within 180 of where it lands makes the bomb explode there; else it
 -- bounces on to the next point, and the third flight always explodes.
 -- Skin: where the 1.0.0.150 client has a "_pool" effect of the same name, Pool Party Ziggs (skin 3 of the character file) gets it;
 -- Mad Scientist Ziggs (skin 1) gets the "_scientist" explosion (ZiggsQExplosion_scientist, preloaded by the 150 stubs).
 local Land = {
   { Function = BBGetTeamID, Params = { TargetVar = "Attacker", DestVar = "TeamID" } },
   { Function = BBGetUnitPosition, Params = { UnitVar = "Target", PositionVar = "LandPos" } },
-  { Function = BBGetSpellEffect, Params = { DestVar = "Radius", SpellName = "ZiggsQ", DataField = "CastRadius" } },
+  -- Riot's 1.0.0.151 replays (335 landings): the bomb bounced past champions 183 and more away and stopped for those up to 184. 180 is fitted.
+  { Function = BBSetVarInTable, Params = { DestVar = "Near", SrcValue = 180 } },
   { Function = BBSetVarInTable, Params = { DestVar = "Hits", SrcValue = 0 } },
-  { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Attacker", CenterVar = "LandPos", Range = 0, RangeVar = "Radius",
+  { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Attacker", CenterVar = "LandPos", Range = 0, RangeVar = "Near",
       Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Unit", InclusiveBuffFilter = true }, SubBlocks = {
     { Function = BBMath, Params = { Src1Var = "Hits", Src1Value = 0, Src2Value = 1, DestVar = "Hits", MathOp = MO_ADD } },
   } },
@@ -36,6 +37,9 @@ local Explode = {
   } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Damage", SpellName = "ZiggsQ", Effect = 1 } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Ratio", SpellName = "ZiggsQ", DataField = "Coefficient" } },
+  -- The blast: 240 in the 1.0.0.151 replays (449 units hit, the furthest at 240; no 1.0.0.151 note names it). The wiki of November 2012 says 150 and
+  -- the record's CastRadius is 155: 240 is the project owner's choice (22 December).
+  { Function = BBSetVarInTable, Params = { DestVar = "Radius", SrcValue = 240 } },
   { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Attacker", CenterVar = "LandPos", Range = 0, RangeVar = "Radius",
       Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Unit", InclusiveBuffFilter = true }, SubBlocks = {
     { Function = BBBreakSpellShields, Params = { TargetVar = "Unit" } },
