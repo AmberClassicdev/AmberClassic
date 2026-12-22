@@ -87,6 +87,39 @@ public static class Authored150DravenChecks
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 
+    [Check("scripting.authored150-draven-new-bleed-takes-over-the-running-one")]
+    public static void BleedCarriesOver()
+    {
+        // Riot's 1.0.0.149 replay: 8 and 8 dealt, a new crit, then four ticks of 12: the new bleed's 8 and a quarter of the 16 still owed.
+        using var match = Arena();
+        void Axe()
+        {
+            TestAssert.True(match.Cast(0, match.Hero), "Spinning Axe casts");
+            match.Advance(0.1);
+            match.Foe.Position = match.Hero.Position + new Position2(300, 0);
+            var before = HitsOn(match, "Foe").Count(hit => hit.Kind == "Basic");
+            match.Hero.HeroAutoAcquire = true;
+            for (var i = 0; i < 60 && HitsOn(match, "Foe").Count(hit => hit.Kind == "Basic") == before; i++) match.Advance(0.05);
+            match.Hero.HeroAutoAcquire = false;
+            match.Hero.Target = null;
+            match.Foe.Position = new Position2(9000, 7000);
+        }
+        List<double> Ticks() => HitsOn(match, "Foe").Where(hit => hit.Kind != "Basic").Select(hit => (double)hit.Raw).ToList();
+        Axe();
+        for (var i = 0; i < 60 && Ticks().Count < 2; i++) match.Advance(0.05);
+        TestAssert.Equal(2, Ticks().Count, "two ticks of the first bleed");
+        match.Hero.SpellCooldowns[0] = 0;
+        Axe();
+        var dealt = Ticks().Count;
+        TestAssert.Equal(1, match.Foe.Buffs.Count(buff => buff.Name == "DravenDot"), "one bleed at a time");
+        match.Advance(5);
+        var ticks = Ticks();
+        var each = (30 + 4 * match.Hero.Level) / 4.0;
+        TestAssert.Equal(dealt + 4, ticks.Count, "four more ticks");
+        TestAssert.Near(each + (4 - dealt) * each / 4, ticks[^1], 0.5, $"the damage still owed is spread over them ({string.Join(' ', ticks)})");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
     [Check("scripting.authored150-draven-spinning-axe-leads-a-moving-draven")]
     public static void SpinningAxeLeads()
     {
