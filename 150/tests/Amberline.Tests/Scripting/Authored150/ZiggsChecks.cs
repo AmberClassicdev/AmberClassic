@@ -62,6 +62,22 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.True(drops[0].T > 0.5, "after the first flight and a bounce");
     }
 
+    /// <summary>The last landing always explodes, 240 around it; the first two only for an enemy within 180 (Riot's 1.0.0.151 replays).</summary>
+    [Check("scripting.authored150-ziggs-q-blast-is-wider-than-what-stops-the-bomb")]
+    public static void ZiggsQBlastRadius()
+    {
+        foreach (var (gap, hit) in new[] { (228.0, true), (252.0, false) })
+        {
+            using var match = new Match("Ziggs", Team.Order, enemyChampion: "Annie");
+            var ziggs = match.Hero(0);
+            var annie = match.Hero(1);
+            // Thrown 500 toward +x, the bomb lands at 500, 691 and 823.5.
+            annie.Position = new Position2(ziggs.Position.X + 823.5, ziggs.Position.Z + gap);
+            TestAssert.True(Cast150(match, ziggs, 0, new Position2(ziggs.Position.X + 500.0, ziggs.Position.Z)), "cast");
+            TestAssert.Equal(hit ? 1 : 0, Drops150(match, annie, 3.0).Count, $"a hero {gap:0} from the last landing is " + (hit ? "hit" : "missed"));
+        }
+    }
+
     // The move order 0x76 (attack) in the 1.0.0.150 numbering, as the client sends it; the session translates it back on receipt.
     private static void Attack150(Match match, int seat, Entity target)
     {
