@@ -159,8 +159,8 @@ OnBuffDeactivateBuildingBlocks = {
     { Function = BBTeleportToPosition, Params = { OwnerVar = "Thrown", CastPositionName = "LandPos" } },
   } },
   { Function = BBSpellBuffRemove, Params = { TargetVar = "Thrown", AttackerVar = "Thrown", BuffName = "SyndraWBuff" } },
-  -- 275, not the record's CastRadius (210, the aiming circle). Riot's 1.0.0.1501 and 151 replays: 156 units hit, up to 272 from the landing.
-  -- 272 is the least it can be; the round 275 is a choice.
+  -- 275, not the record's CastRadius (210, the aiming circle). Riot's 1.0.0.1501 and 151 replays: 156 units hit, up to 272 from the landing;
+  -- the 1.0.0.146 to 149 replays: 76 more, up to 275. No patch note names this radius.
   { Function = BBSetVarInTable, Params = { DestVar = "Radius", SrcValue = 275 } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Damage", SpellName = "SyndraW", Effect = 2, LevelVar = "Level" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Ratio", SpellName = "SyndraW", DataField = "Coefficient" } },
