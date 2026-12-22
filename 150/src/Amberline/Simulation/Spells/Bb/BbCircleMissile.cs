@@ -22,7 +22,9 @@ namespace Amberline.Simulation.Spells.Bb;
 /// </list>
 /// The scripts see it through <see cref="BbMissileFlight"/>: <c>SpellOnMissileUpdate</c> per <c>LuaOnMissileUpdateDistanceInterval</c> flown (Fox-Fire's
 /// 75 counts <c>SpellVars.Ready</c> to three, then each fox-fire casts <c>AhriFoxFireMissileTwo</c> at the closest visible enemy within 650 and
-/// destroys itself), <c>BBDestroyMissile</c>, and the end hooks. Reconstruction: the update's per-level hit budget
+/// destroys itself), <c>BBDestroyMissile</c>, and the end hooks. The height augment is the client's drawing alone: <c>MissilePosition</c> is the
+/// ground under the missile (<see cref="BbMissileFlight.Height"/> 0). Riot's servers launched all 932 <c>AhriFoxFireMissileTwo</c> of the
+/// replays (1.0.0.150 and 151 among them), cast from it, at ground height, and stood Diana's orb and arc end effects there. Reconstruction: the update's per-level hit budget
 /// (<c>numMaxHitsAtCurrentLevel</c>) and the shared missile collision are server-only work the client does not show; no shipped circle missile has a
 /// <c>TargetExecute</c>, so this missile strikes nothing by itself.
 /// </summary>
@@ -65,10 +67,7 @@ internal sealed class BbCircleMissile : ISharedSpellProjectile
         _radialVelocity = ChampionSpellSupport.RawNumber(data, "SpellData*CircleMissileRadialVelocity");
         _angularVelocity = ChampionSpellSupport.RawNumber(data, "SpellData*CircleMissileAngularVelocity");
         _lifetime = ChampionSpellSupport.RawNumber(data, "SpellData*MissileLifetime");
-        _flight = new BbMissileFlight(host, script, spellName, caster, slot, rank, 0.0, castInfo, data, centerUnit?.NetId ?? 0)
-        {
-            Height = ChampionSpellSupport.RawNumber(data, "SpellData*MissileTargetHeightAugment"),
-        };
+        _flight = new BbMissileFlight(host, script, spellName, caster, slot, rank, 0.0, castInfo, data, centerUnit?.NetId ?? 0);
     }
 
     public Entity Caster { get; }
