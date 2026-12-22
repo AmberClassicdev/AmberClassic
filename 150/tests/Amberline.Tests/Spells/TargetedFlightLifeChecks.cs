@@ -163,7 +163,8 @@ public static partial class ChampionLiveRegressionChecks
                     projectile.Snapshot.TargetNetId == target.NetId),
                 $"{team}: the later processing-array projectile was retired on that death");
 
-            match.Runtime.Tick(1.1);
+            // The one second delay (YorickRADelay) ends on his next pass: 1.03 to 1.22 s after the death in five of Riot's 1.0.0.151 revivals.
+            match.Runtime.Tick(1.3);
             var secondLife = target.YorickRevival ??
                 throw new InvalidOperationException("Yorick temporary life was lost");
             TestAssert.True(target.Alive && target.Buffs.Any(buff => buff.Name == "YorickRAZombie"),

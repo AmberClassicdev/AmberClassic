@@ -283,7 +283,9 @@ public static class OldChampionsStoZChecks
         }
         TestAssert.True(hasted is not null && gone is not null, $"haste {hasted}, gone {gone}");
         TestAssert.True(hasted!.Value - castAt > 0.1, $"the haste waits for the launch, not the start of the cast ({hasted.Value - castAt:0.00} s after the order)");
-        TestAssert.Near(3.0, gone!.Value - hasted.Value, 0.05, "the haste lasts 3 s");
+        // A buff ends on its holder's next pass (0.267 s): Riot's 3 s Haste buffs of the 150 and 151 replays lasted 2.99 to 3.26 s (154 that ran out).
+        var lasted = gone!.Value - hasted.Value;
+        TestAssert.True(lasted is >= 3.0 - 0.02 and <= 3.0 + 0.267 + 0.02, $"the haste lasts 3 s and ends on Viktor's next pass ({lasted:0.000})");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
     }
     /// <summary>Gravity Field stays when Viktor dies (1.0.0.136, "Fixed a bug where it disappeared when Viktor died"): it still slows the foe.</summary>
