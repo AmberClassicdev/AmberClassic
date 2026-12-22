@@ -1,0 +1,10 @@
+22a110acc6fb80c2d6c4177124abafe10a51ecbf558b46eff79f55803cb2bcc7  ./AmberClassic-132-v2.1-win-x64.zip
+81f14d81538daee15ff40b62fafe1dabd8a46beba49d613f6fe20c9f40bba12f  ./SHA256SUMS
+1987626947e97c1ec3519e1fa3eea0da48768325c311adcffc01f007e4fcff20  ./app/BUILD.json
+185063611c7c0fce76eef34a187be7ecacb39e5e3c12fb93b743c23bd71a9f77  ./app/server/Amberline.Server.dll
+37b5f1415d894a8dc0ddf355b8c23219656e02f8d599e379abedf8a21192d413  ./app/server/Amberline.Server.pdb
+45a37b076ca04bb898b02c5b8db0811f19c053b1db1bd0e3ff6454f1795d6567  ./app/server/Amberline.dll
+d3209b70ea9c325b11f1aa2c00e4134980bc7da3b796415306de8d66975c34c3  ./app/server/Amberline.pdb
+ad1605700a46fa9e73c1eb98bffc4e9e5cfda229ee9e72606cb68399fd503d4a  ./app/server/BUILD.json
+f305b9114b9296b9800d65dbce4ab9d0635b5bac13888f95bd9120bb484cac3c  ./patch-note-discord-1.md
+7ef5e00b4f949bbf29111377685c6237f48df35c1eb5782d003cbe512aed7e6f  ./patch-note-discord-2.md
