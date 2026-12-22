@@ -92,6 +92,14 @@ public sealed record BotTuning
     /// </summary>
     public bool TeamMind { get; init; } = true;
     public double FightRead { get; init; } = 0.4;
+    /// <summary>
+    /// ARAM's stance (<c>TeamMind.Abyss.cs</c>), in heroes' worth the fight is expected to win: the team goes in at Engage, stays in down to Keep
+    /// and falls back to its turret at Leave. Spend: the gold with which a bot nearly dead goes down fighting (0: never).
+    /// </summary>
+    public double AbyssEngage { get; init; } = 0.2;
+    public double AbyssKeep { get; init; } = -0.5;
+    public double AbyssLeave { get; init; } = -1.2;
+    public double AbyssSpend { get; init; } = 900.0;
     public string[] StrongJunglers { get; init; } = ["Warwick", "Udyr", "Nunu", "LeeSin", "Shyvana", "Jax", "XinZhao", "Trundle"];
 
     /// <summary>The jungler of <paramref name="champion"/> opens at a buff.</summary>
