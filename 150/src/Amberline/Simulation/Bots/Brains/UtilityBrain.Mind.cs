@@ -211,35 +211,6 @@ public sealed partial class UtilityBrain
         return under >= 2 || (attackers >= Math.Max(2, defenders + 1) && (TurretFalls(o, s, attackers) || under >= 1)) || (defenders == 0 && TurretFalls(o, s, attackers));
     }
 
-    private uint _stormAt;
-    private double _stormUntil = -100.0;
-
-    /// <summary>
-    /// On the Rift after the lane phase, a fight won is turned into the turret its team goes for: those there strike it down together, wave or
-    /// not. Each used to judge the turret alone (its own share of the shots, the enemy wave first, out as soon as it was shot at), and five of
-    /// ours against two walked in and out of a turret at 500 health for thirty seconds. They must be two more than its defenders, take it
-    /// before the dead are back and for less than half of their health together; one it would bring down leaves.
-    /// </summary>
-    private bool PressesWon(Observation o, UnitView s, int defenders, int under)
-    {
-        if (!Minded(o) || o.Lanes.Count != 3 || o.Mind!.Laning || s.Kind != UnitKind.Turret || !s.Targetable) return false;
-        if (_errand.Kind != TeamMind.Errand.Press || _errand.Target != s.Id || o.Mind.Lead <= 0) return false;
-        if (_call.Stance is TeamMind.Stance.Leave or TeamMind.Stance.Gather) return false;
-        var me = o.Self.Unit;
-        var shot = 1.35 * s.AttackDamage * 100.0 / (100.0 + Math.Max(0.0, me.Armor));
-        if (me.HealthFraction < 0.4 || me.Health < 3.0 * shot || Distance(me.Position, s.Position) > 2500.0) return false;
-        var team = o.Allies.Where(a => !a.Dead && a.HealthFraction >= 0.4 &&
-            (Distance(a.Position, me.Position) < 1500.0 || Distance(a.Position, s.Position) < 1500.0)).Append(me).ToList();
-        var held = _stormAt == s.Id && o.Time < _stormUntil;
-        if (team.Count < Math.Max(2, defenders + (held ? 1 : 2))) return false;
-        var dps = team.Sum(u => u.AttackDamage * (u.AttackPeriod > 0.05 ? 1.0 / u.AttackPeriod : 0.7));
-        var seconds = s.Health * (100.0 + Math.Max(under == 0 ? 200.0 : 0.0, s.Armor)) / 100.0 / Math.Max(1.0, dps);
-        if (seconds + 2.0 > o.Mind.Window) return false;
-        if (under < 2 && seconds / 0.83 * shot > 0.5 * team.Sum(u => u.Health)) return false;
-        (_stormAt, _stormUntil) = (s.Id, o.Time + 4.0);
-        return true;
-    }
-
     /// <summary>A fight of its team it arrives in time to change: it goes there by the grid's way.</summary>
     private bool MindJoin(Observation o, List<BrainAction> acts)
     {

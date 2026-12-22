@@ -2806,7 +2806,6 @@ public sealed partial class UtilityBrain : IBrain
         var bestPush = 0.0;
         var pushDistance = double.MaxValue;
         _crushWave = false;
-        var storm = 0u;
         // Amber Classic (owner, 17 December 2026, game 569 at 41:42: four bots stacked at the enemy base's entrance, its outer structures
         // down): from 20 minutes (owner) a team of three or more reaches for the base's structures from farther, unseen ones too (walking to them).
         var lateReach = (o.Time >= 1200.0 || _plan == Plan.Group) && hp >= 0.6 &&
@@ -2848,15 +2847,13 @@ public sealed partial class UtilityBrain : IBrain
                 dive = true;
             if (!dive && s.Targetable && MindPresses(o, s, attackers, defenders, under)) dive = true;
             if (!dive && Stalled(o) && group >= GroupSize(o) && group >= defenders && hp >= 0.5) dive = true;
-            var won = PressesWon(o, s, defenders, under);
-            if (won) (dive, storm) = (true, s.Id);
             // 1.0.0.150 (22 December 2026): two enemies dead, a stalled group or three of them at twenty minutes are no shield: with none of its
             // minions there the turret shoots the heroes, so it is struck only if it falls first.
-            if (!won && Minded(o) && s.Kind == UnitKind.Turret && under == 0 && (dive || opening) && !TurretFalls(o, s, attackers)) dive = opening = false;
+            if (Minded(o) && s.Kind == UnitKind.Turret && under == 0 && (dive || opening) && !TurretFalls(o, s, attackers)) dive = opening = false;
             // Amber Classic (owner, 18 December 2026, Twisted Treeline: "Ryze and Skarner go forward and back, they don't crush the wave that
             // would take them to the turret / nexus"): an enemy wave in front of the structure (within its reach + 700, and 1600 of the bot)
             // is cleared before a dive without minions, so its own wave comes up to tank.
-            if (dive && !won && under < 2 && o.Minions.Any(m => m.Team != me.Team && !m.Dead && m.Targetable &&
+            if (dive && under < 2 && o.Minions.Any(m => m.Team != me.Team && !m.Dead && m.Targetable &&
                     Distance(m.Position, s.Position) < s.AttackRange + 700.0 && Distance(m.Position, me.Position) < 1600.0))
             {
                 dive = false;
@@ -2887,12 +2884,6 @@ public sealed partial class UtilityBrain : IBrain
         // there) beat a dive the push rules had judged good (the turret falls first, a kill's pressure, a stalled group), so they walked
         // in and out. A dive on the turret that covers it now holds.
         if (bestPush >= 0.86 && RetreatWhy == "turret-cover" && TurretCovering(o, me.Position, 0.0) is { } cover && cover.Id == _pushTarget)
-        {
-            _scores[(int)Option.Retreat] = 0.0;
-            RetreatWhy = "";
-        }
-        // The one the turret shoots stays on it with the others (its own health is asked in PressesWon), under its twin's fire too.
-        if (storm != 0 && storm == _pushTarget && RetreatWhy is "turret-cover" or "turret-aggro")
         {
             _scores[(int)Option.Retreat] = 0.0;
             RetreatWhy = "";
