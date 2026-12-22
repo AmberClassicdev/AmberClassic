@@ -276,7 +276,8 @@ public static class B929OrderChecks
             var t0 = Sent(match, capture, 0x0D, 0.0)[^1];
             var (period, windup) = (hero.AttackPeriod, hero.AttackWindup);
             var moveAt = t0 + windup + Step + offset * Step;
-            if (moveAt > t0 + period) break;
+            // The next swing starts on the step that reaches the period's end: a move on that step comes after it and is not this case.
+            if (moveAt > t0 + period - Step) break;
             while (match.Now < moveAt - 1e-9) match.Advance(Step);
             Order(match, 2, hero.Position + new Position2(0, -250));
             var moved = match.Now;
