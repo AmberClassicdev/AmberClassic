@@ -193,6 +193,28 @@ public static class JayceChecks
         TestAssert.Near(boosted, hits[0].Raw, 0.05, "Effect2 raised by the gate's Effect4 percent");
     }
 
+    [Check("authored150.jayce-shock-blast-hits-once-just-before-and-just-past-the-gate")]
+    public static void OrbNextToTheGate()
+    {
+        var plain = Effect("JayceShockBlast", 2, 1);
+        var boosted = plain * (1.0 + Effect("JayceAccelerationGate", 4, 1) / 100.0);
+        // The orb flies 48 units a step: several gates, so that the crossing falls at different points of a step.
+        foreach (var gate in new[] { 7380.0, 7393.0, 7406.0, 7419.0 })
+        foreach (var from in new[] { -40.0, -25.0, -12.0, -6.0, 6.0, 12.0, 25.0, 40.0 })
+        {
+            using var match = Arena();
+            ToCannon(match);
+            TestAssert.True(match.Cast(2, at: new Position2(gate, 7000)), "the gate goes up ahead of him");
+            match.Advance(0.5);
+            match.Foe.Position = new Position2(gate + from, 7000);
+            TestAssert.True(match.Cast(0, at: new Position2(8500, 7000)), "Shock Blast through the gate");
+            match.Advance(2.0);
+            var hits = HitsOn(match, "Foe");
+            TestAssert.Equal(1, hits.Count, $"one hit on an enemy {from} from the gate at {gate}");
+            TestAssert.Near(from < 0.0 ? plain : boosted, hits[0].Raw, 0.05, $"the damage of the orb that meets an enemy {from} from the gate at {gate}");
+        }
+    }
+
     [Check("authored150.jayce-shock-blast-beside-the-gate-is-not-boosted")]
     public static void OrbBesideGate()
     {

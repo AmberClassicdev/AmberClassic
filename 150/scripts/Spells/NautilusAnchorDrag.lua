@@ -1,6 +1,6 @@
 -- Nautilus, Dredge Line (Q), as of 1.0.0.150. NOT RETAIL: written for Amberline (150/scripts/README.md).
 -- NautilusMinorKnockAway is hidden on the client, as Riot's 1.0.0.151 server sent it (26 of 26).
--- Nautilus throws his anchor in a line (NautilusAnchorDragMissile, Data*ExtraSpell1: extra slot 0) up to CastRangeDisplayOverride.
+-- Nautilus throws his anchor in a line (NautilusAnchorDragMissile, Data*ExtraSpell1: extra slot 0) up to 1075.
 -- The first enemy hit takes Effect1 + Coefficient * AP magic damage and Nautilus and the enemy are pulled together, meeting halfway. When
 -- the anchor strikes terrain instead, Nautilus pulls himself to it and the spell's cooldown is cut by Effect3 % (release text).
 -- The terrain is found here, before the throw: the line is walked in steps of 25 units and the anchor flies to the first point that is
@@ -16,7 +16,10 @@
 SelfExecuteBuildingBlocks = {
   { Function = BBGetCastSpellTargetPos, Params = { DestVar = "TargetPos" } },
   { Function = BBFaceDirection, Params = { TargetVar = "Owner", LocationVar = "TargetPos" } },
-  { Function = BBGetSpellEffect, Params = { DestVar = "Range", DataField = "CastRangeDisplayOverride" } },
+  -- 1075 from his centre, not the 950 of CastRangeDisplayOverride, which only draws the indicator. Riot's replays before and after 1.0.0.150 agree
+  -- (no 1.0.0.150 one has Nautilus) and no note of 1.0.0.146 to 152 names this range: throws that met nothing end 1074 to 1075 from him in
+  -- 1.0.0.146 (3 of 3) and 1073 to 1077 in 1.0.0.151 and 152 (17 of 17); enemies are hooked 973 away in 146 and up to 1034 to 1090 in 151 and 152.
+  { Function = BBSetVarInTable, Params = { DestVar = "Range", SrcValue = 1075 } },
   { Function = BBSetVarInTable, Params = { DestVar = "Step", SrcValue = 0 } },
   { Function = BBSetVarInTable, Params = { DestVar = "Scanning", SrcValue = 1 } },
   { Function = BBSetVarInTable, Params = { DestVar = "AnchorWall", DestVarTable = "CharVars", SrcValue = 0 } },
@@ -36,8 +39,6 @@ SelfExecuteBuildingBlocks = {
       { Function = BBSetVarInTable, Params = { DestVar = "AnchorWall", DestVarTable = "CharVars", SrcValue = 1 } },
     } },
   } },
-  { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "AnchorStart", PositionVarTable = "CharVars" } },
-  { Function = BBSetVarInTable, Params = { DestVar = "AnchorLength", DestVarTable = "CharVars", SrcVar = "Step" } },
   { Function = BBSetVarInTable, Params = { DestVar = "AnchorEnd", DestVarTable = "CharVars", SrcVar = "EndPos" } },
   { Function = BBSpellCast, Params = { CasterVar = "Owner", TargetVar = "Nothing", PosVar = "EndPos", EndPosVar = "EndPos",
       OverrideCastPosition = false, SlotNumber = 0, SlotType = ExtraSlots, OverrideForceLevel = 0, OverrideForceLevelVar = "Level",
