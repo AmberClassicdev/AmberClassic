@@ -439,7 +439,8 @@ public static partial class ChampionLiveRegressionChecks
             projectile.Snapshot.SpellName == "ShacoBoxSpell"),
             "an unseen brush occupant cannot start a shot");
         enemy.Position = box.Position + new Position2(0, -200);
-        runtime.Tick(.1);
+        // 1.0.0.150: on the box's own pass, every 0.267 s.
+        for (var step = 0; step < 9; step++) runtime.Tick(1.0 / 30.0);
         TestAssert.True(box.Buffs.Any(buff => buff.Name == "EndKill"),
             "the same box wakes when its team can see the target");
     }
