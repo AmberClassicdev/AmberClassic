@@ -86,16 +86,16 @@ SelfExecuteBuildingBlocks = {
 OnBuffActivateBuildingBlocks = {
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetTargetable } },
   { Function = BBGetTeamID, Params = { TargetVar = "Attacker", DestVar = "TeamID" } },
-  -- The seed's own glow (Riot: 325 seeds of 325), and the team rings under it. Riot's rings never showed: the server named them with a space
+  -- The seed's own glow (Riot: 325 seeds of 325; PosVar gives it the direction toward the map's origin Riot sends), and the team rings under it. Riot's rings never showed: the server named them with a space
   -- too many. They are shown here, like the other effects lost to a spelling mistake (project owner's choice).
   { Function = BBGetSkinID, Params = { UnitVar = "Attacker", SkinIDVar = "ZyraSkin" } },
   { Function = BBIf, Params = { Src1Var = "ZyraSkin", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
-    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "Zyra_Seed_Indicator_hellvine.troy", Flags = 0, EffectIDVar = "Seed", EffectIDVarTable = "InstanceVars",
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", PosVar = "Owner", EffectName = "Zyra_Seed_Indicator_hellvine.troy", Flags = 0, EffectIDVar = "Seed", EffectIDVarTable = "InstanceVars",
         TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
         FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
   } },
   { Function = BBElse, Params = {}, SubBlocks = {
-    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "Zyra_seed_indicator.troy", Flags = 0, EffectIDVar = "Seed", EffectIDVarTable = "InstanceVars",
+    { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", PosVar = "Owner", EffectName = "Zyra_seed_indicator.troy", Flags = 0, EffectIDVar = "Seed", EffectIDVarTable = "InstanceVars",
         TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
         FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
   } },
