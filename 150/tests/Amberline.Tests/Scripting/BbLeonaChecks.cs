@@ -227,7 +227,7 @@ public static class BbLeonaChecks
         match.Runtime.HeroStats.Refresh(match.FarFoe, push: false);
         match.Runtime.HeroStats.Refresh(match.FarFoe, push: false);
         TestAssert.True(match.FarFoe.Speed < edgeSpeed * 0.5, $"the slow cuts the edge foe's speed ({edgeSpeed:0.#} -> {match.FarFoe.Speed:0.#})");
-        match.Advance(1.6);
+        match.Advance(1.8); // 1.5 s and the holder's next pass (0.267 s): a buff ends on a pass
         TestAssert.False(Has(match.Foe, "Stun"), "the stun ends after 1.5 s");
         TestAssert.False(Has(match.FarFoe, "LeonaSolarFlareSlow"), "so does the slow");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));
