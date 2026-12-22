@@ -15,10 +15,12 @@ namespace Amberline.Simulation.Spells.Bb;
 /// rest are shared particles (Meditate_eff, BloodSlash, globalhit_*) drawn by another character's script, and Orianna in one game of three.
 /// Examples: Wukong's E preloads MonkeyKingClone, whose record names his R, so every effect of MonkeyKingSpinToWin is keyed MonkeyKingClone
 /// while his Q stays MonkeyKing; Shyvana's ShyvanaTransformLeap preloads ShyvanaTransform and through it ShyvanaDragon, which takes only
-/// ShyvanaDoubleAttackHitDragon and the dragon's attacks, so her R and the dragon-form W and E stay under Shyvana. A preloaded character
-/// that has no skin folder of the hero's skin is keyed with skin 00 (ShyvanaDragon00 beside Shyvana03 in the replays).
-/// The model reads the 150 stubs (the client's scripts keep their preload tables); the scripts of a character's own Spells folder (Elise,
-/// Nidalee, Ahri, Kha'Zix) are not in it and keep the caster's character.
+/// ShyvanaDoubleAttackHitDragon and the dragon's attacks, so her R and the dragon-form W and E stay under Shyvana. Nidalee's Aspect of the Cougar
+/// preloads Nidalee_Cougar, whose record names Takedown, Pounce and Swipe: their effects are keyed Nidalee_Cougar (3 600 in the 1.0.0.151 and 152
+/// replays), and so are the spider form's under EliseSpider. A preloaded character is keyed with skin 00 whatever the hero's skin: ShyvanaDragon00
+/// beside Shyvana03, Nidalee_Cougar00 beside Nidalee03 and 04, EliseSpider00 beside Elise01 (the last two have a folder for that skin).
+/// The model reads the 150 stubs (the client's scripts keep their preload tables), those of a character's own Spells folder first (Elise,
+/// Nidalee, Ahri, Kha'Zix), then DATA/Spells.
 /// </summary>
 internal static class ScriptPackages150
 {
@@ -38,8 +40,7 @@ internal static class ScriptPackages150
         if (hero is null || string.IsNullOrEmpty(hero.ChampionName)) return 0;
         var owners = ByHero.GetOrAdd(paths.Root + "|" + hero.ChampionName, _ => Load(paths, hero.ChampionName));
         if (!owners.TryGetValue(scriptName, out var character)) return 0;
-        var skin = string.Equals(character, hero.ChampionName, StringComparison.OrdinalIgnoreCase) || HasSkin(paths, character, hero.SkinId)
-            ? hero.SkinId : 0;
+        var skin = string.Equals(character, hero.ChampionName, StringComparison.OrdinalIgnoreCase) ? hero.SkinId : 0;
         return Amberline.Network.Protocol.Patch150Wire.CharacterPackageHash(character, skin);
     }
 
@@ -52,7 +53,7 @@ internal static class ScriptPackages150
         void LoadSpell(string name, string package)
         {
             if (!owners.TryAdd(name, package)) return;
-            foreach (var (isCharacter, target) in PreloadsOf(paths, Path.Combine("DATA", "Spells", name + ".luaobj")))
+            foreach (var (isCharacter, target) in PreloadsOf(paths, SpellStub(paths, name, package, hero)))
                 if (isCharacter) LoadCharacter(target);
                 else LoadSpell(target, package);
         }
@@ -70,6 +71,16 @@ internal static class ScriptPackages150
 
         LoadCharacter(hero);
         return owners;
+    }
+
+    private static string SpellStub(GameDataPaths paths, string name, string package, string hero)
+    {
+        foreach (var character in new[] { package, hero })
+        {
+            var own = Path.Combine("DATA", "Characters", character, "Spells", name + ".luaobj");
+            if (File.Exists(CaseInsensitivePaths.Resolve(Path.Combine(paths.Root, own)))) return own;
+        }
+        return Path.Combine("DATA", "Spells", name + ".luaobj");
     }
 
     private static string? CharacterFolder(GameDataPaths paths, string name)
@@ -105,9 +116,6 @@ internal static class ScriptPackages150
                 }
             return list;
         });
-
-    private static bool HasSkin(GameDataPaths paths, string character, int skin) =>
-        skin > 0 && Directory.Exists(CaseInsensitivePaths.Resolve(Path.Combine(paths.Root, "DATA", "Characters", character, "Skins", $"Skin{skin:00}")));
 
     private static string[] BuildRecordKeys()
     {

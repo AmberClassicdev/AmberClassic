@@ -153,7 +153,7 @@ public sealed partial class BuffLifecycle
             else buff.CountDown(dt);
             buff.TimerSet = false;
             // 1.0.0.150: a timer that ran out ends on its holder's pass (ExpiryPassDue), not on the step it reaches zero.
-            if (buff.ExpiresAt <= 0.0 && HolderPassDue(unit) && !ContinueAmmo(unit, buff))
+            if (HasRunOut(buff) && HolderPassDue(unit) && !ContinueAmmo(unit, buff))
             {
                 // Reconstruction (wire grace): a buff whose wire copy carries a margin is one a script or a poll re-adds on a period. Its remove
                 // waits one step for that re-add, which takes the held slot and renews the client's copy (TakeRenewalSlot, AsHeldBuffUpdate); a
@@ -192,6 +192,13 @@ public sealed partial class BuffLifecycle
     public Func<Entity, bool>? ExpiryPassDue { get; set; }
 
     private bool HolderPassDue(Entity unit) => ExpiryPassDue?.Invoke(unit) ?? true;
+
+    // 1.0.0.150: a pass that falls exactly on the end does not end the buff, the next one does. Our pass is 8 steps of 1/30 s (0.267 s), so it meets
+    // the end of a 4 s buff at each cast made on a pass; Riot's pass (0.26 s) falls 0.1 s short of it and ends the buff at 4.16 s. A buff that ended
+    // there went before the last update of another unit's buff that reads it: Soul Shackles (3 s) found Morgana's SoulShacklesOwner gone and did not
+    // stun, where Riot's servers stunned at the end of 91 of 98 chains held for 3 s (150 to 152 replays).
+    private bool HasRunOut(BuffState buff) =>
+        buff.ExpiresAt <= (ExpiryPassDue is null || buff.Type == BuffType.AmmoStack ? 0.0 : -1e-9);
 
     /// <summary>
     /// 1.0.0.150: a buff of this name on <paramref name="unit"/> whose timer ran out and that waits for its holder's pass (see

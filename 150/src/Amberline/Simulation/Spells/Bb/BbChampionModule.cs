@@ -962,6 +962,8 @@ public sealed class BbChampionModule : IChampionSpellModule
         "ZyraThornPlantMissileOnSpawn", "ZyraThornPlantMissileSpawnF",
         // Draven's thrown attack: a 0x1A at its start and, as it leaves, a 0x3A alone (1 327 missiles, no answer; 1.0.0.151 replays).
         "DravenAttackP_R", "DravenAttackP_L", "DravenAttackP_RC", "DravenAttackP_RQ", "DravenAttackP_LQ",
+        // The maces Mace of Spades throws at the other targets: 972 missiles (0x3A), 0 answers (replays of 1.0.0.151 and 152).
+        "MordekaiserNukeOfTheBeast",
     };
 
     private void CastChild(BbChildCast child)
@@ -1377,6 +1379,15 @@ public sealed class BbChampionModule : IChampionSpellModule
         {
             // 1.0.0.150: no face packet before the cast answer, as CastLocation (Riot's server sent none for the slot spell itself).
             system.Effects.SendCast(hero, castInfo);
+        }
+        // 1.0.0.150: an instacast cone runs its script at the cast like every other instacast. Rumble's Flamespitter: Riot's server added its
+        // buff in the frame of the cast answer, whose windup still reads 0.25 s (156 of 156 casts); ours waited that windup.
+        if (cast.Data.IsInstant)
+        {
+            host.Router.RunSelfExecute(script, hero, slot, rank, cast.ManaCost, aim, aim);
+            foreach (var unit in victims)
+                host.Router.RunTargetExecute(script, hero, slot, rank, cast.ManaCost, aim, aim, unit);
+            return;
         }
         // SelfExecute runs at the cast frame, when the windup ends, before the units of the cone are taken (RunSelfExecute).
         // The units hit are the ones found here, at the start of the cast, wherever they are when the windup ends (Cone.StillHit).

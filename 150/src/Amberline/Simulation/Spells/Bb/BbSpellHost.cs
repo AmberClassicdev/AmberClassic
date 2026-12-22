@@ -813,6 +813,9 @@ internal sealed class BbSpellHost : IBbHost
         // the native copied from a stealthed Shaco): the payload model holds a status only through a buff, and a new unit holds none, so there is
         // nothing to clear. Setting one on another unit has no holder and stays unbound.
         if (!BbRuntime.Truthy(value) && HasFrame && !ReferenceEquals(UnitOrSelf(unit), Frame.Owner)) return;
+        // NearSight.luaobj sets its status from its activation and its stats hook and clears it from its deactivation (BBApplyNearSight adds that
+        // buff): the sight rules read the buff's type (BuffType.NearSight), so the live buff is the status and the clear must not end another's.
+        if (status is BbSetStatus.SetNearSight && (BbRuntime.Truthy(value) || HasFrame && Frame.Buff?.State.Type == BuffType.NearSight)) return;
         // ResistantSkin.luaobj's OnBuffActivate clears the Baron's control statuses on itself (SetFeared, SetNearSight, SetSleep, SetTaunted,
         // SetCharmed, SetNetted; blocks 0338-0432, SrcValue false, TargetVar Owner). This engine keeps those controls as native buffs, not as
         // status bits, so the clear removes the buffs of that type from this unit only; a charm clear finds nothing (BuffType has no Charm).
