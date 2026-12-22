@@ -1,4 +1,6 @@
 using System.IO.Compression;
+using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using Amberline.AirCompanion;
@@ -67,6 +69,92 @@ public static class RiftScenePackChecks
             TestAssert.Equal(said, lines.Count, "and says nothing");
         }
         finally { Directory.Delete(root, recursive: true); }
+    }
+
+    /// <summary>A player's download: a server without the pack and a Cancel both leave the game as it was, and the next try continues the part and installs.</summary>
+    [Check("air.rift-scene-pack-player-download-missing-cancelled-then-whole")]
+    public static void PlayerFetches()
+    {
+        var root = NewRoot();
+        using var server = new TcpListener(IPAddress.Loopback, 0);
+        try
+        {
+            var game = Path.Combine(root, "game");
+            var work = Path.Combine(root, "work");
+            Directory.CreateDirectory(Path.Combine(game, "LEVELS", "Map1"));
+            // Big enough to be stopped half way: the first answer sends one half and then waits.
+            var filler = Convert.ToHexString(RandomNumberGenerator.GetBytes(200_000));
+            var zip = File.ReadAllBytes(Zip(root, "pack.zip", ("LEVELS/Map2/a.txt", filler), ("LEVELS/Map2/" + RiftScenePack.Marker, RiftScenePack.Version),
+                ("LEVELS/Map6/" + RiftScenePack.Marker, RiftScenePack.Version)));
+            var half = zip.Length / 2;
+            server.Start();
+            var source = new ClientBundleDownload.Source(new Uri($"http://127.0.0.1:{((IPEndPoint)server.LocalEndpoint).Port}/maps.zip"), zip.Length,
+                Convert.ToHexString(SHA256.HashData(zip)), 1_000_000, "the Autumn and Winter maps");
+            var lines = new List<string>();
+            var steps = new Steps();
+            bool Fetch(CancellationToken cancel) => RiftScenePack.EnsureAsync(game, work, steps, cancel, lines.Add, source).GetAwaiter().GetResult();
+
+            var answer = Answer(server, "404 Not Found", "", []);
+            TestAssert.False(Fetch(default), "a server without the pack");
+            answer.GetAwaiter().GetResult().Dispose();
+            TestAssert.True(lines[^1].Contains("404", StringComparison.Ordinal), "the log says why: " + lines[^1]);
+            Untouched("after the refusal");
+
+            using (var stop = new CancellationTokenSource())
+            {
+                answer = Answer(server, "200 OK", $"Content-Length: {zip.Length}\r\n", zip[..half]);
+                _ = answer.ContinueWith(_ => stop.CancelAfter(1000), TaskScheduler.Default);
+                TestAssert.False(Fetch(stop.Token), "a Cancel half way");
+                answer.GetAwaiter().GetResult().Dispose();
+            }
+            Untouched("after the Cancel");
+            var have = new FileInfo(Path.Combine(work, "maps.zip.part")).Length;
+            TestAssert.True(have > 0 && have <= half, $"the part is kept: {have} of {zip.Length}");
+
+            answer = Answer(server, "206 Partial Content", $"Content-Range: bytes {have}-{zip.Length - 1}/{zip.Length}\r\nContent-Length: {zip.Length - have}\r\n", zip[(int)have..]);
+            TestAssert.True(Fetch(default), "the next try: " + string.Join(" | ", lines));
+            answer.GetAwaiter().GetResult().Dispose();
+            TestAssert.True(RiftScenePack.Installed(game), "both maps are in place");
+            TestAssert.Equal(filler, File.ReadAllText(Path.Combine(game, "LEVELS", "Map2", "a.txt")), "whole");
+            TestAssert.Equal(0, Directory.GetFiles(work).Length, "the zip is gone once used");
+            TestAssert.True(steps.All.Any(text => text.StartsWith("Downloading the Autumn and Winter maps from 127.0.0.1: ", StringComparison.Ordinal)),
+                "the bar names the maps: " + string.Join(" | ", steps.All.Distinct()));
+
+            void Untouched(string when)
+            {
+                TestAssert.Equal("Map1", string.Join(",", Directory.GetDirectories(Path.Combine(game, "LEVELS")).Select(Path.GetFileName)), "no map folder " + when);
+                TestAssert.False(Directory.Exists(Path.Combine(game, ".amber-maps-staging")), "no staging folder " + when);
+            }
+        }
+        finally
+        {
+            server.Stop();
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private sealed class Steps : IProgress<InstallProgress>
+    {
+        public List<string> All { get; } = [];
+
+        public void Report(InstallProgress value) => All.Add(value.Text);
+    }
+
+    /// <summary>Answers the next request with a status, its headers and these bytes; the connection stays open until the caller disposes it.</summary>
+    private static async Task<TcpClient> Answer(TcpListener server, string status, string headers, byte[] body)
+    {
+        var client = await server.AcceptTcpClientAsync();
+        var stream = client.GetStream();
+        var asked = new StringBuilder();
+        for (var buffer = new byte[4096]; !asked.ToString().Contains("\r\n\r\n", StringComparison.Ordinal);)
+        {
+            var read = await stream.ReadAsync(buffer);
+            if (read == 0) break;
+            asked.Append(Encoding.ASCII.GetString(buffer, 0, read));
+        }
+        await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\n{headers}{(body.Length == 0 ? "Content-Length: 0\r\n" : "")}\r\n"));
+        await stream.WriteAsync(body);
+        return client;
     }
 
     [Check("air.rift-map-names-leave-an-unknown-file-alone")]

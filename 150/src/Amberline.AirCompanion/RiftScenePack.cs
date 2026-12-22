@@ -108,7 +108,7 @@ internal static class RiftScenePack
     internal static async Task<bool> EnsureAsync(string game, string work, IProgress<InstallProgress>? progress, CancellationToken cancel, Action<string> log,
         ClientBundleDownload.Source? pinned = null)
     {
-        var source = pinned ?? new ClientBundleDownload.Source(Address, Size, Sha256, Unpacked);
+        var source = pinned ?? new ClientBundleDownload.Source(Address, Size, Sha256, Unpacked, "the Autumn and Winter maps");
         var target = Path.Combine(work, Path.GetFileName(source.Address.AbsolutePath));
         try
         {
