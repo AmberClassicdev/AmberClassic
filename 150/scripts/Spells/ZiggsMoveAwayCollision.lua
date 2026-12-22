@@ -10,7 +10,7 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBMoveAway, Params = { UnitVar = "Owner", AwayFromVar = "Center", Speed = 0, Gravity = 0, Distance = 0,
       DistanceVar = "Distance", DistanceVarTable = "InstanceVars", SpeedVar = "Speed", SpeedVarTable = "InstanceVars",
       GravityVar = "Gravity", GravityVarTable = "InstanceVars", DistanceInner = 0, MovementType = FURTHEST_WITHIN_RANGE,
-      MovementOrdersType = CANCEL_ORDER, IdealDistance = 0, IdealDistanceVar = "IdealDistance", IdealDistanceVarTable = "InstanceVars" } },
+      MovementOrdersType = CANCEL_ORDER, IdealDistance = 0 } },
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetCanAttack } },
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetCanCast } },
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetCanMove } },
