@@ -1,7 +1,7 @@
 namespace Amberline.Scripting.BuildingBlocks;
 
 /// <summary>
-/// The 1.0.0.132 line's script-value rows: the per-line half of <see cref="BbScriptOverrides"/> (the shared rows stay in host/). The 1.0.0.126
+/// The 1.0.0.150 line's script-value rows: the per-line half of <see cref="BbScriptOverrides"/> (the shared rows stay in host/). The 1.0.0.126
 /// line keeps its own copy at this path, with no rows, so its scripts load as shipped.
 /// <para>
 /// NOT RETAIL, port 150: the old champions run their 1.0.0.132 scripts, so a number a 132 script writes itself (a table or a literal) keeps its
@@ -12,18 +12,9 @@ namespace Amberline.Scripting.BuildingBlocks;
 /// </summary>
 internal static partial class BbScriptOverridesLine
 {
-    /// <summary>
-    /// NOT RETAIL: owner decision 17 November 2026: the wiki's 6 s over the shipped script's 4 s. Phosphorus Bomb's reveal is the caster's self buff
-    /// (SelfExecute, BBSpellBuffAdd Duration 4); its OnBuffDeactivate removes the perception bubble, which the script adds for 6 s, so the shipped
-    /// reveal ends at 4 s. The row loads 6 into that literal (the bubble stays 6). The wiki's patch notes for 1.0.0.129 (change list 129.09) say the reveal
-    /// lasts 6 s.
-    /// </summary>
-    private static BbScriptOverrides.Row[] Line132Rows =>
-    [
-        new("PhosphorusBomb", "Duration", null, [4.0], [6.0],
-            "NOT RETAIL: owner decision 17 November 2026: the wiki's 6 s over the shipped script's 4 s (V1.0.0.129 patch notes, change list 129.09)."),
-    ];
+    // The 132 line's one row (Phosphorus Bomb's reveal at the wiki's 6 s) is not kept: the shipped 4 s are what Riot's 1.0.0.150/151 servers ran.
+    // The buff that holds the reveal and its effect ended 4.0 to 4.3 s after the bomb in 156 casts of 165 (150/replays), never later.
 
     // Properties, not fields: the parts live in other files of this partial class, whose static initializers have no set order.
-    public static BbScriptOverrides.Row[] Rows => [.. Line132Rows, .. ChampionsAtoI, .. ChampionsJtoR, .. ChampionsOtoR, .. ChampionsStoZ];
+    public static BbScriptOverrides.Row[] Rows => [.. ChampionsAtoI, .. ChampionsJtoR, .. ChampionsOtoR, .. ChampionsStoZ];
 }

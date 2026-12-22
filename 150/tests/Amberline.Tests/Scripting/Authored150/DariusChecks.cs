@@ -42,6 +42,18 @@ public static class Authored150DariusChecks
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 
+    [Check("scripting.authored150-darius-honed-blade-shows-once-apprehend-is-learnt")]
+    public static void HonedBlade()
+    {
+        using var match = new Match("Darius", foeChampion: "Ezreal");
+        match.Advance(0.6);
+        TestAssert.True(Buff(match.Hero, "DariusAxeGrabArmorPen") is null, "no armor penetration before Apprehend");
+        match.Learn(1);
+        match.Advance(0.6);
+        TestAssert.True(Buff(match.Hero, "DariusAxeGrabArmorPen") is not null, "Honed Blade is in the buff bar once Apprehend is learnt");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
     [Check("scripting.authored150-darius-decimate-blade-hits-harder-and-bleeds")]
     public static void DecimateBlade()
     {
