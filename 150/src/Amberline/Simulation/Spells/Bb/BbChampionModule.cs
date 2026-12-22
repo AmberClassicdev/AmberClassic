@@ -1410,9 +1410,13 @@ public sealed class BbChampionModule : IChampionSpellModule
             return;
         }
         // SelfExecute runs at the cast frame, when the windup ends, before the units of the cone are taken (RunSelfExecute).
-        // The units hit are the ones found here, at the start of the cast, wherever they are when the windup ends (Cone.StillHit).
+        // The units hit are the ones found here, at the start of the cast, wherever they are when the windup ends (Cone.StillHit), and the ones in the
+        // cone at that moment. Project owner's choice on limited evidence (22 December 2026): in Riot's 1.0.0.150/151 replays a unit that entered
+        // during the windup is hit 7 times of 13, one never inside 10 of 524. A cone that takes allies (KarmaHeavenlyWaveC) keeps the start alone.
+        var both = !BbSpellTargeting.Names(BbSpellTargeting.Flags(cast.Data)).Contains("AffectFriends");
         var flight = new BbSpellProjectile(Forget, host, script, hero, slot, rank, cast, castInfo, 0, 0,
-            origin, direction, aim, windupTargets: s => Cone.StillHit(s, cast.Data, victims, hero), atWindupEnd: () =>
+            origin, direction, aim, windupTargets: s => StartAndEnd(Cone.StillHit(s, cast.Data, victims, hero),
+                both ? Cone.Units(s, cast.Data, origin, direction, hero) : Array.Empty<Entity>()), atWindupEnd: () =>
             {
                 if (turn) Geometry.FaceTowards(hero, new Position2(aim.X, aim.Z));
                 host.Router.RunSelfExecute(script, hero, slot, rank, cast.ManaCost, aim, aim);
