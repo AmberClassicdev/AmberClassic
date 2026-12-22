@@ -222,7 +222,8 @@ public sealed partial class TeamMind
             }
             else
             {
-                if (under) raid.Add(Turret(t));
+                // With our wave under it, it shoots at the wave as long as we do not go for them.
+                if (under) raid.Add(Turret(t) with { Weight = _steady && o.Minions.Count(m => m.Team == _team && !m.Dead && MinimalBrain.Distance(m.Position, t.Position) < reach) >= 3 ? 0.4 : 1.0 });
                 if (theirs.Any(e => MinimalBrain.Distance(e.Position, t.Position) < reach)) foes.Add(Turret(t));
             }
         }
@@ -232,6 +233,13 @@ public sealed partial class TeamMind
             if (p.Team != _team || p.AttackDamage <= 0.0 || !us.Any(u => MinimalBrain.Distance(u.Position, p.Position) < 700.0)) continue;
             hold.Add(Turret(p));
             if (theirs.Any(e => e.Capturing != p.Id && MinimalBrain.Distance(e.Position, p.Position) < 800.0)) ours.Add(Turret(p));
+        }
+        // A crowd of minions at a fight is worth a hero or two: with two inhibitors down, four of ours turned back in front of the nexus from as many
+        // of theirs, seventeen minions around them, again and again.
+        if (_steady && Swarm(o, us, at) is { } swarm)
+        {
+            if (swarm.Physical > 0.0) { ours.Add(swarm); hold.Add(swarm); }
+            else { foes.Add(swarm with { Physical = -swarm.Physical }); raid.Add(swarm with { Physical = -swarm.Physical }); }
         }
         var now = Expect(ours, foes, maybe);
         var held = Expect(hold, raid, maybe);
@@ -253,6 +261,21 @@ public sealed partial class TeamMind
         foreach (var u in us) _calls[u.Id] = new Call(stance, focus, edge, at, us.Count, theirs.Count, rally);
         if (stance is Stance.Engage or Stance.Gather && with > now + 0.15)
             foreach (var (mate, _) in coming) _joins[mate.Id] = (at, o.Time + 1.0);
+    }
+
+    /// <summary>What the minions around a fight add to our side, or to theirs when below zero: a third of what they strike with goes to the heroes.</summary>
+    private Fighter? Swarm(Observation o, List<UnitView> us, Position2 at)
+    {
+        var (balance, most) = (0.0, 0);
+        foreach (var side in (Span<bool>)[true, false])
+        {
+            var near = o.Minions.Where(m => !m.Dead && (m.Team == _team) == side &&
+                (MinimalBrain.Distance(m.Position, at) < 900.0 || us.Any(u => Gap(u, m) < 600.0))).ToList();
+            most = Math.Max(most, near.Count);
+            balance += (side ? 1.0 : -1.0) * near.Sum(m => m.AttackDamage * (m.AttackPeriod > 0.05 ? 1.0 / m.AttackPeriod : 0.6));
+        }
+        // A wave of six is in every fight of a lane.
+        return most < 7 ? null : new Fighter { Turret = true, Health = 1e9, Physical = 0.33 * balance, Weight = 1.0 };
     }
 
     /// <summary>The hero they all strike: the soonest dead under those who reach it, a carry before a tank; kept unless another is clearly better.</summary>
