@@ -804,7 +804,7 @@ public static class Patch150Wire
     private static byte[] SetAutocast(ReadOnlySpan<byte> p)
     {
         var output = Pad(p, 7);
-        output[6] = output[5];
+        if (p.Length < 7) output[6] = output[5];
         return output;
     }
 

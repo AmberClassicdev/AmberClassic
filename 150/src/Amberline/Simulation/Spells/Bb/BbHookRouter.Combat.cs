@@ -246,6 +246,8 @@ internal sealed partial class BbHookRouter
             if (!attacker.Buffs.Contains(instance.State)) continue;
             var scope = NewScope(attacker, attacker, target, _host.Spells.World.Get(instance.CasterNetId),
                 instance.SpellRank >= 1 ? instance.SpellRank : null, instance.InstanceVars);
+            // NOT RETAIL, patch 150: which attack leaves (Entity.SwingSlot150), for DravenPassive.
+            scope.Vars["AttackSlot"] = (double)attacker.SwingSlot150;
             Run(instance.Script, "BuffOnLaunchAttack", scope, BuffFrame(instance, "BuffOnLaunchAttack", DamageSourceKind.Basic, inDamage: false));
         }
         // Reconstruction: the missile hook of an attack reaches only an attack that a script's override made (the swings of Frost Shot and of Spray and Pray, the

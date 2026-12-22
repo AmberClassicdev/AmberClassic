@@ -3,7 +3,7 @@
 -- percent of its maximum health as magic damage (the 1.0.0.143 notes say maximum health) and is slowed by Effect2 percent for Effect3 seconds
 -- (EvelynnRSlow). Evelynn gains a shield of Effect4 per champion hit, for 6 s (the notes' "up to 6 seconds"; EvelynnRShield). Riot's
 -- 1.0.0.151 traffic (21 casts with a champion hit) adds EvelynnRShield and Evelynn_R_shield.troy 0.38 to 0.62 s after the hit (mean 0.48),
--- never with it: the shield waits 0.5 s (EvelynnRShieldDelay.lua; the 0.5 is a choice from that mean).
+-- never with it: the shield waits 0.25 s and her next pass (EvelynnRShieldDelay.lua).
 -- A champion hit adds a Dark Frenzy stack.
 -- Dark Frenzy's passive (EvelynnWPassive.lua): a champion hit adds a stack once W is learned.
 local Frenzy = {Function = BBIf, Params = {Src1Var = "Unit", CompareOp = CO_IS_TYPE_HERO}, SubBlocks = {
@@ -53,7 +53,7 @@ SelfExecuteBuildingBlocks = {
   {Function = BBIf, Params = {Src1Var = "Shield", Value2 = 0, CompareOp = CO_GREATER_THAN}, SubBlocks = {
     {Function = BBSetVarInTable, Params = {DestVar = "Shield", DestVarTable = "NextBuffVars", SrcVar = "Shield"}},
     {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "EvelynnRShieldDelay", BuffAddType = BUFF_REPLACE_EXISTING,
-      StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 0.5, BuffVarsTable = "NextBuffVars",
+      StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 0.25, BuffVarsTable = "NextBuffVars",
       TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true}},
   }},
 }
