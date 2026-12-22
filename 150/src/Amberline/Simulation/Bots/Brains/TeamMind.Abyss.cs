@@ -9,9 +9,6 @@ namespace Amberline.Simulation.Bots.Brains;
 /// </summary>
 public sealed partial class TeamMind
 {
-    /// <summary>The settings of the bots it leads (the last one that looked): <see cref="BotTuning"/>.</summary>
-    public BotTuning Tuning { get; set; } = BotTuning.Normal;
-
     private const double BrawlReach = 1500.0, BrawlJoin = 7.0, BrawlMemory = 8.0;
     private Stance _brawl = Stance.None;
     private double _brawlSince = -100.0;
@@ -59,10 +56,10 @@ public sealed partial class TeamMind
         // One stance, with a gap between going in and coming out, so the five neither trickle in nor turn back at the first wound.
         var fighting = _brawl == Stance.Engage;
         var stance = fighting
-            ? all >= Tuning.AbyssKeep || (o.Time - _brawlSince < 1.5 && all >= Tuning.AbyssLeave) ? Stance.Engage : all <= Tuning.AbyssLeave ? Stance.Leave : Stance.Even
-            : now >= Tuning.AbyssEngage && gap < 1200.0 ? Stance.Engage
-            : all >= Tuning.AbyssEngage && all > now + 0.15 ? Stance.Gather
-            : all <= (_brawl == Stance.Leave ? Tuning.AbyssLeave + 0.35 : Tuning.AbyssLeave) ? Stance.Leave
+            ? all >= _tuning.AbyssKeep || (o.Time - _brawlSince < 1.5 && all >= _tuning.AbyssLeave) ? Stance.Engage : all <= _tuning.AbyssLeave ? Stance.Leave : Stance.Even
+            : now >= _tuning.AbyssEngage && gap < 1200.0 ? Stance.Engage
+            : all >= _tuning.AbyssEngage && all > now + 0.15 ? Stance.Gather
+            : all <= (_brawl == Stance.Leave ? _tuning.AbyssLeave + 0.35 : _tuning.AbyssLeave) ? Stance.Leave
             : Stance.Even;
         Turn(o, stance);
         var focus = Focus(etas.Count > 0 ? etas.Select(x => x.Unit).ToList() : mates, seen, before.Focus);

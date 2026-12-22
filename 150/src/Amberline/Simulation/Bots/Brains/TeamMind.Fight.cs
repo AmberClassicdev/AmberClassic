@@ -127,8 +127,7 @@ public sealed partial class TeamMind
 
     // ---- The fights on the map now ----
 
-    private const double InFight = 1300.0, FoesTogether = 900.0, MatesTogether = 900.0, JoinSeconds = 6.0;
-    internal const double EngageAt = 0.3, KeepAt = -0.05, LeaveAt = -0.3, StayAt = -0.1;
+    private const double InFight = 1300.0, FoesTogether = 900.0, MatesTogether = 900.0;
     private readonly Dictionary<uint, Call> _calls = new();
     private readonly Dictionary<uint, (Position2 At, double Until)> _joins = new();
 
@@ -186,7 +185,7 @@ public sealed partial class TeamMind
             // Out of sight: as near as it could have come, less sure the longer ago it was seen.
             var gap = Math.Max(0.0, Walk(foe.Position, at) - since * Math.Max(300.0, foe.MoveSpeed) - 600.0);
             var eta = Math.Max(1.5, gap / Math.Max(300.0, foe.MoveSpeed));
-            if (eta <= JoinSeconds) foes.Add(Strength(foe, eta, 0.5 * Math.Exp(-Math.Max(0.0, since - 4.0) / 12.0)));
+            if (eta <= _tuning.TeamJoin) foes.Add(Strength(foe, eta, 0.5 * Math.Exp(-Math.Max(0.0, since - 4.0) / 12.0)));
         }
         // A turret strikes whoever fights under it.
         foreach (var t in o.Structures)
@@ -199,14 +198,14 @@ public sealed partial class TeamMind
         var now = Judge(ours, foes);
         var coming = others.Where(m => !m.Recalling && m.HealthFraction > 0.35)
             .Select(m => (Mate: m, Eta: Math.Max(0.5, Walk(m.Position, at) - 600.0) / Math.Max(200.0, m.MoveSpeed)))
-            .Where(m => m.Eta <= JoinSeconds).ToList();
+            .Where(m => m.Eta <= _tuning.TeamJoin).ToList();
         var with = coming.Count == 0 ? now : Judge([.. ours, .. coming.Select(m => Strength(m.Mate, m.Eta))], foes);
         var kept = us.Select(u => before.TryGetValue(u.Id, out var was) ? was.Stance : Stance.None).ToList();
         var engaged = kept.Count(s => s == Stance.Engage) * 2 >= us.Count;
         var leaving = !engaged && kept.Count(s => s == Stance.Leave) * 2 >= us.Count;
-        var stance = now >= (engaged ? KeepAt : EngageAt) ? Stance.Engage
-            : with >= (engaged ? KeepAt : EngageAt) ? Stance.Gather
-            : now <= (leaving ? StayAt : LeaveAt) ? Stance.Leave
+        var stance = now >= (engaged ? _tuning.TeamKeep : _tuning.TeamEngage) ? Stance.Engage
+            : with >= (engaged ? _tuning.TeamKeep : _tuning.TeamEngage) ? Stance.Gather
+            : now <= (leaving ? _tuning.TeamStay : _tuning.TeamLeave) ? Stance.Leave
             : Stance.Even;
         var focus = Focus(us, theirs, us.Select(u => before.TryGetValue(u.Id, out var was) ? was.Focus : 0).FirstOrDefault(id => id != 0));
         var rally = coming.Count > 0
