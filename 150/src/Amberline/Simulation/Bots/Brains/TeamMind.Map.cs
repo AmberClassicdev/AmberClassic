@@ -26,6 +26,8 @@ public sealed partial class TeamMind
     public double Window { get; private set; }
 
     private uint _press;
+    private int _pressLane = -1;
+    private double _pressWorth;
     private double _pressUntil = -100.0;
     private int _groupLane = -1;
     private double _groupSince = -100.0;
@@ -246,6 +248,10 @@ public sealed partial class TeamMind
                 if (_racing && o.Structures.Any(x => x.Kind == UnitKind.Nexus && x.Team != _team && MinimalBrain.Distance(u.Position, x.Position) < 2500.0)) continue;
                 // Not one who stands at their turret: the one falling there is worth the one lost here.
                 if (!basic && OrdersOf(u.Id) is { Kind: Errand.Press or Errand.Boss } busy && MinimalBrain.Distance(u.Position, busy.At) < 2500.0) continue;
+                // Nor one who goes for more than is lost here, unless he is at hand: with five of them at our bottom turret, two of ours and fifteen
+                // minions at the opposite inhibitor's turret turned back, and it stood.
+                if (OrdersOf(u.Id).Kind == Errand.Press && _pressWorth >= (s.Kind == UnitKind.Turret && !basic ? 1.0 : Worth(s, false)) && eta > 8.0 &&
+                    s.Kind != UnitKind.Nexus) continue;
                 held.Add(Strength(u, eta < falls - 4.0 ? 0.0 : eta));
                 if (free.Contains(u.Id)) sent.Add(u.Id);
                 if (Judge(held, them) >= 0.2) { won = true; break; }
@@ -331,13 +337,15 @@ public sealed partial class TeamMind
             else if (!sure && !passing) continue;
             // The structure it is already at is finished before another is looked at: a team two steps from a turret with thirteen minions turned
             // to the middle and back within thirty seconds, and took neither.
-            var score = Worth(s, lane.Next.Kind == UnitKind.Turret && Along(lane.Route, s.Position) > 0.75) / (done + 12.0) * (s.Id != _press ? 1.0 : arrive < 5.0 ? 3.0 : 1.6) * (sure || finish ? 1.0 : part);
+            var score = Worth(s, lane.Next.Kind == UnitKind.Turret && Along(lane.Route, s.Position) > 0.75) / (done + 12.0) * (s.Id == _press ? arrive < 5.0 ? 3.0 : 1.6
+                // One down, the next of its lane is the same siege.
+                : lane.Id == _pressLane && o.Time < _pressUntil + 8.0 && arrive < 10.0 ? 2.0 : 1.0) * (sure || finish ? 1.0 : part);
             if (score <= bestScore) continue;
             (best, bestLane, bestScore, team, _ending) = (s, lane.Id, score, going.Select(g => g.Unit).ToList(), end);
         }
         if (best is null)
         {
-            if (o.Time > _pressUntil) _press = 0;
+            if (o.Time > _pressUntil) (_press, _pressWorth) = (0, 0.0);
             return 0.0;
         }
         apply = () => GoPress(o, best, bestLane, team!, baron, lanes, orders, free);
@@ -347,7 +355,7 @@ public sealed partial class TeamMind
     private void GoPress(Observation o, UnitView best, int bestLane, List<UnitView> team, bool baron, List<LaneNow> lanes, Dictionary<uint, Orders> orders,
         HashSet<uint> free)
     {
-        _press = best.Id;
+        (_press, _pressLane, _pressWorth) = (best.Id, bestLane, Worth(best, false));
         _pressUntil = o.Time + 12.0;
         // One stays with the waves when there is no hurry and one of our own lanes is being pushed in.
         var keeper = team.Count >= 4 && Window < 15.0 && best.Kind != UnitKind.Nexus &&

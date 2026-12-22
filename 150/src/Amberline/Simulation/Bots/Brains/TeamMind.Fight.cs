@@ -20,6 +20,8 @@ public sealed partial class TeamMind
         /// <summary>Seconds until it is in the fight; how sure it is to come (1 seen there); its worth.</summary>
         public double Arrives, Weight, Worth;
         public bool Turret;
+        /// <summary>A capture point's guardian: it does not strike the one that channels its point, so it wins nothing once its side's heroes are gone.</summary>
+        public bool Guardian;
     }
 
     private const double BurstSeconds = 2.5, SpellsAgain = 9.0, StepSeconds = 0.5, FightSeconds = 12.0;
@@ -49,7 +51,8 @@ public sealed partial class TeamMind
 
     internal static Fighter Turret(UnitView t) => new()
     {
-        Id = t.Id, Turret = true, Health = 1e9, Physical = t.AttackDamage / 0.83, Weight = 1.0,
+        // A guardian shoots every 1.5 s: its spell's half second and a second of cooldown.
+        Id = t.Id, Turret = true, Guardian = t.Guardian, Health = 1e9, Physical = t.AttackDamage / (t.Guardian ? 1.5 : 0.83), Weight = 1.0,
     };
 
     /// <summary>
@@ -103,9 +106,11 @@ public sealed partial class TeamMind
         double fortune, out int target, out double damage)
     {
         double physical = 0.0, magic = 0.0;
+        var defended = false;
+        for (var i = 0; i < by.Count; i++) defended |= !by[i].Turret && health[i] > 0.0;
         for (var i = 0; i < by.Count; i++)
         {
-            if (health[i] <= 0.0 || time < by[i].Arrives) continue;
+            if (health[i] <= 0.0 || time < by[i].Arrives || by[i].Guardian && !defended) continue;
             var since = time - by[i].Arrives;
             var casting = !by[i].Turret && since % SpellsAgain < BurstSeconds ? (since < SpellsAgain ? 1.0 : 0.6) / BurstSeconds : 0.0;
             physical += by[i].Weight * (by[i].Physical + casting * by[i].BurstPhysical);
@@ -220,6 +225,13 @@ public sealed partial class TeamMind
                 if (under) raid.Add(Turret(t));
                 if (theirs.Any(e => MinimalBrain.Distance(e.Position, t.Position) < reach)) foes.Add(Turret(t));
             }
+        }
+        // On the Crystal Scar the guardian of a point of ours fights too, against whoever comes near without channelling it.
+        foreach (var p in o.Points)
+        {
+            if (p.Team != _team || p.AttackDamage <= 0.0 || !us.Any(u => MinimalBrain.Distance(u.Position, p.Position) < 700.0)) continue;
+            hold.Add(Turret(p));
+            if (theirs.Any(e => e.Capturing != p.Id && MinimalBrain.Distance(e.Position, p.Position) < 800.0)) ours.Add(Turret(p));
         }
         var now = Expect(ours, foes, maybe);
         var held = Expect(hold, raid, maybe);
