@@ -97,6 +97,7 @@ public sealed class BuiltinServerMatchFactory : IServerMatchFactory
             scriptClock: _rngSeed is null ? () => DateTimeOffset.UtcNow.ToUnixTimeSeconds() : null);
         // Batch 617: the movement helper starts now, while the players load, not on the first movement frame of the game.
         runtime.Movement.PrewarmEngine();
+        MatchFilesAhead.Read(data, runtime.Session.Participants);
         runtime.Lifecycle.AttachReporter(violation =>
         {
             logger.Error("SESSION", "lifecycle violation",

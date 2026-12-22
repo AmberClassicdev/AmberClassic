@@ -153,7 +153,7 @@ internal static class ProductionMatchComposition
             // sequence above; sharing it consumes a stats ID on every reveal.
             _ => checked((uint)world.Clock.SyncId()),
             (entity, move) => movement.FirstCollisionDashLanding(entity, move));
-        var environment = new NavigationGridVisionEnvironment(navigation);
+        var environment = new MatchVisionEnvironment(new NavigationGridVisionEnvironment(navigation));
         var delivery = new ReplicationDelivery(world, replication, environment,
             team => holder.TeamSightAdditions(team),
             (team, point) => holder.ItemVision.RevealsStealthAt(team, point),
@@ -1034,6 +1034,7 @@ internal static class ProductionMatchComposition
             var tuning = Amberline.Simulation.Bots.Brains.BotTuning.Load(Amberline.Simulation.Bots.Brains.BotTuning.Find(logFolder));
             if (tuning.Error is { } tuningError)
                 sessionLog?.Write("GAMEPLAY", "WARN", "bots.tuning.invalid", new Dictionary<string, object?> { ["error"] = tuningError });
+            var sightNow = new Amberline.Simulation.Bots.Brains.TeamSightNow(world, environment);
             var brainSeats = new Amberline.Simulation.Bots.Brains.BrainSeats(world, combat, spells, waves, bots,
                 (seat, unit) => unit.Team == seat.Team || TeamSight(seat.Team, unit))
             {
@@ -1041,8 +1042,7 @@ internal static class ProductionMatchComposition
                 SightNow = team =>
                 {
                     var providers = VisibilityRules.BuildTeamProviders(world, team, delivery.Balls, holder.TeamSightAdditions);
-                    return unit => unit.Team == team || VisibilityRules.RevealsEntity(world, team, environment, providers,
-                        point => holder.ItemVision.RevealsStealthAt(team, point), unit);
+                    return sightNow.Of(team, providers, point => holder.ItemVision.RevealsStealthAt(team, point));
                 },
                 // NOT SUNDIAL (Amber Classic, owner, 18 December 2026): what past games taught the bots about their attacks.
                 Memory = new Amberline.Simulation.Bots.Brains.BotMemory(Amberline.Simulation.Bots.Brains.BotMemory.Find(logFolder)),
