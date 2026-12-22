@@ -55,8 +55,10 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", BoneName = "root", EffectName = "VarusQChannel2.troy", Flags = 0, EffectIDVar = "Channel2", EffectIDVarTable = "InstanceVars",
       TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
         FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false } },
-  { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Idle1", OverrideAnim = "Spell1_Idle", OwnerVar = "Owner" } },
+  -- Riot's servers also replaced Idle2 to Idle4 (163 of 163 charges in the 1.0.0.151 replays): left out, his .blnd has none of them and the
+  -- client only ever asks for Idle1.
   { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Run", OverrideAnim = "Spell1_Walk", OwnerVar = "Owner" } },
+  { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Idle1", OverrideAnim = "Spell1_Idle", OwnerVar = "Owner" } },
 }
 BuffOnUpdateStatsBuildingBlocks = {
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = false, Status = SetCanAttack } },
@@ -89,7 +91,7 @@ OnBuffDeactivateBuildingBlocks = {
   { Function = BBSpellBuffRemove, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "VarusQLaunch" } },
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Channel2", EffectIDVarTable = "InstanceVars" } },
   { Function = BBClearOverrideAnimation, Params = { ToOverrideAnim = "Idle1", OwnerVar = "Owner" } },
-  { Function = BBClearOverrideAnimation, Params = { ToOverrideAnim = "Run", OwnerVar = "Owner" } },
+  -- The run is VarusRunSpeed's again: its next pass names the clip of his speed.
   { Function = BBSetVarInTable, Params = { DestVar = "Released", SrcVar = "ChargeReleased", SrcVarTable = "CharVars" } },
   { Function = BBSetVarInTable, Params = { DestVar = "ChargeReleased", DestVarTable = "CharVars", SrcValue = 0 } },
   { Function = BBSetVarInTable, Params = { DestVar = "Charging", DestVarTable = "CharVars", SrcValue = 0 } },
