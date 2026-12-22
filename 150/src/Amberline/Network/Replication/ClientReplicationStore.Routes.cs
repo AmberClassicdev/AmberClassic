@@ -43,21 +43,21 @@ public sealed partial class ClientReplicationStore
     public long RouteGroups { get; private set; }
 
     /// <summary>
-    /// How long after a teleport the unit's routes carry its teleport flag and id (match seconds). Riot's 1.0.0.150 player replays
-    /// (14aa14e8, 5f6e5c45): every hero route within 0.1 s of a teleport has the flag and the teleport's id (23 of 23 and 5 of 5), fewer and
-    /// fewer after that, most of them gone within a second, as if the server stopped at the client's acknowledgement. Reconstruction: the
-    /// fixed second; this server does not read that acknowledgement.
+    /// The teleports this client has not confirmed: until it does, the unit's routes carry the teleport flag and id.
     /// <para>
     /// Why it matters: a plain route that reaches the client together with the teleport undoes its jump, and the model slides from where it
     /// was, through walls (seen in the 1.0.0.150 client, 22 December 2026; a Discord report on Fiddlesticks' Crowstorm). A unit that walked
     /// when it cast gets both in one step: the teleport, then the walk it takes up again. The same route with the flag does not slide.
-    /// An id the client already has does nothing, so repeating it is safe, and it stands in for a teleport packet that a later route overtook.
+    /// </para>
+    /// <para>
+    /// When it stops: the client answers every WaypointGroup with a WaypointAcc (150 0x74, built at 0x4c0a0e) that lists the net id and
+    /// teleport id of each flagged entry, and nothing else in the packet needs them. Riot's 1.0.0.150/1501 player replays fit a flag kept up to
+    /// that answer: repeated on the unsequenced groups for a time that differs from game to game (mostly 0.1 to 0.2 s in ac137bec, longer in
+    /// 14aa14e8), and sent once in a reliable reveal (0xB7). Reconstruction: the replays do not hold the client's packets, so the link
+    /// between the answer and the end of the flag is inferred.
     /// </para>
     /// </summary>
-    public const double TeleportFlagSeconds = 1.0;
-
-    private readonly Dictionary<uint, (byte Id, double Until)> _teleports = new();
-    private double _routeClock;
+    private readonly Dictionary<uint, byte> _teleports = new();
 
     // A teleport sent to this client (VisionPackets.Teleport: one flagged one-point entry, or two when it is staged; the last id counts).
     private void NoteTeleport(ReadOnlySpan<byte> bytes)
@@ -67,17 +67,27 @@ public sealed partial class ClientReplicationStore
         for (var at = header; at < bytes.Length; at += entry)
         {
             if (BinaryPrimitives.ReadUInt32LittleEndian(bytes[at..]) != 0x10001) return;
-            _teleports[BinaryPrimitives.ReadUInt32LittleEndian(bytes[(at + 4)..])] = (bytes[at + 8], _routeClock + TeleportFlagSeconds);
+            _teleports[BinaryPrimitives.ReadUInt32LittleEndian(bytes[(at + 4)..])] = bytes[at + 8];
         }
     }
 
-    private byte? TeleportOf(uint netId)
+    /// <summary>WaypointAcc (132 0x7B, 150 0x74): [net id u32][sync id u32][count u8], then count times [net id u32][teleport id u8].</summary>
+    public const byte WaypointAccOpcode = 0x7B;
+
+    /// <summary>The client's WaypointAcc: the teleports it names are confirmed, and those units' next routes are plain. An older id confirms nothing.</summary>
+    public void ConfirmTeleports(ReadOnlySpan<byte> bytes)
     {
-        if (!_teleports.TryGetValue(netId, out var teleport)) return null;
-        if (_routeClock <= teleport.Until) return teleport.Id;
-        _teleports.Remove(netId);
-        return null;
+        const int header = 10, entry = 5;
+        if (bytes.Length < header || bytes[0] != WaypointAccOpcode || bytes.Length < header + bytes[9] * entry) return;
+        for (var index = 0; index < bytes[9]; index++)
+        {
+            var named = bytes[(header + index * entry)..];
+            var netId = BinaryPrimitives.ReadUInt32LittleEndian(named);
+            if (_teleports.TryGetValue(netId, out var id) && id == named[4]) _teleports.Remove(netId);
+        }
     }
+
+    private byte? TeleportOf(uint netId) => _teleports.TryGetValue(netId, out var id) ? id : null;
 
     private bool HoldRoute(PlaintextPacket packet)
     {
