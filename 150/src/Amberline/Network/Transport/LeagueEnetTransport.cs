@@ -243,6 +243,7 @@ public sealed class LeagueEnetHost : IDisposable
                 return false;
             throw LeagueEnetNative.Error("ENet peer send failed");
         }
+        if ((flags & LeagueEnetPacketFlags.Reliable) != 0) peer.ReliableQueued++;
         return true;
     }
 
@@ -456,6 +457,9 @@ public sealed class LeagueEnetPeer
     public IntPtr Identity => _handle;
 
     public long ConnectionId => _connectionId;
+
+    /// <summary>Reliable packets ENet accepted for this peer (its own pings are not in it).</summary>
+    public long ReliableQueued { get; internal set; }
 
     public void Send(
         byte channel,

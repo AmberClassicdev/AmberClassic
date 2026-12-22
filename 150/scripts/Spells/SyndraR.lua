@@ -21,7 +21,12 @@ TargetExecuteBuildingBlocks = {
   { Function = BBGetSlotSpellInfo, Params = { DestVar = "QLevel", SpellSlotValue = 0, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
       OwnerVar = "Owner", Function = GetSlotSpellLevel } },
   { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 200, OffsetAngle = 240, PositionVar = "SpreadPos" } },
+  -- A sphere waits at the height its flight ended at, the ground plus the record's MissileTargetHeightAugment (60). Riot's replays (1.0.0.150
+  -- to 152): the shots of her three leave from 60 up, and the two that become units (SyndraSphere) are spawned 60 up (24 of 24). The
+  -- placemarkers the flights are aimed at stand on the ground (39 of 39), and so do the spheres that lay there before.
+  { Function = BBGetSpellEffect, Params = { DestVar = "Lift", SpellName = "SyndraRSpread1", DataField = "MissileTargetHeightAugment" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Spread1", DestVarTable = "NextBuffVars", SrcVar = "SpreadPos" } },
+  { Function = BBModifyPosition, Params = { PositionVar = "Spread1", PositionVarTable = "NextBuffVars", x = 0, y = 0, yVar = "Lift", z = 0 } },
   { Function = BBSpawnMinion, Params = { Name = "k", Skin = "TestCubeRender10Vision", AiScript = "idle.lua", PosVar = "SpreadPos",
       Team = TEAM_NEUTRAL, TeamVar = "TeamID", Stunned = true, Rooted = true, Silenced = false, Invulnerable = true, MagicImmune = true,
       IgnoreCollision = true, Placemarker = true, VisibilitySize = 0, DestVar = "SpreadEnd", GoldRedirectTargetVar = "Attacker" } },
@@ -40,6 +45,7 @@ TargetExecuteBuildingBlocks = {
       UpdateAutoAttackTimer = false } },
   { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 200, OffsetAngle = 180, PositionVar = "SpreadPos" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Spread2", DestVarTable = "NextBuffVars", SrcVar = "SpreadPos" } },
+  { Function = BBModifyPosition, Params = { PositionVar = "Spread2", PositionVarTable = "NextBuffVars", x = 0, y = 0, yVar = "Lift", z = 0 } },
   { Function = BBSpawnMinion, Params = { Name = "k", Skin = "TestCubeRender10Vision", AiScript = "idle.lua", PosVar = "SpreadPos",
       Team = TEAM_NEUTRAL, TeamVar = "TeamID", Stunned = true, Rooted = true, Silenced = false, Invulnerable = true, MagicImmune = true,
       IgnoreCollision = true, Placemarker = true, VisibilitySize = 0, DestVar = "SpreadEnd", GoldRedirectTargetVar = "Attacker" } },
@@ -58,6 +64,7 @@ TargetExecuteBuildingBlocks = {
       UpdateAutoAttackTimer = false } },
   { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 200, OffsetAngle = 120, PositionVar = "SpreadPos" } },
   { Function = BBSetVarInTable, Params = { DestVar = "Spread3", DestVarTable = "NextBuffVars", SrcVar = "SpreadPos" } },
+  { Function = BBModifyPosition, Params = { PositionVar = "Spread3", PositionVarTable = "NextBuffVars", x = 0, y = 0, yVar = "Lift", z = 0 } },
   { Function = BBSpawnMinion, Params = { Name = "k", Skin = "TestCubeRender10Vision", AiScript = "idle.lua", PosVar = "SpreadPos",
       Team = TEAM_NEUTRAL, TeamVar = "TeamID", Stunned = true, Rooted = true, Silenced = false, Invulnerable = true, MagicImmune = true,
       IgnoreCollision = true, Placemarker = true, VisibilitySize = 0, DestVar = "SpreadEnd", GoldRedirectTargetVar = "Attacker" } },

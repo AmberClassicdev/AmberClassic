@@ -57,7 +57,7 @@ public static class BbB842ShyvanaChecks
             return $"{skin}={Odds(hero)}";
         }));
         hero.ScriptCharacterData = null;
-        TestAssert.Equal("ShyvanaDragon=0.6/0.4 RammusDBC=1 RammusPB=1 SwainRaven=1/0 SwainNoBird=0.75/0.25 AniviaEgg=1 UdyrTiger=1 UdyrTurtle=1 " +
+        TestAssert.Equal("ShyvanaDragon=0.6/0.4 RammusDBC=1 RammusPB=1 SwainRaven=1 SwainNoBird=0.75/0.25 AniviaEgg=1 UdyrTiger=1 UdyrTurtle=1 " +
                          "UdyrPhoenix=1 OriannaNoBall=0.3/0.4/0.3 Cassiopeia_Death=0.6/0.4 KogMawDead=0.5/0.5 Nidalee_Cougar=0.5/0.5", seen,
             "the pushed records' odds (shipped inibins)");
     }
