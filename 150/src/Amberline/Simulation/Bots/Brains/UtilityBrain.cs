@@ -794,11 +794,18 @@ public sealed partial class UtilityBrain : IBrain
         // Per kind: calm, teasing, chatty (English); the French set after them.
         ["thanks"] = [["ty", "thx"], ["ty ;)", "I know", "thx"], ["thanks!", "ty :)", "thank you!"],
                       ["merci", "mci"], ["merci ;)", "je sais"], ["merci !", "merci :)"]],
-        ["gg"] = [["gg"], ["gg", "gg, next time"], ["gg wp!", "ggwp", "gg, fun game"],
-                  ["gg"], ["gg", "gg ;)"], ["gg wp !", "gg, bien joue"]],
-        ["taunt"] = [["gg", "sorry"], ["too slow", "nice try", "thanks for the gold", "not today", "see you in a bit"],
-                     ["got you!", "close one", "that was fun", "almost had me"],
-                     ["dsl", "gg"], ["trop lent", "bien tente", "merci pour l'or", "pas aujourd'hui"], ["eu !", "c'etait serre", "pas mal"]],
+        // Only the answer to a person's own "gg". What speaks of the whole game waits for its end ("gg-end").
+        ["gg"] = [["gg"], ["gg", "gg ;)"], ["gg wp!", "ggwp"],
+                  ["gg"], ["gg", "gg ;)"], ["gg wp !", "ggwp"]],
+        ["gg-end"] = [["gg"], ["gg", "gg, next time"], ["gg wp!", "ggwp", "gg, fun game"],
+                      ["gg"], ["gg", "gg ;)"], ["gg wp !", "gg, bien joue"]],
+        // Owner, 22 December 2026 ("the Heimerdinger bot says gg for nothing"): a kill is no "gg", which ends a game.
+        ["taunt"] = [["sorry", "unlucky"], ["too slow", "nice try", "thanks for the gold", "not today", "see you in a bit"],
+                     ["got you!", "that was fun"],
+                     ["dsl", "pas de chance"], ["trop lent", "bien tente", "merci pour l'or", "pas aujourd'hui"], ["eu !", "pas mal"]],
+        // The same kill, by one that came out of it nearly dead: "close one" after a kill in full health meant nothing.
+        ["taunt-close"] = [["close one", "sorry"], ["nice try", "not today"], ["close one", "almost had me"],
+                           ["c'etait juste", "dsl"], ["bien tente", "pas aujourd'hui"], ["c'etait serre", "tu m'as presque eu"]],
     };
 
     /// <summary>
