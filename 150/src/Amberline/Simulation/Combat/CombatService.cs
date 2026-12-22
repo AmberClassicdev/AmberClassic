@@ -233,7 +233,7 @@ public sealed partial class CombatService : IEndOfGameEngine
     /// Patch 150: the same stop for a lane minion. The stock client ends the walk of a unit as soon as its attack arrives and seats it
     /// on the attack's position; the server went on walking the minion through the windup (0.4-0.5 s) and only then stopped it, 100 to
     /// 170 units further, where the client then had to put it. Riot's servers stopped every minion whose attack cut a live route, one or
-    /// two frames after the attack, within 52 units of the attack's position (spectator replays 97b41d48, 1.0.0.150, 4204 attacks, and
+    /// two frames after the attack, within 60 units of the attack's position (spectator replays 97b41d48, 1.0.0.150, 4204 attacks, and
     /// 01793f40, 1.0.0.151, 7433 attacks).
     /// </summary>
     public Action<Entity>? MinionSwingStop150 { get; set; }
