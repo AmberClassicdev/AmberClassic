@@ -1,0 +1,115 @@
+using Amberline.Simulation.Bots.Brains;
+using Amberline.Tools.Diagnostics;
+
+namespace Amberline.Tests.Tools;
+
+/// <summary>Self-play's judgement, on made-up results whose truth is known: no match is played.</summary>
+public static class SelfPlayChecks
+{
+    /// <summary>A pair score of two noisy games around a mean, as spread as the real ones (0.5).</summary>
+    private static double Noisy(Random random, double mean)
+    {
+        var bell = Math.Sqrt(-2.0 * Math.Log(1.0 - random.NextDouble())) * Math.Cos(2.0 * Math.PI * random.NextDouble());
+        return Math.Clamp(mean + 0.5 * bell, -1.0, 1.0);
+    }
+
+    [Check("tools.selfplay-sequential-test")]
+    public static void TheTestIsRarelyFooled()
+    {
+        double Kept(double mean)
+        {
+            var random = new Random(4);
+            var kept = 0;
+            for (var run = 0; run < 1000; run++)
+            {
+                var pairs = new List<double>();
+                var verdict = Verdict.Open;
+                while (pairs.Count < 60 && verdict == Verdict.Open)
+                {
+                    pairs.Add(Noisy(random, mean));
+                    verdict = SelfPlayStatistics.Judge(pairs, 0.2).Verdict;
+                }
+                if (verdict == Verdict.Better) kept++;
+            }
+            return kept / 1000.0;
+        }
+        var (same, worse, better) = (Kept(0.0), Kept(-0.2), Kept(0.3));
+        TestAssert.True(same < 0.07, $"an equal version is kept rarely ({same})");
+        TestAssert.True(worse < 0.01, $"a worse one almost never ({worse})");
+        TestAssert.True(better > 0.9, $"a clearly better one nearly always ({better})");
+    }
+
+    [Check("tools.selfplay-interval")]
+    public static void TheControlIntervalHolds()
+    {
+        TestAssert.Near(2.262, SelfPlayStatistics.Student95(9), 0.01, "Student's t, 9 degrees of freedom");
+        TestAssert.Near(2.023, SelfPlayStatistics.Student95(39), 0.005, "39 degrees of freedom");
+        var random = new Random(6);
+        var wrong = 0;
+        for (var run = 0; run < 1000; run++)
+            if (SelfPlayStatistics.Interval(Enumerable.Range(0, 40).Select(_ => Noisy(random, 0.0)).ToList()).Low > 0.0) wrong++;
+        TestAssert.True(wrong < 45, $"an equal version passes the control about 25 times in 1000 ({wrong})");
+    }
+
+    [Check("tools.selfplay-search")]
+    public static void TheSearchClimbsAndDoesNotInvent()
+    {
+        var knobs = Knob.Of(["TeamEngage", "TeamKeep", "TeamLeave", "TeamStay", "TeamJoin"]);
+        var start = BotTuning.Hard;
+        // The made-up truth: a best setting 0.35 of TeamEngage's range above the start and 0.3 of TeamLeave's below; the others do nothing.
+        double Loss(BotTuning t) => Math.Pow(knobs[0].Share(t) - knobs[0].Share(start) - 0.35, 2) + Math.Pow(knobs[2].Share(t) - knobs[2].Share(start) + 0.3, 2);
+        SelfPlaySearch.Duel Truth(double strength, int seed)
+        {
+            var random = new Random(seed);
+            IEnumerable<double?> Play(IEnumerable<(BotTuning A, BotTuning B)> meetings)
+            {
+                foreach (var (a, b) in meetings) yield return Noisy(random, strength * (Loss(b) - Loss(a)));
+            }
+            return Play;
+        }
+        var closer = 0;
+        for (var run = 0; run < 20; run++)
+            if (Loss(SelfPlaySearch.Run(start, knobs, new SearchPlan { Seed = run }, Truth(5.0, run), _ => { }).Best) < 0.5 * Loss(start)) closer++;
+        TestAssert.True(closer >= 16, $"it finds the way in most runs ({closer} of 20)");
+        var moved = 0;
+        for (var run = 0; run < 100; run++)
+            if (SelfPlaySearch.Run(start, knobs, new SearchPlan { Seed = run }, Truth(0.0, run), _ => { }).Kept > 0) moved++;
+        TestAssert.True(moved <= 30, $"settings that change nothing are mostly left alone, before any control ({moved} of 100)");
+    }
+
+    [Check("tools.selfplay-human-limits")]
+    public static void HumanLimitsAreOutOfReach()
+    {
+        string[] human = ["ThinkEvery", "DodgeChance", "DodgeReaction", "Human", "Teamwork", "CalcError", "Misjudge", "AimError", "MoveSlop", "LastHitSlip", "FightRead", "PersonThreat", "PersonBurst"];
+        var open = Knob.Of().Select(k => k.Name).Intersect(human).ToList();
+        TestAssert.True(open.Count == 0, $"no human limit is a setting ({string.Join(", ", open)})");
+        foreach (var name in human) TestAssert.Throws<ArgumentException>(() => Knob.Of([name]), name);
+        foreach (var profile in new[] { BotTuning.Normal, BotTuning.Hard })
+        {
+            TestAssert.True(Knob.Sound(profile), $"{profile.Name} is sound");
+            foreach (var knob in Knob.Of()) TestAssert.True(knob.Value(profile) >= knob.Min && knob.Value(profile) <= knob.Max, $"{profile.Name}'s {knob.Name} is inside its range");
+        }
+    }
+
+    [Check("tools.selfplay-draws")]
+    public static void DrawsAreFairAndTheControlIsApart()
+    {
+        foreach (var side in new[] { 3, 5 })
+        {
+            var search = Enumerable.Range(0, 300).Select(i => SelfPlayDraw.Of("search", 1, i, side)).ToList();
+            var control = Enumerable.Range(0, 300).Select(i => SelfPlayDraw.Of("control", 1, i, side)).ToList();
+            foreach (var draw in search.Concat(control)) TestAssert.Equal(2 * side, draw.Roster.Distinct().Count(), "nobody twice");
+            TestAssert.True(!search.Select(d => d.Seed).Intersect(control.Select(d => d.Seed)).Any(), "no control seed in the search");
+            TestAssert.True(!search.Select(d => string.Join(' ', d.Roster)).Intersect(control.Select(d => string.Join(' ', d.Roster))).Any(), "no control draft in the search");
+        }
+    }
+
+    [Check("tools.selfplay-score")]
+    public static void AWinCountsMoreThanALead()
+    {
+        var ahead = new SelfPlayGame(true, "cap", null, 45, 40, 5, 9, 0, 70000, 45000);
+        var ugly = new SelfPlayGame(true, "natural", true, 35, 5, 20, 4, 6, 45000, 55000);
+        TestAssert.True(ugly.Score > ahead.Score, $"a win from behind ({ugly.Score}) beats a lead that never ends ({ahead.Score})");
+        TestAssert.True((ugly with { AWon = false }).Score < -0.5, "a loss is a loss");
+    }
+}

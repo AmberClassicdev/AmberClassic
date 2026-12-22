@@ -1,0 +1,361 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Amberline.Data;
+using Amberline.Simulation.Bots.Brains;
+
+namespace Amberline.Tools.Diagnostics;
+
+/// <summary>One mode as self-play plays it.</summary>
+public sealed record SelfPlayMode(string Name, int Map, string? GameMode, int Side, double Minutes)
+{
+    /// <summary>The cap leaves room for a slow end (Riot's Rift games of that month: median 35 minutes).</summary>
+    public static readonly IReadOnlyList<SelfPlayMode> All =
+    [
+        new("rift", 1, null, 5, 45), new("treeline", 10, null, 3, 40), new("oldtreeline", 4, null, 3, 40),
+        new("aram", 3, "ARAM", 5, 35), new("dominion", 8, null, 5, 30),
+    ];
+
+    public static SelfPlayMode Of(string name) => All.FirstOrDefault(m => m.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) ??
+        throw new ArgumentException($"unknown mode '{name}'; use {string.Join(", ", All.Select(m => m.Name))}");
+}
+
+/// <summary>A draw: the seed of the match and its two teams. The two games of a pair share it, sides of the versions swapped.</summary>
+public sealed record SelfPlayDraw(int Seed, IReadOnlyList<string> Roster)
+{
+    /// <summary>
+    /// Draw <paramref name="index"/> of a set ("search", "duel", "control"): one champion of each role a side (top, jungle, mid, marksman,
+    /// support; three a side: top, jungle, and a mid or a marksman), nobody twice. Two sets never share a draw.
+    /// </summary>
+    public static SelfPlayDraw Of(string set, int series, int index, int side)
+    {
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{set}/{series}/{side}/{index}"));
+        // Bit 30 tells the control draws' seeds from every other's, whatever the hash.
+        var seed = (int)(BitConverter.ToUInt32(hash) & 0x3FFFFFFF) | (set == "control" ? 1 << 30 : 0);
+        var random = new Random(BitConverter.ToInt32(hash, 4));
+        var free = ChampionCatalog.PlayableRoles.GroupBy(c => c.Role).ToDictionary(g => g.Key, g => g.Select(c => c.Name).Order(StringComparer.Ordinal).ToList());
+        string Pick(string role)
+        {
+            var names = free[role];
+            var pick = names[random.Next(names.Count)];
+            names.Remove(pick);
+            return pick;
+        }
+        string[] Team() => (side == 5 ? new[] { "top", "jungle", "mid", "adc", "support" } : ["top", "jungle", random.Next(2) == 0 ? "mid" : "adc"]).Select(Pick).ToArray();
+        return new SelfPlayDraw(seed, [.. Team(), .. Team()]);
+    }
+}
+
+/// <summary>One finished game, from version A's side.</summary>
+public sealed record SelfPlayGame(bool AIsOrder, string Outcome, bool? AWon, double Minutes, int KillsA, int KillsB, int TowersA, int TowersB, double GoldA, double GoldB)
+{
+    public bool Crashed => Outcome == "crash";
+
+    /// <summary>
+    /// A's result: a win is worth 0.75 to 1 by how far ahead it ended, a game the cap cut short at most half a point for the side ahead in
+    /// gold and structures. A side that leads and never ends is so always behind one that ends.
+    /// </summary>
+    public double Score
+    {
+        get
+        {
+            var gold = GoldA + GoldB > 0.0 ? Math.Clamp(5.0 * (GoldA - GoldB) / (GoldA + GoldB), -1.0, 1.0) : 0.0;
+            var towers = Math.Clamp((TowersA - TowersB) / 6.0, -1.0, 1.0);
+            var lead = 0.6 * gold + 0.4 * towers;
+            return AWon is { } won ? (won ? 0.75 : -0.75) + 0.25 * lead : 0.5 * lead;
+        }
+    }
+
+    public static SelfPlayGame Read(string file, bool aIsOrder)
+    {
+        using var json = JsonDocument.Parse(File.ReadAllText(file));
+        var root = json.RootElement;
+        var (a, b) = aIsOrder ? ("Order", "Chaos") : ("Chaos", "Order");
+        var winner = root.GetProperty("winner").GetString();
+        int Of(string what, string team) => root.GetProperty(what).GetProperty(team).GetInt32();
+        double Gold(string team) => root.GetProperty("teams").GetProperty(team).GetProperty("GoldEarned").GetDouble();
+        return new SelfPlayGame(aIsOrder, root.GetProperty("outcome").GetString()!, winner == a ? true : winner == b ? false : null,
+            Math.Round(root.GetProperty("duration_seconds").GetDouble() / 60.0, 1), Of("kills", a), Of("kills", b), Of("towers_taken", a), Of("towers_taken", b), Gold(a), Gold(b));
+    }
+}
+
+/// <summary>
+/// NOT RETAIL (owner, 22 December 2026: bots tuned by playing themselves). Two versions of the bots' settings meet in complete headless
+/// matches: every draw twice, sides swapped. <c>duel</c> says which of two profiles is better; <c>tune</c> searches the settings marked
+/// <see cref="TunableAttribute"/> (<see cref="SelfPlaySearch"/>) and then judges the result against the start on control draws the search
+/// never saw. Each game is a process of its own, so they run side by side; each result is kept in the journal, so a run that was cut off
+/// takes up where it stopped, and the same games are never played twice for the same build, scripts and settings.
+/// </summary>
+public sealed class SelfPlay
+{
+    private const string Usage =
+        "usage: match duel --mode <mode> --a <profile> --b <profile> [--pairs N (exactly N; default: until it is clear, at most 60)] [--edge 0.2]\n" +
+        "       match tune --mode <mode> [--base hard] [--settings TeamEngage,TeamKeep,...] [--explore 24] [--confirm 60] [--edge 0.2] [--reach 0.2]\n" +
+        "                  [--rounds 12] [--control 40 (pairs)] [--write <bots-tuning.json>]\n" +
+        "       both: [--bot-tuning <file with the profiles>] [--journal <file.jsonl>] [--jobs <games at once, default: cores>] [--minutes <cap>] [--series 1]\n" +
+        "modes: rift, treeline, oldtreeline, aram, dominion";
+
+    private readonly SelfPlayMode _mode;
+    private readonly double _minutes;
+    private readonly int _series, _jobs;
+    private readonly string _build;
+    private readonly string? _journal;
+    private readonly ConcurrentDictionary<string, SelfPlayGame> _known = new();
+    private readonly object _writing = new();
+    private int _crashes, _played, _next;
+
+    private SelfPlay(SelfPlayMode mode, double minutes, int series, int jobs, string? journal)
+    {
+        (_mode, _minutes, _series, _jobs, _journal) = (mode, minutes, series, jobs, journal);
+        _build = BuildId();
+        if (journal is null || !File.Exists(journal)) return;
+        foreach (var line in File.ReadLines(journal))
+            try
+            {
+                if (JsonNode.Parse(line) is JsonObject o && o["key"]?.GetValue<string>() is { } key && o["game"].Deserialize<SelfPlayGame>() is { Crashed: false } game) _known[key] = game;
+            }
+            // The last line of a run that was cut off may be half written.
+            catch (JsonException) { }
+    }
+
+    /// <summary>What the games depend on besides their settings: the simulation's code and the server's own scripts.</summary>
+    private static string BuildId()
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        hash.AppendData(File.ReadAllBytes(typeof(BotTuning).Assembly.Location));
+        if (Environment.GetEnvironmentVariable("AMBERLINE_AUTHORED_SCRIPTS") is { Length: > 0 } scripts && Directory.Exists(scripts))
+            foreach (var file in Directory.EnumerateFiles(scripts, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+                hash.AppendData(File.ReadAllBytes(file));
+        return Convert.ToHexString(hash.GetHashAndReset())[..12];
+    }
+
+    // ---- One game ----
+
+    private SelfPlayGame Play(SelfPlayDraw draw, BotTuning a, BotTuning b, bool aIsOrder, CancellationToken stop)
+    {
+        var profiles = new JsonObject { ["profiles"] = new JsonObject { ["a"] = Plain(a, "a"), ["b"] = Plain(b, "b") } }.ToJsonString();
+        var (order, chaos) = aIsOrder ? ("a", "b") : ("b", "a");
+        // The teams' settings name the game, not which version is called A: a game two searches share is played once.
+        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('|', _build, _mode.Name, _minutes.ToString(CultureInfo.InvariantCulture), draw.Seed,
+            string.Join(',', draw.Roster), Plain(aIsOrder ? a : b, "").ToJsonString(), Plain(aIsOrder ? b : a, "").ToJsonString()))))[..24];
+        if (_known.TryGetValue(key, out var known)) return known.AIsOrder == aIsOrder ? known : Turned(known);
+        var folder = Directory.CreateTempSubdirectory("selfplay-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "tuning.json"), profiles);
+            var start = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+            foreach (var word in new[] { typeof(SelfPlay).Assembly.Location, "match", "--seed", $"{draw.Seed}", "--minutes", _minutes.ToString(CultureInfo.InvariantCulture),
+                "--map-id", $"{_mode.Map}", "--brain", "utility", "--order-profile", order, "--chaos-profile", chaos, "--bot-tuning", Path.Combine(folder, "tuning.json"),
+                "--out", folder }) start.ArgumentList.Add(word);
+            if (_mode.GameMode is { } gameMode) { start.ArgumentList.Add("--game-mode"); start.ArgumentList.Add(gameMode); }
+            start.ArgumentList.Add("--roster");
+            foreach (var name in draw.Roster) start.ArgumentList.Add(name);
+            // The version under test is the profiles', never a file or switch of this machine's.
+            foreach (var name in new[] { "AMBERLINE_BOT_TUNING", "AMBERLINE_BOT_TRACE" }) start.Environment.Remove(name);
+            using var process = Process.Start(start)!;
+            // Killed when the run no longer needs the game, or after half an hour (a match that hangs).
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
+            limit.CancelAfter(TimeSpan.FromMinutes(30));
+            using var kill = limit.Token.Register(() => { try { process.Kill(true); } catch (InvalidOperationException) { } });
+            var said = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
+            var errors = process.StandardError.ReadToEndAsync(CancellationToken.None);
+            process.WaitForExit();
+            stop.ThrowIfCancellationRequested();
+            var file = Path.Combine(folder, "match-result.json");
+            var game = !limit.IsCancellationRequested && File.Exists(file) ? SelfPlayGame.Read(file, aIsOrder)
+                : new SelfPlayGame(aIsOrder, "crash", null, 0, 0, 0, 0, 0, 0, 0);
+            if (game.Crashed)
+            {
+                Interlocked.Increment(ref _crashes);
+                Say($"CRASH seed {draw.Seed} ({string.Join(' ', draw.Roster)}): {string.Join(" / ", (errors.Result + said.Result).Split('\n').Where(l => l.Length > 0).TakeLast(2))}");
+            }
+            Interlocked.Increment(ref _played);
+            _known[key] = game;
+            if (_journal is not null)
+                lock (_writing)
+                    File.AppendAllText(_journal, new JsonObject
+                    {
+                        ["key"] = key, ["build"] = _build, ["mode"] = _mode.Name, ["seed"] = draw.Seed, ["roster"] = string.Join(' ', draw.Roster),
+                        ["score"] = Math.Round(game.Score, 3), ["game"] = JsonSerializer.SerializeToNode(game),
+                    }.ToJsonString() + "\n");
+            return game;
+        }
+        finally { try { Directory.Delete(folder, true); } catch (IOException) { } }
+    }
+
+    private static JsonObject Plain(BotTuning t, string name) => JsonSerializer.SerializeToNode(t with { Name = name })!.AsObject();
+
+    private static SelfPlayGame Turned(SelfPlayGame g) => new(!g.AIsOrder, g.Outcome, g.AWon is { } won ? !won : null, g.Minutes, g.KillsB, g.KillsA, g.TowersB, g.TowersA, g.GoldB, g.GoldA);
+
+    // ---- Pairs ----
+
+    /// <summary>
+    /// Plays the meetings side by side, each as one pair on its own draw, and yields them in the order of the draws: read as they finished,
+    /// the short games (the one-sided ones) would come first and mislead a test that may stop at any pair.
+    /// </summary>
+    private IEnumerable<(SelfPlayGame First, SelfPlayGame Second)> Pairs(string set, int from, IEnumerable<(BotTuning A, BotTuning B)> meetings)
+    {
+        using var stop = new CancellationTokenSource();
+        using var seats = new SemaphoreSlim(_jobs);
+        var waiting = new Queue<Task<(SelfPlayGame, SelfPlayGame)>>();
+        async Task<SelfPlayGame> Seat(SelfPlayDraw draw, BotTuning a, BotTuning b, bool aIsOrder)
+        {
+            await seats.WaitAsync(stop.Token);
+            try { return await Task.Run(() => Play(draw, a, b, aIsOrder, stop.Token), CancellationToken.None); }
+            finally { seats.Release(); }
+        }
+        async Task<(SelfPlayGame, SelfPlayGame)> Pair(SelfPlayDraw draw, BotTuning a, BotTuning b)
+        {
+            var first = Seat(draw, a, b, true);
+            var second = Seat(draw, a, b, false);
+            return (await first, await second);
+        }
+        using var next = meetings.GetEnumerator();
+        try
+        {
+            for (var (index, more) = (from, true); ;)
+            {
+                // A pair more than the seats need: nobody waits while the oldest pair ends.
+                while (more && waiting.Count < _jobs / 2 + 1 && (more = next.MoveNext()))
+                    waiting.Enqueue(Pair(SelfPlayDraw.Of(set, _series, index++, _mode.Side), next.Current.A, next.Current.B));
+                if (waiting.Count == 0) yield break;
+                yield return waiting.Dequeue().GetAwaiter().GetResult();
+            }
+        }
+        finally
+        {
+            stop.Cancel();
+            try { Task.WaitAll([.. waiting]); } catch (AggregateException) { }
+        }
+    }
+
+    private static double? ScoreOf((SelfPlayGame First, SelfPlayGame Second) pair) =>
+        pair.First.Crashed || pair.Second.Crashed ? null : (pair.First.Score + pair.Second.Score) / 2.0;
+
+    private IEnumerable<double?> SearchDuel(IEnumerable<(BotTuning A, BotTuning B)> meetings)
+    {
+        // Every draw of the search is a new one: what won once on a lucky draw has to win on others.
+        var from = _next;
+        IEnumerable<(BotTuning A, BotTuning B)> Counted() { foreach (var m in meetings) { _next++; yield return m; } }
+        foreach (var pair in Pairs("search", from, Counted()))
+        {
+            if (_crashes >= 10 && _crashes * 5 > _played) throw new InvalidOperationException($"{_crashes} of {_played} games crashed");
+            yield return ScoreOf(pair);
+        }
+    }
+
+    // ---- What it says ----
+
+    private static readonly Stopwatch Clock = Stopwatch.StartNew();
+    private static void Say(string line) { lock (Clock) { Console.WriteLine($"[{Clock.Elapsed:hh\\:mm\\:ss}] {line}"); Console.Out.Flush(); } }
+    private static string F(double v) => v.ToString("+0.00;-0.00;0.00", CultureInfo.InvariantCulture);
+
+    /// <summary>A series of A against B, told pair by pair; <paramref name="edge"/> null plays exactly the pairs asked.</summary>
+    private Verdict Series(string set, BotTuning a, BotTuning b, int pairs, double? edge)
+    {
+        var scores = new List<double>();
+        var games = new List<SelfPlayGame>();
+        var verdict = Verdict.Open;
+        foreach (var pair in Pairs(set, 0, Enumerable.Repeat((a, b), pairs)))
+        {
+            if (ScoreOf(pair) is not { } score) continue;
+            scores.Add(score);
+            foreach (var g in new[] { pair.First, pair.Second })
+            {
+                games.Add(g);
+                Say(string.Create(CultureInfo.InvariantCulture, $"pair {scores.Count,3} A {(g.AIsOrder ? "Order" : "Chaos")} {(g.AWon is { } won ? won ? "WON " : "lost" : "cap "),4} {g.Minutes,5:0.0} min  kills {g.KillsA,2}-{g.KillsB,-2} towers {g.TowersA}-{g.TowersB} gold {g.GoldA / 1000:0.0}k-{g.GoldB / 1000:0.0}k  score {F(g.Score)}"));
+            }
+            if (edge is null) continue;
+            // Either way round: a duel must also tell that A is worse.
+            if (SelfPlayStatistics.Judge(scores, edge.Value).Verdict == Verdict.Better) verdict = Verdict.Better;
+            else if (SelfPlayStatistics.Judge(scores.Select(s => -s).ToList(), edge.Value).Verdict == Verdict.Better) verdict = Verdict.NotBetter;
+            if (verdict != Verdict.Open) break;
+        }
+        var (low, high) = SelfPlayStatistics.Interval(scores);
+        var decided = games.Where(g => g.AWon is not null).ToList();
+        Say(string.Create(CultureInfo.InvariantCulture, $"{scores.Count} pairs: A won {decided.Count(g => g.AWon == true)}, lost {decided.Count(g => g.AWon == false)}, not over at {_minutes:0} min {games.Count - decided.Count}; ") +
+            (decided.Count > 0 ? string.Create(CultureInfo.InvariantCulture, $"{decided.Average(g => g.Minutes):0.0} min on average when over; ") : "") + $"kills {games.Sum(g => g.KillsA)}-{games.Sum(g => g.KillsB)}; mean score {F(SelfPlayStatistics.Mean(scores))}" +
+            (edge is null ? $" (95 %: {F(low)} to {F(high)})" : "") + (_crashes > 0 ? $"; {_crashes} games crashed, their pairs left out" : ""));
+        return edge is not null ? verdict : low > 0.0 ? Verdict.Better : high < 0.0 ? Verdict.NotBetter : Verdict.Open;
+    }
+
+    public static int RunCli(string[] args)
+    {
+        try
+        {
+            var given = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            for (var i = 1; i < args.Length; i += 2)
+                given[args[i].StartsWith("--", StringComparison.Ordinal) && i + 1 < args.Length ? args[i][2..] : throw new ArgumentException($"'{args[i]}' has no value")] = args[i + 1];
+            string? Text(string name) => given.Remove(name, out var v) ? v : null;
+            double Number(string name, double otherwise) => Text(name) is { } v ? double.Parse(v, CultureInfo.InvariantCulture) : otherwise;
+            var mode = SelfPlayMode.Of(Text("mode") ?? throw new ArgumentException("--mode is missing"));
+            var tuning = BotTuning.Load(Text("bot-tuning"));
+            if (tuning.Error is { } error) throw new ArgumentException(error);
+            BotTuning Profile(string name) => tuning.Names.Contains(name, StringComparer.OrdinalIgnoreCase) ? tuning[name, mode.Name] : throw new ArgumentException($"no profile '{name}'");
+            var play = new SelfPlay(mode, Number("minutes", mode.Minutes), (int)Number("series", 1), Math.Max(1, (int)Number("jobs", Environment.ProcessorCount)), Text("journal"));
+            void Done() { if (given.Count > 0) throw new ArgumentException($"unknown option --{given.Keys.First()}"); }
+            if (args[0] == "duel")
+            {
+                var (a, b) = (Profile(Text("a") ?? "hard"), Profile(Text("b") ?? throw new ArgumentException("--b is missing")));
+                var (pairs, edge) = (Text("pairs") is { } fixedPairs ? int.Parse(fixedPairs, CultureInfo.InvariantCulture) : (int?)null, Number("edge", 0.2));
+                Done();
+                Say($"{mode.Name}, build {play._build}: A = {a.Name}, B = {b.Name}, unlike in {Unlike(a, b)}");
+                var verdict = play.Series("duel", a, b, pairs ?? 60, pairs is null ? edge : null);
+                Say(verdict switch { Verdict.Better => "A is better", Verdict.NotBetter => "A is worse", _ => "no clear difference" });
+                return 0;
+            }
+            var basis = Text("base") ?? "hard";
+            var start = Profile(basis);
+            var knobs = Knob.Of((Text("settings") ?? "TeamEngage,TeamKeep,TeamLeave,TeamStay,TeamJoin").Split(',', StringSplitOptions.TrimEntries));
+            var plan = new SearchPlan
+            {
+                Explore = (int)Number("explore", 24), Confirm = (int)Number("confirm", 60), Edge = Number("edge", 0.2), Reach = Number("reach", 0.2),
+                Rounds = (int)Number("rounds", 12), Seed = play._series,
+            };
+            var (control, write) = ((int)Number("control", 40), Text("write"));
+            Done();
+            Say($"{mode.Name}, build {play._build}: tuning {string.Join(", ", knobs.Select(k => k.Name))} of '{basis}', {play._known.Count} games in the journal");
+            var found = SelfPlaySearch.Run(start, knobs, plan, play.SearchDuel, Say);
+            Say($"search over: {found.Kept} steps kept in {found.Pairs} pairs; {SelfPlaySearch.Differences(start, found.Best, knobs)}");
+            if (found.Kept == 0) return 0;
+            Say($"control: {control} pairs of draws the search never saw, against the start");
+            if (play.Series("control", found.Best, start, control, null) != Verdict.Better)
+            {
+                Say("NOT CONFIRMED on the control draws: the start's settings stay");
+                return 0;
+            }
+            var changes = new JsonObject();
+            foreach (var knob in knobs.Where(k => k.Value(start) != k.Value(found.Best))) changes[knob.Name] = knob.Value(found.Best);
+            Say($"CONFIRMED: \"{basis}@{mode.Name}\": {changes.ToJsonString()}");
+            if (write is not null) Write(write, $"{basis}@{mode.Name}", changes);
+            return 0;
+        }
+        catch (Exception exception) when (exception is ArgumentException or FormatException)
+        {
+            Console.Error.WriteLine("match " + args[0] + ": " + exception.Message);
+            Console.Error.WriteLine(Usage);
+            return 1;
+        }
+    }
+
+    private static string Unlike(BotTuning a, BotTuning b)
+    {
+        var (x, y) = (Plain(a, ""), Plain(b, ""));
+        var names = x.Where(p => p.Value?.ToJsonString() != y[p.Key]?.ToJsonString()).Select(p => p.Key).ToList();
+        return names.Count == 0 ? "nothing" : string.Join(", ", names);
+    }
+
+    /// <summary>Adds the confirmed settings to a tuning file, leaving the rest of it as it is.</summary>
+    private static void Write(string file, string profile, JsonObject changes)
+    {
+        var root = File.Exists(file) ? JsonNode.Parse(File.ReadAllText(file))!.AsObject() : new JsonObject();
+        if (root["profiles"] is not JsonObject profiles) root["profiles"] = profiles = new JsonObject();
+        if (profiles[profile] is not JsonObject own) profiles[profile] = own = new JsonObject();
+        foreach (var (name, value) in changes) own[name] = value?.DeepClone();
+        File.WriteAllText(file, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
+    }
+}
