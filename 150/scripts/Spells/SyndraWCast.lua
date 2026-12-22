@@ -123,11 +123,7 @@ OnBuffDeactivateBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "Miss", Value2 = 10, CompareOp = CO_GREATER_THAN }, SubBlocks = {
     { Function = BBTeleportToPosition, Params = { OwnerVar = "Thrown", CastPositionName = "LandPos" } },
   } },
-  { Function = BBSpellBuffRemove, Params = { TargetVar = "Thrown", AttackerVar = "Attacker", BuffName = "SyndraWBuff" } },
-  { Function = BBIf, Params = { Src1Var = "Kind", Src1VarTable = "InstanceVars", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
-    { Function = BBGetSpellEffect, Params = { DestVar = "Life", SpellName = "SyndraQ", Effect = 2 } },
-    { Function = BBSpellBuffRenew, Params = { TargetVar = "Thrown", BuffName = "SyndraQSpell", ResetDuration = 0, ResetDurationVar = "Life" } },
-  } },
+  { Function = BBSpellBuffRemove, Params = { TargetVar = "Thrown", AttackerVar = "Thrown", BuffName = "SyndraWBuff" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Radius", SpellName = "SyndraWCast", DataField = "CastRadius" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Damage", SpellName = "SyndraW", Effect = 2, LevelVar = "Level" } },
   { Function = BBGetSpellEffect, Params = { DestVar = "Ratio", SpellName = "SyndraW", DataField = "Coefficient" } },

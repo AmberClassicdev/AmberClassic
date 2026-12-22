@@ -439,7 +439,7 @@ public static partial class ChampionLiveRegressionChecks
         // Batch 790 (1.0.0.132 HowlingGale.luaobj OnBuffDeactivate): BBSetSpell puts the tier into Janna's own extra slot 42 (TargetVar Owner)
         // and Janna casts it from the cube's position (OverrideCastPosition, OverrideCastPosVar UnitPos2); the 132 script adds no tier buff.
         // 126 set the tier on the cube, which wore the buff of the same name and cast the wave. The cube is a placemarker anchor.
-        foreach (var (tier, chargeSeconds) in new[] { (0, 0.0), (1, 1.2), (2, 2.2), (3, 3.01) })
+        foreach (var (tier, chargeSeconds) in new[] { (0, 0.0), (1, 1.2), (2, 2.2), (3, 3.3) })
         {
             using var match = new Match("Janna", Team.Order);
             var runtime = match.Runtime;

@@ -59,24 +59,35 @@ CharOnSpellCastBuildingBlocks = {
 -- own spellbook): Savagery @f1@ = the Ferocity bonus damage, RengarQ's Effect2 share of his total attack damage (what
 -- RengarQBuffBonusInternal adds), Thrill of the Hunt @f1@ = how long it lasts, RengarR's Effect2 (5 s in 130 of Riot's 150 samples, 8 s in
 -- the 20 with Bonetooth Necklace's 14 trophies, +3 s as RengarR.lua adds).
--- Battle Roar's cooldown line is @f2@ (Riot: 7.01 to 15 s, the rank's cooldown x (1 + cooldown stat)).
+-- Battle Roar's cooldown line is @f2@ and the next rank's @f3@, both x (1 + cooldown stat), written before the spell is learned too
+-- (Riot's 1.0.0.150 replay: 14.4 and 13.44, then 13.44 and 12.48 ... 7.81 and 7.81 at rank 5; 1.0.0.151: 15 and 14 at the start). The
+-- 1.0.0.150 record leaves the cooldown of ranks 1 to 5 at 0: 16 less the rank, as RengarW.lua sets it.
 -- Without these writes the client shows +0 whatever Rengar owns.
 UpdateSelfBuffActionsBuildingBlocks = {
   { Function = BBGetSlotSpellInfo, Params = { Function = GetSlotSpellLevel, OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SpellSlotValue = 1, DestVar = "WLevel" } },
-  { Function = BBIf, Params = { Src1Var = "WLevel", Value2 = 0, CompareOp = CO_GREATER_THAN }, SubBlocks = {
-    { Function = BBGetSpellEffect, Params = { DestVar = "WCooldown", SpellName = "RengarW", DataField = "Cooldown", DataFieldByLevel = true, LevelVar = "WLevel" } },
-    { Function = BBGetStat, Params = { Stat = GetPercentCooldownMod, TargetVar = "Owner", DestVar = "CooldownStat" } },
-    { Function = BBMath, Params = { Src2Var = "CooldownStat", Src1Value = 1, Src2Value = 0, DestVar = "Multiplier", MathOp = MO_ADD } },
-    { Function = BBMath, Params = { Src1Var = "WCooldown", Src2Var = "Multiplier", Src1Value = 0, Src2Value = 0, DestVar = "WCooldown", MathOp = MO_MULTIPLY } },
-    { Function = BBSetSpellToolTipVar, Params = { Value = 0, ValueVar = "WCooldown", Index = 2, SlotNumber = 1, SlotType = SpellSlots, SlotBook = SPELLBOOK_CHAMPION, TargetVar = "Owner" } },
+  { Function = BBIf, Params = { Src1Var = "WLevel", Value2 = 1, CompareOp = CO_LESS_THAN }, SubBlocks = {
+    { Function = BBSetVarInTable, Params = { DestVar = "WLevel", SrcValue = 1 } },
   } },
+  { Function = BBGetStat, Params = { Stat = GetPercentCooldownMod, TargetVar = "Owner", DestVar = "CooldownStat" } },
+  { Function = BBMath, Params = { Src2Var = "CooldownStat", Src1Value = 1, Src2Value = 0, DestVar = "Multiplier", MathOp = MO_ADD } },
+  { Function = BBMath, Params = { Src2Var = "WLevel", Src1Value = 16, Src2Value = 0, DestVar = "WCooldown", MathOp = MO_SUBTRACT } },
+  { Function = BBMath, Params = { Src1Var = "WCooldown", Src1Value = 0, Src2Value = 1, DestVar = "WNext", MathOp = MO_SUBTRACT } },
+  { Function = BBIf, Params = { Src1Var = "WLevel", Value2 = 5, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
+    { Function = BBSetVarInTable, Params = { DestVar = "WNext", SrcVar = "WCooldown" } },
+  } },
+  { Function = BBMath, Params = { Src1Var = "WCooldown", Src2Var = "Multiplier", Src1Value = 0, Src2Value = 0, DestVar = "WCooldown", MathOp = MO_MULTIPLY } },
+  { Function = BBMath, Params = { Src1Var = "WNext", Src2Var = "Multiplier", Src1Value = 0, Src2Value = 0, DestVar = "WNext", MathOp = MO_MULTIPLY } },
+  { Function = BBSetSpellToolTipVar, Params = { Value = 0, ValueVar = "WCooldown", Index = 2, SlotNumber = 1, SlotType = SpellSlots, SlotBook = SPELLBOOK_CHAMPION, TargetVar = "Owner" } },
+  { Function = BBSetSpellToolTipVar, Params = { Value = 0, ValueVar = "WNext", Index = 3, SlotNumber = 1, SlotType = SpellSlots, SlotBook = SPELLBOOK_CHAMPION, TargetVar = "Owner" } },
   { Function = BBGetSlotSpellInfo, Params = { Function = GetSlotSpellLevel, OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SpellSlotValue = 0, DestVar = "QLevel" } },
-  { Function = BBIf, Params = { Src1Var = "QLevel", Value2 = 0, CompareOp = CO_GREATER_THAN }, SubBlocks = {
-    { Function = BBGetSpellEffect, Params = { DestVar = "QRatio", SpellName = "RengarQ", Effect = 2, LevelVar = "QLevel" } },
-    { Function = BBGetTotalAttackDamage, Params = { TargetVar = "Owner", DestVar = "TotalAD" } },
-    { Function = BBMath, Params = { Src1Var = "TotalAD", Src2Var = "QRatio", Src1Value = 0, Src2Value = 0, DestVar = "QBonus", MathOp = MO_MULTIPLY } },
-    { Function = BBSetSpellToolTipVar, Params = { Value = 0, ValueVar = "QBonus", Index = 1, SlotNumber = 0, SlotType = SpellSlots, SlotBook = SPELLBOOK_CHAMPION, TargetVar = "Owner" } },
+  { Function = BBIf, Params = { Src1Var = "QLevel", Value2 = 1, CompareOp = CO_LESS_THAN }, SubBlocks = {
+    { Function = BBSetVarInTable, Params = { DestVar = "QLevel", SrcValue = 1 } },
   } },
+  { Function = BBGetSpellEffect, Params = { DestVar = "QRatio", SpellName = "RengarQ", Effect = 2, LevelVar = "QLevel" } },
+  { Function = BBMath, Params = { Src1Var = "QRatio", Src1Value = 0, Src2Value = 0.01, DestVar = "QRatio", MathOp = MO_MULTIPLY } },
+  { Function = BBGetTotalAttackDamage, Params = { TargetVar = "Owner", DestVar = "TotalAD" } },
+  { Function = BBMath, Params = { Src1Var = "TotalAD", Src2Var = "QRatio", Src1Value = 0, Src2Value = 0, DestVar = "QBonus", MathOp = MO_MULTIPLY } },
+  { Function = BBSetSpellToolTipVar, Params = { Value = 0, ValueVar = "QBonus", Index = 1, SlotNumber = 0, SlotType = SpellSlots, SlotBook = SPELLBOOK_CHAMPION, TargetVar = "Owner" } },
   { Function = BBGetSlotSpellInfo, Params = { Function = GetSlotSpellLevel, OwnerVar = "Owner", SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots, SpellSlotValue = 3, DestVar = "RLevel" } },
   { Function = BBIf, Params = { Src1Var = "RLevel", Value2 = 0, CompareOp = CO_GREATER_THAN }, SubBlocks = {
     { Function = BBGetSpellEffect, Params = { DestVar = "RDuration", SpellName = "RengarR", Effect = 2, LevelVar = "RLevel" } },

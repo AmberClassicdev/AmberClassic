@@ -23,12 +23,12 @@ TargetExecuteBuildingBlocks = {
       { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "VarusSkin" } },
       { Function = BBIf, Params = { Src1Var = "VarusSkin", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
         { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Target", BoneName = "spine", EffectName = "VarusQHit_amber.troy", Flags = 0, EffectIDVar = "Fx",
-            TargetObjectVar = "Target", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+            TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
               FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
       } },
       { Function = BBElse, Params = {}, SubBlocks = {
         { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Target", BoneName = "spine", EffectName = "VarusQHit.troy", Flags = 0, EffectIDVar = "Fx",
-            TargetObjectVar = "Target", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+            TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
               FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
       } },
     } },
@@ -36,12 +36,12 @@ TargetExecuteBuildingBlocks = {
       { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "VarusSkin" } },
       { Function = BBIf, Params = { Src1Var = "VarusSkin", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
         { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Target", BoneName = "spine", EffectName = "VarusQHitMinion_amber.troy", Flags = 0, EffectIDVar = "Fx",
-            TargetObjectVar = "Target", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+            TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
               FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
       } },
       { Function = BBElse, Params = {}, SubBlocks = {
         { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Target", BoneName = "spine", EffectName = "VarusQHitMinion.troy", Flags = 0, EffectIDVar = "Fx",
-            TargetObjectVar = "Target", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
+            TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
               FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false } },
       } },
     } },
