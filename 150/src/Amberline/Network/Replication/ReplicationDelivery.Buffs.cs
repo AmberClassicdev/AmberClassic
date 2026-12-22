@@ -94,8 +94,8 @@ public sealed partial class ReplicationDelivery
     /// Reconstruction (batch 389): pairs this flush's buff adds and removes of one name on one unit. Two buff packets pair when they are adjacent for their
     /// unit and slot (0xBF, 0x7F, 0x1F and 0x32 are the slot's packets, so any other one of them between keeps the pair apart), one is an add and the other
     /// a remove of the same name hash, and both carry the same observer target and global flag, so they reach a viewer alike. A retirement ends the run:
-    /// it clears a unit's buffs from the ledger mid-flush. Retail's flush of such a pair is not in the shipped files; the client draws nothing for a copy
-    /// that is created and destroyed in one frame, and a renewal changes only the copy the client already holds.
+    /// it clears a unit's buffs from the ledger mid-flush. A renewal changes only the copy the client
+    /// already holds.
     /// </summary>
     private void PairBuffDeltas()
     {
@@ -150,9 +150,10 @@ public sealed partial class ReplicationDelivery
 
     /// <summary>
     /// Reconstruction (batch 389): whether one half of a paired buff delta stays off this observer's wire. The decision reads what the observer holds: the
-    /// ledger of delivered packets (<see cref="TrackBuff"/>). An add of a slot the observer holds nothing in is left off with the remove that follows it:
-    /// the client would create and destroy one copy in one frame. A remove of a slot the observer holds nothing in is a no-op, so it is left off with
-    /// its add. A remove of a copy the observer holds goes out, and so does the add that follows it (see the note in the body); the 132 line turns
+    /// ledger of delivered packets (<see cref="TrackBuff"/>). An add goes out even when its remove follows in the same flush (1.0.0.150, 21 December
+    /// 2026): Riot's servers sent both, 20 504 such pairs under 260 buff names in the replays, and the add is what plays the buff's OnBuffActivate
+    /// sound. It was left off until then, so an Ignite whose first tick killed in the frame of its cast was silent. A remove of a slot the observer
+    /// holds nothing in is a no-op, so it is left off. A remove of a copy the observer holds goes out, and so does the add that follows it (see the note in the body); the 132 line turns
     /// that pair into one renewal. The second half of a remove-then-add pair always goes out. Both halves are
     /// judged against the same ledger state for the slot: nothing between them touches it, and both are routed to the observer or neither is.
     /// </summary>
@@ -163,8 +164,7 @@ public sealed partial class ReplicationDelivery
         var bytes = message.Packet.Plaintext.Span;
         var holds = observer.View.Buffs.TryGetValue(
             (BinaryPrimitives.ReadUInt32LittleEndian(bytes[1..]), bytes[5]), out var copy);
-        if (bytes[0] == SpellPackets.BuffAddOpcode)
-            return pair.First && !holds;
+        if (bytes[0] == SpellPackets.BuffAddOpcode) return false;
         if (!pair.First) return !holds;
         // 1.0.0.150 (20 December 2026): a remove of a copy the observer holds goes out, and the add that follows it is a fresh add, as Riot's server
         // sent a buff that a script clears and adds back in one frame. Replays 150/151: Irelia's IreliaIonianDuelist (CharScriptIrelia: BBSpellBuffClear,

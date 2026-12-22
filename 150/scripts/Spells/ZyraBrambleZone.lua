@@ -8,7 +8,8 @@
 -- after the cast, snaps the vines (the tooltip's 2 seconds, counting the cast). Its stub preloads the outer ring, the hits, the spikes,
 -- ZyraBrambleZoneMarker, ZyraPlantEnrage and ZyraBrambleZoneKnockUp.
 -- Reconstruction: the carrier flying north and the six outer marks on a 226 ring follow the 4.14 traffic the RiotZed 4.17 kit records
--- (git.riotzed.com/RiotZed/server-public, MIT, content/kits/authored/zyra.lua); the 1 s knock-up has no 2012 source.
+-- (git.riotzed.com/RiotZed/server-public, MIT, content/kits/authored/zyra.lua). Riot's server (50 casts, 1.0.0.150 to 152) puts the six marks up
+-- with the carrier's first update, 0.22 s after the marks of the cast, and never sends the Zyra_r_inner this stub preloads.
 -- Skin: Wildfire Zyra (skin 1) gets the _hellvine marks of the same places.
 SelfExecuteBuildingBlocks = {
   { Function = BBGetSlotSpellInfo, Params = { DestVar = "Level", SpellSlotValue = 3, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
@@ -36,54 +37,12 @@ SelfExecuteBuildingBlocks = {
   { Function = BBIf, Params = { Src1Var = "SkinID", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
     { Function = BBSpellEffectCreate, Params = { EffectName = "Zyra_ult_cas_target_hellvine.troy", BindObjectVar = "Nothing", TargetObjectVar = "Nothing", PosVar = "Center", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SpecificTeamOnly = TEAM_UNKNOWN, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
     { Function = BBSpellEffectCreate, Params = { EffectName = "Zyra_ult_cas_fire_hellvine.troy", BindObjectVar = "Nothing", TargetObjectVar = "Nothing", PosVar = "Center", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SpecificTeamOnly = TEAM_UNKNOWN, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
-    { Function = BBSpellEffectCreate, Params = { EffectName = "Zyra_r_inner_fire_hellvine.troy", BindObjectVar = "Nothing", TargetObjectVar = "Nothing", PosVar = "Center", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SpecificTeamOnly = TEAM_UNKNOWN, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
   } },
   { Function = BBElse, Params = {}, SubBlocks = {
     { Function = BBSpellEffectCreate, Params = { EffectName = "Zyra_ult_cas_target_center.troy", BindObjectVar = "Nothing", TargetObjectVar = "Nothing", PosVar = "Center", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SpecificTeamOnly = TEAM_UNKNOWN, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
-    { Function = BBSpellEffectCreate, Params = { EffectName = "Zyra_r_inner.troy", BindObjectVar = "Nothing", TargetObjectVar = "Nothing", PosVar = "Center", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SpecificTeamOnly = TEAM_UNKNOWN, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
   } },
-  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Cube", Distance = 226, OffsetAngle = 0, PositionVar = "Ring" } },
-  { Function = BBIf, Params = { Src1Var = "SkinID", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
-    { Function = BBSpellEffectCreate, Params = { EffectName = "Zyra_r_outer_fire_hellvine.troy", BindObjectVar = "Nothing", TargetObjectVar = "Nothing", PosVar = "Ring", OrientTowardsVar = "Cube", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SpecificTeamOnly = TEAM_UNKNOWN, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
-  } },
-  { Function = BBElse, Params = {}, SubBlocks = {
-    { Function = BBSpellEffectCreate, Params = { EffectName = "Zyra_r_outer.troy", BindObjectVar = "Nothing", TargetObjectVar = "Nothing", PosVar = "Ring", OrientTowardsVar = "Cube", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SpecificTeamOnly = TEAM_UNKNOWN, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
-  } },
-  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Cube", Distance = 226, OffsetAngle = 60, PositionVar = "Ring" } },
-  { Function = BBIf, Params = { Src1Var = "SkinID", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
-    { Function = BBSpellEffectCreate, Params = { EffectName = "Zyra_r_outer_fire_hellvine.troy", BindObjectVar = "Nothing", TargetObjectVar = "Nothing", PosVar = "Ring", OrientTowardsVar = "Cube", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SpecificTeamOnly = TEAM_UNKNOWN, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
-  } },
-  { Function = BBElse, Params = {}, SubBlocks = {
-    { Function = BBSpellEffectCreate, Params = { EffectName = "Zyra_r_outer.troy", BindObjectVar = "Nothing", TargetObjectVar = "Nothing", PosVar = "Ring", OrientTowardsVar = "Cube", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SpecificTeamOnly = TEAM_UNKNOWN, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
-  } },
-  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Cube", Distance = 226, OffsetAngle = 120, PositionVar = "Ring" } },
-  { Function = BBIf, Params = { Src1Var = "SkinID", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
-    { Function = BBSpellEffectCreate, Params = { EffectName = "Zyra_r_outer_fire_hellvine.troy", BindObjectVar = "Nothing", TargetObjectVar = "Nothing", PosVar = "Ring", OrientTowardsVar = "Cube", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SpecificTeamOnly = TEAM_UNKNOWN, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
-  } },
-  { Function = BBElse, Params = {}, SubBlocks = {
-    { Function = BBSpellEffectCreate, Params = { EffectName = "Zyra_r_outer.troy", BindObjectVar = "Nothing", TargetObjectVar = "Nothing", PosVar = "Ring", OrientTowardsVar = "Cube", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SpecificTeamOnly = TEAM_UNKNOWN, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
-  } },
-  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Cube", Distance = 226, OffsetAngle = 180, PositionVar = "Ring" } },
-  { Function = BBIf, Params = { Src1Var = "SkinID", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
-    { Function = BBSpellEffectCreate, Params = { EffectName = "Zyra_r_outer_fire_hellvine.troy", BindObjectVar = "Nothing", TargetObjectVar = "Nothing", PosVar = "Ring", OrientTowardsVar = "Cube", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SpecificTeamOnly = TEAM_UNKNOWN, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
-  } },
-  { Function = BBElse, Params = {}, SubBlocks = {
-    { Function = BBSpellEffectCreate, Params = { EffectName = "Zyra_r_outer.troy", BindObjectVar = "Nothing", TargetObjectVar = "Nothing", PosVar = "Ring", OrientTowardsVar = "Cube", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SpecificTeamOnly = TEAM_UNKNOWN, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
-  } },
-  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Cube", Distance = 226, OffsetAngle = 240, PositionVar = "Ring" } },
-  { Function = BBIf, Params = { Src1Var = "SkinID", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
-    { Function = BBSpellEffectCreate, Params = { EffectName = "Zyra_r_outer_fire_hellvine.troy", BindObjectVar = "Nothing", TargetObjectVar = "Nothing", PosVar = "Ring", OrientTowardsVar = "Cube", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SpecificTeamOnly = TEAM_UNKNOWN, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
-  } },
-  { Function = BBElse, Params = {}, SubBlocks = {
-    { Function = BBSpellEffectCreate, Params = { EffectName = "Zyra_r_outer.troy", BindObjectVar = "Nothing", TargetObjectVar = "Nothing", PosVar = "Ring", OrientTowardsVar = "Cube", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SpecificTeamOnly = TEAM_UNKNOWN, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
-  } },
-  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Cube", Distance = 226, OffsetAngle = 300, PositionVar = "Ring" } },
-  { Function = BBIf, Params = { Src1Var = "SkinID", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
-    { Function = BBSpellEffectCreate, Params = { EffectName = "Zyra_r_outer_fire_hellvine.troy", BindObjectVar = "Nothing", TargetObjectVar = "Nothing", PosVar = "Ring", OrientTowardsVar = "Cube", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SpecificTeamOnly = TEAM_UNKNOWN, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
-  } },
-  { Function = BBElse, Params = {}, SubBlocks = {
-    { Function = BBSpellEffectCreate, Params = { EffectName = "Zyra_r_outer.troy", BindObjectVar = "Nothing", TargetObjectVar = "Nothing", PosVar = "Ring", OrientTowardsVar = "Cube", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SpecificTeamOnly = TEAM_UNKNOWN, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
-  } },
+  { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "BrambleCube", SrcVar = "Cube" } },
+  { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "BrambleRing", SrcValue = false } },
   { Function = BBGetSpellEffect, Params = { DestVar = "SplashRange", SpellName = "ZyraBrambleZoneSplash", DataField = "CastRange" } },
   { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Cube", Distance = 0, DistanceVar = "SplashRange", OffsetAngle = 0, PositionVar = "CarrierEnd" } },
   { Function = BBSpellCast, Params = { CasterVar = "Owner", TargetVar = "Nothing", PosVar = "CarrierEnd", EndPosVar = "CarrierEnd",

@@ -58,6 +58,22 @@ public sealed class UnitView
     /// health for every other unit (Sundial's server.bot.utility.last-hits claim).
     /// </summary>
     public double HealthAtAttack;
+    /// <summary>1.0.0.150 (owner, 21 December 2026: smarter bots): how long a basic attack ordered now takes to hit it (walk, wind-up, flight).</summary>
+    public double LandsIn = 0.3;
+    /// <summary>The hits the units striking it now are expected to land in the next seconds, in time order: seconds from now and health taken.</summary>
+    public List<(double At, double Damage)> Incoming = new();
+
+    /// <summary>Its health <paramref name="seconds"/> from now, by <see cref="Incoming"/>.</summary>
+    public double HealthAt(double seconds)
+    {
+        var health = Health;
+        foreach (var (at, damage) in Incoming)
+        {
+            if (at > seconds) break;
+            health -= damage;
+        }
+        return health;
+    }
     /// <summary>A hero channelling Recall, as its ring shows to everyone who sees it.</summary>
     public bool Recalling;
     /// <summary>Crowd control keeps it from moving (stun, root, suppression, ...).</summary>

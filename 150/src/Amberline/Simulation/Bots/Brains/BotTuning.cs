@@ -78,7 +78,7 @@ public sealed record BotTuning
     public double Misjudge { get; init; } = 0.06;
     public double AimError { get; init; } = 40.0;
     public double MoveSlop { get; init; } = 40.0;
-    public double LastHitSlip { get; init; } = 0.08;
+    public double LastHitSlip { get; init; } = 0.3;
     /// <summary>
     /// Amber Classic (owner, 18 December 2026: "the bots are rather passive, even in hard"): a person's combo counted this many times a bot's
     /// in the danger it reads (1.4 since 17 December, unmeasured), and the kill margin it wants on a person (1.25). Hard 1.15 / 1.1, easy
@@ -101,7 +101,7 @@ public sealed record BotTuning
         Name = "easy", ThreatHealth = 0.6, AllinHealthFloor = 0.35, BurstShare = 1.0, FightOdds = 0.0, TradeBurst = 1.5, TradeBurstSpread = 2.5,
         TradePause = 5.0, TradePauseSpread = 15.0, TradeWaveCost = 0.2, ManaReserve = 0.2, UltBelow = 0.4, RetreatLow = 0.35,
         OutnumberedHealth = 0.75, PokeHealth = 0.45, ThinkEvery = 2.5, DodgeChance = 0.3, DodgeReaction = 0.4,
-        Teamwork = 0.3, CalcError = 0.35, Misjudge = 0.25, AimError = 140.0, MoveSlop = 160.0, LastHitSlip = 0.3,
+        Teamwork = 0.3, CalcError = 0.35, Misjudge = 0.25, AimError = 140.0, MoveSlop = 160.0, LastHitSlip = 0.6,
         PersonThreat = 1.5, PersonBurst = 1.35,
     };
 
