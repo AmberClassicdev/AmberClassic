@@ -1730,7 +1730,7 @@ public sealed partial class UtilityBrain : IBrain
         var shopping = o.Time - _lastTrip >= 35.0 && _camp == 0 && (outOfMana || purchase);
         // Amber Classic (owner, 18 December 2026: "crash the wave with their spells when nobody is around, then back"): the wave it
         // crashed is gone (no enemy minion of its lane within 1200): home now.
-        if (Crashed(o) && (!Tuning.Waves || HomeWorth(o))) shopping = true;
+        if (Crashed(o) && ((Tuning.LaneSight & 16) == 0 || HomeWorth(o))) shopping = true;
         shopping = shopping && !WaveKeeps(o, hp, outOfMana);
         if (o.Time - _campHeal < 0.5 && !o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1400.0)) shopping = true;
         // Amber Classic (owner, 18 December 2026: "smart reset"): a fight won in the last 15 s with nobody within 1600, a bot under 40% goes
@@ -4746,7 +4746,6 @@ public sealed partial class UtilityBrain : IBrain
     private void Play(Observation o, List<BrainAction> acts)
     {
         var me = o.Self.Unit;
-        if (PullBack(o, acts)) return;
         if (AnswerMinionFire(o, acts)) return;
         if (Leash(o, acts)) return;
         if (Heed(o, acts)) return;
@@ -5140,7 +5139,7 @@ public sealed partial class UtilityBrain : IBrain
             if (kill is null && weakest is not null && nextStart > 0.25) next = later = null;
         }
         // A wave it freezes by its side is last hit and no more: any other swing pushes it away.
-        if (Tuning.Waves && weakest is not null && Freezing(o)) heroesNear = true;
+        if ((Tuning.LaneSight & 8) != 0 && weakest is not null && Freezing(o)) heroesNear = true;
         if (kill is not null) Orbwalk(o, kill, acts);
         else if (next is not null || ((weakest is null || heroesNear) && later is not null))
         {
