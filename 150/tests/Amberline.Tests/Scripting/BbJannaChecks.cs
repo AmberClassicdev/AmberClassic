@@ -173,9 +173,9 @@ public static class BbJannaChecks
     [Check("scripting.bb-janna-q-wave-range-is-the-tier-range")]
     public static void TheWaveFliesTheRangeOfItsTier()
     {
-        // HowlingGaleSpell..3 CastRange 1100 / 1300 / 1500 / 1700 (inibins). The line's contact radius is its LineWidth (150) plus the Foe's combat
-        // radius (65), so the swept line reaches a unit whose centre is within range + 215 of the cube: 1515 for tier 1, 1715 for tier 2. A Foe 1615
-        // units away is out of reach of tier 1 and inside tier 2's.
+        // HowlingGaleSpell..3 CastRange 1100 / 1300 / 1500 / 1700 (inibins). A line reaches the units whose centre
+        // its head passes and none past its end (LineContact, Riot's 150/151 replays). A Foe 1400 units away is out of reach of tier 1 and inside
+        // tier 2's.
         var ranges = WaveSpells.Select(name => GameData.Default.Spell(name, 5).CastRange).ToArray();
         TestAssert.Equal([1100.0, 1300.0, 1500.0, 1700.0], ranges, "the tier ranges of the inibins");
         foreach (var tier in new[] { 1, 2 })
@@ -183,12 +183,12 @@ public static class BbJannaChecks
             using var match = new Match("Janna");
             match.Learn(1);
             AimEast(match);
-            match.Foe.Position = new Position2(8615, 7000);
+            match.Foe.Position = new Position2(8400, 7000);
             TestAssert.True(match.Cast(0, at: match.Foe.Position), "cast");
             match.Advance(tier == 1 ? 1.5 : 2.5);
             TestAssert.True(match.Cast(0, at: match.Foe.Position), "recast");
             match.Advance(3.0);
-            TestAssert.Equal(tier == 1 ? 0 : 1, HitsOn(match, "Foe").Count, tier == 1 ? "tier 1 (1300) falls short of 1615" : "tier 2 (1500) reaches 1615");
+            TestAssert.Equal(tier == 1 ? 0 : 1, HitsOn(match, "Foe").Count, tier == 1 ? "tier 1 (1300) falls short of 1400" : "tier 2 (1500) reaches 1400");
         }
     }
 
