@@ -93,6 +93,8 @@ public sealed record BotTuning
     /// </summary>
     public bool TeamMind { get; init; } = true;
     public double FightRead { get; init; } = 0.4;
+    /// <summary>1.0.0.150 (owner, 22 December 2026): it shoots into the brush a hero went into, and goes in after it (UtilityBrain.Brush.cs).</summary>
+    public bool Brushes { get; init; } = true;
     /// <summary>
     /// ARAM's stance (<c>TeamMind.Abyss.cs</c>), in heroes' worth the fight is expected to win: the team goes in at Engage, stays in down to Keep
     /// and falls back to its turret at Leave. Spend: the gold with which a bot nearly dead goes down fighting (0: never).
