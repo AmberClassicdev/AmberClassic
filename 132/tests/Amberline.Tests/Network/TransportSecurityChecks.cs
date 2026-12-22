@@ -61,6 +61,52 @@ public static class TransportSecurityChecks
             "bounded construction must fail explicitly when a stale bridge lacks its named export");
     }
 
+    [Check("transport.132-a-late-client-loses-no-unsequenced-packet")]
+    public static void LateClientLosesNoUnsequencedPacket()
+    {
+        // Recorded 1.0.0.132 games: the server drops none of its unsequenced packets (0x65, 0x68, 0xCD) before sending them. ENet's own throttle
+        // would drop nearly all of these: the client answers the handshake after 40 ms, then twenty reliable packets after 400 ms, as a client
+        // busy loading does.
+        const int Count = 100;
+        using var server = new LeagueEnetHost(0, 1, 8, "127.0.0.1");
+        using var client = new LeagueEnetHost(0, 1, 8, "127.0.0.1");
+        client.Connect("127.0.0.1", server.Port, 8);
+        LeagueEnetPeer? peer = null;
+        var received = new HashSet<byte>();
+        void Serve()
+        {
+            while (server.Service(0) is { Type: not LeagueEnetEventType.None } @event)
+                if (@event.Type == LeagueEnetEventType.Connect) peer = @event.Peer;
+        }
+        void Receive()
+        {
+            while (client.Service(0) is { Type: not LeagueEnetEventType.None } @event)
+                if (@event.Type == LeagueEnetEventType.Receive && @event.Channel == 4) received.Add(@event.Payload[0]);
+        }
+        for (var turn = 0; turn < 50 && peer is null; turn++)
+        {
+            Receive();
+            Thread.Sleep(40);
+            Serve();
+        }
+        TestAssert.True(peer is not null, "connected");
+        Receive();
+        for (var index = 0; index < 20; index++) peer!.Send(3, [0x01], LeagueEnetPacketFlags.Reliable);
+        server.Flush();
+        Thread.Sleep(400);
+        Receive();
+        Thread.Sleep(5);
+        Serve();
+        for (var index = 0; index < Count; index++) peer!.Send(4, [(byte)index], LeagueEnetPacketFlags.Unsequenced);
+        server.Flush();
+        for (var turn = 0; turn < 40 && received.Count < Count; turn++)
+        {
+            Thread.Sleep(5);
+            Receive();
+        }
+        TestAssert.Equal(Count, received.Count, "every unsequenced packet leaves and arrives");
+    }
+
     [Check("transport.native-bounded-loopback")]
     public static void BoundedNativeLoopbackCoversReceiveFragmentWaitingAndCleanup()
     {
