@@ -163,11 +163,28 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
     }
 
 
+    /// <summary>
+    /// 1.0.0.132 replays: an effect a script creates and removes in the same step never reaches a client, neither its create nor its kill. Jax's empowered
+    /// hit creates EmpowerTwoHit_tar twice and the end of his buff removes the second one: Riot's server sends one, on 1361 of 1362 hits.
+    /// </summary>
+    private void DropEffectsEndedInTheirOwnStep()
+    {
+        HashSet<uint>? created = null, ended = null;
+        foreach (var message in _pending)
+            if (message is EffectCreateReplicationMessage { EffectNetId: not 0 } create) (created ??= new()).Add(create.EffectNetId);
+            else if (message is EffectDestroyReplicationMessage { LateCopiesOnly: false } destroy && created?.Contains(destroy.EffectNetId) == true)
+                (ended ??= new()).Add(destroy.EffectNetId);
+        if (ended is null) return;
+        _pending.RemoveAll(message => message is EffectCreateReplicationMessage create && ended.Contains(create.EffectNetId) ||
+            message is EffectDestroyReplicationMessage destroy && ended.Contains(destroy.EffectNetId));
+    }
+
     public void Flush()
     {
         RefreshManagedBallProjections();
         QueueHealAnnouncements();
         DropPreDeathStarts();
+        DropEffectsEndedInTheirOwnStep();
         AnnounceCastsBeforeTheirSlotRenames();
         MoveToggleCarriersBehindTheirSlotRenames();
         _queuedTemplateIds.Clear();

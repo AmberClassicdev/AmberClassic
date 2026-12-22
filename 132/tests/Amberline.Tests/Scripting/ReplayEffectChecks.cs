@@ -207,4 +207,28 @@ public static class ReplayEffectChecks
             foreach (var packet in sent) TestAssert.Equal(flags, Flags(packet), $"{effect}: flags");
         }
     }
+
+    // An effect created and removed in the same step is not sent at all. Jax's empowered hit creates EmpowerTwoHit_tar twice under one id variable and the
+    // end of the buff removes the second: one effect per hit in the replays (1361 of 1362), killed 40 times in 1362 and never at once.
+    [Check("scripting.replay-fx-an-effect-created-and-removed-in-one-step-is-not-sent")]
+    public static void AnEffectCreatedAndRemovedInOneStepIsNotSent()
+    {
+        using var match = new Match("Jax", foeChampion: "Orianna");
+        match.Runtime.Waves!.AutomaticSpawningEnabled = false;
+        match.Learn(3);
+        match.Refill();
+        match.Foe.Position = match.Hero.Position + new Position2(150, 0);
+        match.Foe.MaxHealth = match.Foe.Health = 90000;
+        var own = Observe(match, Team.Order, match.Hero);
+        match.Advance(0.2);
+        TestAssert.True(match.Cast(1, match.Hero), "Empower is cast: " + match.CanCast(1).Reason);
+        TestAssert.True(match.Runtime.Combat.QueueBasicAttack(match.Hero, match.Foe), "the empowered attack starts");
+        match.Advance(3.0);
+        var packets = own.Packets.Select(item => item.Packet).ToArray();
+        var created = packets.Where(packet => EffectNamed(packet, "EmpowerTwoHit_tar"))
+            .Select(packet => BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[25..])).ToArray();
+        TestAssert.Equal(1, created.Length, "one effect for the hit");
+        TestAssert.False(packets.Any(packet => packet.Plaintext.Span[0] == FxPackets.KillOpcode &&
+            created.Contains(BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[5..]))), "and it runs out on the client's clock");
+    }
 }
