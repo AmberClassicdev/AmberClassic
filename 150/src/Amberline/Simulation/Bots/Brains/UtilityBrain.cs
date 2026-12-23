@@ -4481,9 +4481,13 @@ public sealed partial class UtilityBrain : IBrain
         switch (s.Targeting)
         {
             case Self:
+                if (Tuning.CastSense && s.Name.Equals("Meditate", StringComparison.OrdinalIgnoreCase))
+                    return me.HealthFraction < HealBelow ? BrainAction.Cast(s.Slot, me.Position, me.Id) : null;
                 // A self buff, cast with its target in reach of its basic attack.
                 return d <= me.AttackRange + me.Radius + target.Radius + 150.0 ? BrainAction.Cast(s.Slot, me.Position, me.Id) : null;
             case SelfAoe:
+                if (Tuning.CastSense && s.Name.Equals("DianaVortex", StringComparison.OrdinalIgnoreCase))
+                    return MoonfallCatches(o) ? BrainAction.Cast(s.Slot, me.Position, me.Id) : null;
                 var area = SelfAoeReach.TryGetValue(s.Name, out var reach150) ? reach150 : Math.Max(s.Radius, s.Range);
                 return !enemies ? (d <= me.AttackRange + 300.0 ? BrainAction.Cast(s.Slot, me.Position, me.Id) : null)
                     : d <= area + target.Radius ? BrainAction.Cast(s.Slot, me.Position, me.Id) : null;
