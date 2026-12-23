@@ -2021,6 +2021,15 @@ public static partial class BrainChecks
             var filled = BrainBuilds.Build(ChampionClass.Fighter, short5, "Talon");
             TestAssert.True(filled.Contains(3071) && !filled.Contains(3065), $"an assassin's list is not filled with a front liner's item ({string.Join(",", filled)})");
         }
+        {
+            var parts = new FakeShop();
+            parts.Items[3132] = (825, []); parts.Items[3143] = (3000, [3132]);
+            for (var id = 4001; id <= 4006; id++) parts.Items[id] = (1000, []);
+            TestAssert.Equal("3132,4001,4002,4003,4004,4005,3143", string.Join(",", BrainBuilds.Cap([3132, 4001, 4002, 4003, 4004, 4005, 3143, 4006], parts)),
+                "a component of another item of the list takes no place of the six");
+            TestAssert.Equal(0, BrainBuilds.Next([4006], [4001, 4002, 4003, 4004, 4005, 1001], 5000, parts), "a full bag takes nothing new");
+            TestAssert.Equal(3143, BrainBuilds.Next([3143], [4001, 4002, 4003, 4004, 4005, 3132], 5000, parts), "but what is built from what it holds");
+        }
         TestAssert.Equal(3020, BrainBuilds.Next(build, [0, 0, 0, 0, 0, 0, 0], 600, shop), "boots whole");
         TestAssert.Equal(1001, BrainBuilds.Next(build, [0, 0, 0, 0, 0, 0, 0], 400, shop), "short of them: Boots of Speed");
         TestAssert.Equal(1026, BrainBuilds.Next(build, [3020, 0, 0, 0, 0, 0, 0], 1000, shop), "the costliest component it can pay");
