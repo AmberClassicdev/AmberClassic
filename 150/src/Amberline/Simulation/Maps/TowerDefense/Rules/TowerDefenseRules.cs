@@ -42,6 +42,7 @@ internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
     private readonly List<(int Id, TowerDefenseEnemy Enemy, bool Leaked)> _gone = [];
     private ITowerDefenseGame _game = null!;
     private TdMatch _match = null!;
+    private TdSendMenu? _menu;
     private double _last, _nextHeal;
     private double? _boxUntil;
     private int _warned = -1;
@@ -65,6 +66,8 @@ internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
 
         _match = new TdMatch(mode, difficulty, game.Players.Count, game.Map.Lanes.Count, this,
             int.TryParse(Setting("WAVE"), out int wave) ? wave : 1);
+        if (mode == TdMode.Duel)
+            _menu = new TdSendMenu(game, _match, _match.TrySend);
         game.Engine.PanelHeard += Hear;
         game.EnemyKilled += (enemy, _) => Gone(enemy, leaked: false);
         game.EnemyLeaked += enemy => Gone(enemy, leaked: true);
@@ -125,8 +128,8 @@ internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
     }
 
     /// <summary>
-    /// What a player types in the chat: "!wave" (the status line's button too) calls the next wave, or goes on without an end after a victory, "!give 2 100" gives player 2 a hundred gold, "!send runners" buys monsters for
-    /// the other side of a duel. A line that asks for something impossible is taken all the same, and changes nothing.
+    /// What a player types in the chat: "!wave", the status line's button too, calls the next wave, goes on without an end after a victory, or
+    /// opens a duel's shop of monsters; "!give 2 100" gives player 2 a hundred gold; "!send runners" buys monsters for the other side. A line that asks for something impossible is taken all the same, and changes nothing.
     /// </summary>
     private bool Hear(Entity champion, string line)
     {
@@ -137,7 +140,7 @@ internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
         switch (words)
         {
             case ["!wave"]:
-                done = _match.State == TdMatchState.Won ? _match.ContinueEndless() : _match.TryCallWave();
+                done = _menu?.Toggle(player) ?? (_match.State == TdMatchState.Won ? _match.ContinueEndless() : _match.TryCallWave());
                 break;
             case ["!give", var to, var amount] when int.TryParse(to, out int seat) && int.TryParse(amount, out int gold):
                 done = seat >= 1 && seat <= _match.Players && _match.TryGive(player.Index, seat - 1, gold);
@@ -183,6 +186,7 @@ internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
                 break;
             case TdWaveStarted { Field: 0 } wave:
                 _game.RaiseWaveStarted(wave.Wave);
+                _menu?.Refresh();
                 Log("td.wave", ("wave", wave.Wave), ("gold", Math.Floor(Gold(0))), ("lives", _match.Lives(0)));
                 break;
             case TdLivesChanged lives:
@@ -199,6 +203,7 @@ internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
                 break;
             case TdMatchEnded end:
                 _game.RaiseGameEnded(end.Winner is not null);
+                _menu?.Refresh();
                 ShowBox(_match.Mode == TdMode.Duel ? $"Joueur {end.Winner + 1} gagne" : end.Winner is null ? "Perdu" : "Victoire", $"Vague {end.Wave}");
                 Log("td.end", ("wave", end.Wave), ("winner", end.Winner), ("lives", _match.Lives(0)));
                 break;
@@ -287,7 +292,7 @@ internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
             TdMatchState.Won => new PanelStatus($"Victoire, vague {_match.Wave}", lives, Button: "Continuer sans fin"),
             TdMatchState.Over => new PanelStatus($"Fin, vague {_match.Wave}", lives),
             _ => new PanelStatus(WaveName, lives, _match.SecondsToNextWave is null ? "" : NextKinds, _match.SecondsToNextWave,
-                _match.CanCallWave ? "Lancer" : ""),
+                _match.CanCallWave ? "Lancer" : _menu?.Offers(player) == true ? "Envoyer" : ""),
         };
     }
 
