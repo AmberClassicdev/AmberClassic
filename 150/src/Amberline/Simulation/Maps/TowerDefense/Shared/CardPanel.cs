@@ -1,8 +1,7 @@
 using System.Globalization;
 using System.Text;
-using Amberline.Core;
 
-namespace Amberline.Simulation.Maps.TowerDefense.Hero;
+namespace Amberline.Simulation.Maps.TowerDefense;
 
 /// <param name="Tier">Frame colour: 0 silver, 1 gold, 2 violet.</param>
 /// <param name="Icon">An image of the client, from DATA ("Items/Icons2D/059_Sheen.DDS").</param>

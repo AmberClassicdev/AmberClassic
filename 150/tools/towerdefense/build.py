@@ -31,6 +31,9 @@ BUSHES = [530, 526, 456, 453, 543, 492, 499, 471]
 TORCHES = [121, 60, 12, 110]
 
 
+FIRE = "Data/Particles/Fire_Cauldron.troy"
+
+
 def noise(seed, size, cells):
     """Bruit lisse entre 0 et 1 sur un carré de size x size."""
     rng = np.random.default_rng(seed)
@@ -106,6 +109,7 @@ class Build:
             play = np.maximum(play, -d)
         play += (noise(3, N, 24) - .5) * 260
         self.play = np.maximum(play, 330 - self.dpath)
+        self.lights = []
         for x1, z1, r in self.plan.get("islands", []):
             self.play = np.minimum(self.play, np.hypot(x - x1, z - z1) - r + (noise(9, N, 40) - .5) * 60)
 
@@ -151,14 +155,29 @@ class Build:
             for dy in range(-4, 5):
                 for dx in range(-4, 5):
                     grove[(p[:, 1] + dy).clip(0, N - 1), (p[:, 0] + dx).clip(0, N - 1)] = 1
+        self.rise = self.relief()
         self.shade = ndimage.gaussian_filter(grove, 14)
+
+    def relief(self):
+        """Le terrain monte autour de la partie jouable : un talus raide, puis des collines."""
+        out = -self.play
+        bank = 130 * smooth(out, 25, 150)
+        hill = 330 * smooth(out, 150, 1500) * (.55 + .9 * noise(21, N, 9))
+        i = np.arange(N) * STEP
+        rim = smooth(np.minimum(i, SPAN - STEP - i), 100, 700)           # plat au bord du carré, où commence la bande extérieure
+        hill = hill * rim * rim[:, None]
+        bank = bank * rim * rim[:, None]
+        return ndimage.gaussian_filter((bank + hill).astype(np.float32), 3)
+
+    def height(self, x, z):
+        return ndimage.map_coordinates(self.rise, [(np.asarray(z, float) - Z0) / STEP, (np.asarray(x, float) - X0) / STEP], order=1, mode="nearest")
 
     def decorate(self, rng):
         """Lisière de rochers, de buissons et de torches ; braseros et panneaux aux deux bouts des chemins."""
         done, self.posts = [], []
-        for r, q in rng.permutation(np.argwhere((self.play > -75) & (self.play < -35))):
+        for r, q in rng.permutation(np.argwhere((self.play > -60) & (self.play < -10))):
             x, z = X0 + q * STEP, Z0 + r * STEP
-            if self.dpath[r, q] < 290 or any((x - a) ** 2 + (z - b) ** 2 < c * c for a, b, c in done):
+            if self.dpath[r, q] < 330 or any((x - a) ** 2 + (z - b) ** 2 < c * c for a, b, c in done):
                 continue
             pick = rng.random()
             number = rng.choice(ROCKS if pick < .5 else BUSHES if pick < .85 else TORCHES)
@@ -171,6 +190,7 @@ class Build:
                 for k, number in zip((-1, 1), numbers):
                     self.placed.append((self.props[number], 0, *(at + side * k * 265)))
                     self.posts.append((*(at + side * k * 265), 90))
+                    self.lights.append((*(at + side * k * 265), 88))
 
     # ---- sol peint
     def ground(self, size, x0, z0, span):
@@ -206,8 +226,17 @@ class Build:
         p = at(self.play) + (n3 - .5) * 60
         closed = 1 - smooth(p, -90, 20)
         out += (tiled(style["wild"], 900) * style.get("wild_gain", .5) - out) * closed[..., None]
+        bank = smooth(-p, 5, 60) * (1 - smooth(-p, 130, 240))
+        out += (tiled(style["dirt"], 500) * style.get("bank_gain", .75) - out) * (bank * .8)[..., None]
         out *= (1 - .5 * np.clip(at(self.shade), 0, 1))[..., None]
-        return np.clip(out * style.get("gain", 1.2), 0, 255).astype(np.uint8)
+        return np.clip(out * style.get("gain", 1.5), 0, 255).astype(np.uint8)
+
+    def glow(self, x, z):
+        """Lueur chaude des braseros, cuite dans les couleurs des sommets (bleu, vert, rouge ; ajoutée à la texture)."""
+        g = np.zeros(len(x))
+        for a, b, _ in self.lights:
+            g += np.exp(-((x - a) ** 2 + (z - b) ** 2) / 300.0 ** 2)
+        return (np.clip(g, 0, 1)[:, None] * (16, 58, 110, 0)).astype(np.uint8)
 
     # ---- géométrie
     def chunks(self, handed):
@@ -220,17 +249,21 @@ class Build:
             return index[name]
 
         out = []
-        q, w = 16, SPAN / TILES
+        q, w = 40, SPAN / TILES
         for r in range(TILES):
             for c in range(TILES):
                 g = np.linspace(0, 1, q + 1)
                 u, v = [a.ravel() for a in np.meshgrid(g, g)]
                 f = np.zeros((u.size, 8), "<f4")
                 f[:, 0], f[:, 1], f[:, 2] = X0 + (c + u) * w, FLOOR, Z0 + (r + v) * w
-                f[:, 4] = 1
+                f[:, 1] += self.height(f[:, 0], f[:, 2])
+                k = 40.0
+                gx = (self.height(f[:, 0] + k, f[:, 2]) - self.height(f[:, 0] - k, f[:, 2])) / (2 * k)
+                gz = (self.height(f[:, 0], f[:, 2] + k) - self.height(f[:, 0], f[:, 2] - k)) / (2 * k)
+                f[:, 3:6] = np.c_[-gx, np.ones(len(gx)), -gz] / np.sqrt(1 + gx * gx + gz * gz)[:, None]
                 e = .5 / TILE_PX
                 f[:, 6], f[:, 7] = e + u * (1 - 2 * e), e + (1 - v) * (1 - 2 * e)
-                vert = np.c_[f.view(np.uint8).reshape(-1, 32), np.zeros((u.size, 4), np.uint8)]
+                vert = np.c_[f.view(np.uint8).reshape(-1, 32), self.glow(f[:, 0], f[:, 2])]
                 i = (np.arange(q)[:, None] * (q + 1) + np.arange(q)).ravel()
                 a, b, cc, dd = i, i + 1, i + q + 1, i + q + 2
                 tri = np.r_[np.c_[a, cc, b], np.c_[b, cc, dd]]          # vers le haut dans le repère direct x, y, z
@@ -243,7 +276,8 @@ class Build:
                     continue
                 x1, z1, w = X0 + i * SPAN / 4, Z0 + j * SPAN / 4, SPAN / 4
                 f = np.zeros((4, 8), "<f4")
-                f[:, 0], f[:, 1], f[:, 2], f[:, 4] = [x1, x1 + w, x1, x1 + w], FLOOR, [z1, z1, z1 + w, z1 + w], 1
+                f[:, 0], f[:, 1], f[:, 2], f[:, 4] = [x1, x1 + w, x1, x1 + w], 0, [z1, z1, z1 + w, z1 + w], 1
+                f[:, 1] = FLOOR + self.height(f[:, 0].clip(X0, X0 + SPAN), f[:, 2].clip(Z0, Z0 + SPAN))
                 f[:, 6], f[:, 7] = f[:, 0] / 900, -f[:, 2] / 900
                 tri = np.array([[0, 2, 1], [1, 2, 3]])
                 out.append((wild, np.c_[f.view(np.uint8).reshape(-1, 32), np.zeros((4, 4), np.uint8)], tri if handed > 0 else tri[:, ::-1]))
@@ -255,10 +289,9 @@ class Build:
                     continue
                 f = np.ascontiguousarray(vert[:, :32]).view("<f4").copy()
                 f[:, [0, 2]] = (f[:, [0, 2]] - (kit["origin"][0], kit["origin"][2])) @ rot + (x, z)
-                f[:, 1] += FLOOR - kit["origin"][1]
+                f[:, 1] += FLOOR - kit["origin"][1] + self.height(f[:, 0], f[:, 2]).astype("<f4")
                 f[:, [3, 5]] = f[:, [3, 5]] @ rot
-                # Lumière cuite de la Faille : ses reflets bleus deviennent la lueur chaude des torches.
-                full = np.c_[f.view(np.uint8).reshape(-1, 32), vert[:, [34, 33, 32]] // 2, np.zeros(len(vert), np.uint8)]
+                full = np.c_[f.view(np.uint8).reshape(-1, 32), vert[:, 32:36]]
                 key = (mat("td_" + tex.split(".")[0], tex, kind), int(f[:, 0].mean() // 1600), int(f[:, 2].mean() // 1600))
                 buckets.setdefault(key, []).append((full, tri))
         for (m, _, _), parts in buckets.items():
@@ -272,6 +305,26 @@ class Build:
                 base += len(v)
             out.append((m, np.concatenate(vv), np.concatenate(tt)))
         return mats, out
+
+    def effects(self):
+        """Flammes des braseros, et effets de la Faille (torches, cristaux) qui accompagnent les morceaux qu'on lui a pris."""
+        still = "-2147483648 0 0 0"
+        out = [(FIRE, x, FLOOR + h + float(self.height([x], [z])[0]), z, still) for x, z, h in self.lights]
+        source = []
+        for line in open(os.path.join(self.levels, "Map1", "Particles.dat"), encoding="latin1"):
+            p = line.split()
+            if len(p) == 8 and "Water" not in p[0]:
+                source.append((p[0].replace("\\", "/"), *map(float, p[1:4]), " ".join(p[4:])))
+        for kit, a, x, z in self.placed:
+            ca, sa = np.cos(a), np.sin(a)
+            ox, oy, oz = kit["origin"]
+            for name, px, py, pz, rest in source:
+                d = np.array([px - ox, pz - oz])
+                if np.abs(kit["cells"] - d).max(1).min() > (60 if "size" in kit else 110):
+                    continue
+                q = d @ np.array([[ca, sa], [-sa, ca]]) + (x, z)
+                out.append((name, q[0], py - oy + FLOOR + float(self.height([q[0]], [q[1]])[0]), q[1], rest))
+        return out
 
     # ---- vue de dessus
     def top(self, size, density=1.6):
@@ -308,7 +361,7 @@ class Build:
                 np.maximum.at(depth, k, y)
                 top = y >= depth[k] - 1
                 flat[k[top]] = col[ok][top][:, :3] * (.75 + np.clip(y[top, None], 0, 400) / 900)
-        return np.clip(img * 1.5, 0, 255).astype(np.uint8)
+        return np.clip(img * 1.6, 0, 255).astype(np.uint8)
 
     # ---- grille de déplacement
     def navgrid(self, source, target):
@@ -320,7 +373,8 @@ class Build:
         xi = ((minx + (np.arange(nx) + .5) * cell - X0) / STEP).astype(int).clip(0, N - 1)
         zi = ((minz + (np.arange(nz) + .5) * cell - Z0) / STEP).astype(int).clip(0, N - 1)
         wall = self.play[np.ix_(zi, xi)] < 0
-        a[:, :, 0:4] = np.frombuffer(struct.pack("<f", FLOOR), np.uint8)
+        level = (FLOOR + self.rise[np.ix_(zi, xi)]).astype("<f4")
+        a[:, :, 0:4] = level[:, :, None].copy().view(np.uint8).reshape(nz, nx, 4)
         a[:, :, 50:52] = 0
         a[:, :, 50] = np.where(wall, 2 | 64, 0)                      # infranchissable, mais on voit à travers
         a[:, :, 44:48] = 0
@@ -328,7 +382,9 @@ class Build:
         b[o:o + a.size] = a.tobytes()
         o += a.size
         sx, sz = struct.unpack_from("<II", b, o)
-        struct.pack_into(f"<{sx * sz}f", b, o + 16, *([FLOOR] * (sx * sz)))
+        dx, dz = struct.unpack_from("<ff", b, o + 8)
+        gx, gz = np.meshgrid(minx + np.arange(sx) * dx, minz + np.arange(sz) * dz)
+        b[o + 16:o + 16 + sx * sz * 4] = (FLOOR + self.height(gx, gz)).astype("<f4").tobytes()
         open(target, "wb").write(b)
         self.wall = wall
         return wall
@@ -454,14 +510,14 @@ def main():
     with ThreadPoolExecutor(4) as pool:
         list(pool.map(paint, [(r, c) for r in range(TILES) for c in range(TILES)]))
     style = b.plan["style"]
-    replace(os.path.join(textures, "td_wild.dds"), dds(np.clip(b.tex(style["wild"])[:, :, :3] * style.get("wild_gain", .5), 0, 255).astype(np.uint8)))
+    replace(os.path.join(textures, "td_wild.dds"), dds(np.clip(b.tex(style["wild"])[:, :, :3] * style.get("wild_gain", .5) * style.get("gain", 1.5), 0, 255).astype(np.uint8)))
     replace(os.path.join(target, "sun.ini"), SUN.encode())
     rules_file(b, os.path.join(target, "TowerDefense.txt"))
     minimap(b.top(1400), os.path.join(target, "INFO"))
     for stem, (x, z) in b.plan["objects"].items():
         move_object(scene, stem, x, z)
-    for name in ("Particles.dat", "Light.dat"):
-        replace(os.path.join(target, name), b"")
+    replace(os.path.join(target, "Light.dat"), b"")
+    replace(os.path.join(target, "Particles.dat"), "".join(f"{name} {x:.1f} {y:.1f} {z:.1f} {rest}\r\n" for name, x, y, z, rest in b.effects()).encode())
 
 
 def simplify(p, tolerance=8.0):
