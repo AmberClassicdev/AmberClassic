@@ -32,7 +32,8 @@ public static partial class BrainChecks
         TestAssert.Equal(950u, Goes(BaseOpen(3, sides: true), BotTuning.Normal), "with two more than theirs they do");
         var baron = BaseOpen(0, sides: true);
         baron.Self.Buffs.Add("ExaltedWithBaronNashor");
-        TestAssert.Equal(950u, Goes(baron, BotTuning.Normal), "with Baron they do");
+        TestAssert.True(Goes(baron, BotTuning.Normal) != 950u, "Baron changes nothing to it: its damage is weighed in the fight");
+        TestAssert.Equal(950u, Goes(baron, BotTuning.Normal with { Emboldens = true }), "it did when a team with Baron asked less of a siege");
     }
 
     [Check("brain.150-the-inhibitor-does-not-wait")]
