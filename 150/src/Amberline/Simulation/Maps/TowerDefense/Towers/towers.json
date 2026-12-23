@@ -23,7 +23,7 @@
       "text": "Tireuse d'élite. Tire de très loin, lentement et fort.",
       "stats": { "damage": 250, "speed": 0.45, "range": 1100 },
       "fx": { "hit": "caitlyn_headshot_tar", "extra": "caitlyn_peaceMaker_tar", "trap": "caitlyn_yordleTrap_idle_green", "trapHit": "caitlyn_yordleTrap_trigger" },
-      "ultimate": { "name": "Tir ajusté", "icon": "Caitlyn_AceintheHole.dds", "cooldown": 50, "target": "strongest", "radius": 0, "damage": 40, "fx": "caitlyn_ace_tar", "anim": "Spell4" },
+      "ultimate": { "name": "Tir ajusté", "icon": "Caitlyn_AceintheHole.dds", "cooldown": 50, "target": "strongest", "radius": 0, "damage": 20, "fx": "caitlyn_ace_tar", "anim": "Spell4" },
       "branches": [
         { "name": "Précision", "icon": "Caitlyn_Headshot.dds", "levels": [
           ["Lunette", 220, { "damage": 30, "critical": 0.2 }], ["Balles lourdes", 450, { "damage": 210 }],
@@ -164,7 +164,7 @@
     },
     {
       "id": "Teemo", "skin": "Teemo", "icon": "Teemo/Teemo_Square_0.dds", "title": "Teemo", "cost": 400, "type": "magic", "mode": "attack",
-      "text": "Voit les invisibles et pose des champignons sur le chemin.",
+      "text": "Révèle les invisibles et pose des champignons sur le chemin.",
       "stats": { "damage": 120, "speed": 1.0, "range": 500, "detect": 1, "trapEvery": 8, "trapDamage": 2.0, "trapSplash": 175 },
       "fx": { "hit": "Toxicshot_tar", "extra": "Toxicshot_tar", "trapSkin": "TeemoMushroom", "trapHit": "ShroomMine" },
       "ultimate": { "name": "Tapis de champignons", "icon": "Teemo_Bombardment.dds", "cooldown": 60, "target": "zone", "radius": 700, "damage": 14, "slow": 0.5, "slowTime": 4, "burn": 2, "burnTime": 4, "fx": "ShroomMine", "anim": "Spell4" },
@@ -257,7 +257,7 @@
       "text": "Lourde et lente à tirer. Perce les armures, faite pour les boss.",
       "stats": { "damage": 470, "speed": 0.4, "range": 750, "shred": 0.2 },
       "fx": { "hit": "Order_Turret_Beam_tar", "splash": "tristana_explosiveShot_tar", "extra": "Order_Turret_Beam_tar" },
-      "ultimate": { "name": "Tir de siège", "icon": "Summoner_fortify.dds", "cooldown": 50, "target": "strongest", "radius": 250, "damage": 22, "fx": "ZiggsR_Nova" },
+      "ultimate": { "name": "Tir de siège", "icon": "Summoner_fortify.dds", "cooldown": 50, "target": "strongest", "radius": 250, "damage": 12, "fx": "ZiggsR_Nova" },
       "branches": [
         { "name": "Siège", "icon": "Summoner_smite.dds", "levels": [
           ["Gros calibre", 380, { "damage": 160 }], ["Obus perforants", 800, { "damage": 470, "shred": 0.2 }],

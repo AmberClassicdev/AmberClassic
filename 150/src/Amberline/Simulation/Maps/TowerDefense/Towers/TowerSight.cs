@@ -6,12 +6,9 @@ namespace Amberline.Simulation.Maps.TowerDefense.Towers;
 internal static class TowerSight
 {
     /// <param name="groundOnly">The tower's blows go under the flying ones.</param>
-    /// <param name="detects">The tower sees the cloaked ones.</param>
-    public static bool CanStrike(bool groundOnly, bool detects, TowerDefenseEnemy enemy)
-    {
+    public static bool Reaches(bool groundOnly, TowerDefenseEnemy enemy) => !(groundOnly && Is(enemy, TdTraits.Flying));
+
+    public static bool Is(TowerDefenseEnemy enemy, TdTraits trait) =>
         // The demo's enemies are not in the rules' table.
-        if (enemy.Spawn.Kind == "demo") return true;
-        var traits = TowerDefenseRules.TraitsOf(enemy);
-        return !(groundOnly && traits.HasFlag(TdTraits.Flying)) && (detects || !traits.HasFlag(TdTraits.Cloaked));
-    }
+        enemy.Spawn.Kind != "demo" && TowerDefenseRules.TraitsOf(enemy).HasFlag(trait);
 }
