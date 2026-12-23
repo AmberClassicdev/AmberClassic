@@ -1,8 +1,10 @@
 using System.IO.Compression;
 using System.Net;
 using System.Net.Sockets;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Amberline.AirCompanion;
 using Amberline.Platform;
 
@@ -47,6 +49,74 @@ public static class RiftScenePackChecks
             TestAssert.False(Directory.Exists(Path.Combine(game, ".amber-maps-staging")), "no staging folder is left");
         }
         finally { Directory.Delete(root, recursive: true); }
+    }
+
+    /// <summary>
+    /// The host's share reuses a file's SHA-256 while its size and last write time are unchanged: a newer pack whose zip has the same dates and a file of the
+    /// same size must be hashed again, or every player's download of that file fails (pack 2's amber-rift.txt, 23 December 2026). The share is told when the
+    /// maps land while it runs (<c>HostFileShare.FilesChanged</c>), and lists what it then serves.
+    /// </summary>
+    [Check("air.rift-scene-pack-a-newer-pack-is-hashed-again-by-the-share")]
+    public static void NewerPackIsHashedAgain()
+    {
+        var root = NewRoot();
+        HostModeChecks.Home? home = null;
+        try
+        {
+            var game = Path.Combine(root, "game");
+            Directory.CreateDirectory(Path.Combine(game, "LEVELS"));
+            Write(Path.Combine(game, "League of Legends.exe"), "game");
+            Write(Path.Combine(game, "DATA", "a.txt"), "data");
+            var stamp = new DateTimeOffset(2012, 10, 25, 0, 0, 0, TimeSpan.Zero);
+            string Pack(string name, string text)
+            {
+                var path = Zip(root, name, RiftScenePack.Maps.SelectMany(map => new[] { ($"LEVELS/{map}/a.txt", text), ($"LEVELS/{map}/{RiftScenePack.Marker}", text) }).ToArray());
+                using var archive = ZipFile.Open(path, ZipArchiveMode.Update);
+                foreach (var entry in archive.Entries) entry.LastWriteTime = stamp;
+                return path;
+            }
+            var marker = Path.Combine(game, "LEVELS", "Map2", RiftScenePack.Marker);
+            RiftScenePack.Unpack(Pack("one.zip", "1"), game);
+            var first = File.GetLastWriteTimeUtc(marker);
+            HostFileShare? share = null;
+            if (OperatingSystem.IsWindows()) // only Windows shares files
+            {
+                home = HostModeChecks.Home.Create("league-rift-share", at => HostFolderChecks.Pins(game, Path.Combine(at, "air")));
+                share = new HostFileShare(home.Loop, game, home.Air, home.RemotePort, on: true, launcher: null);
+                ListMatches(share, game);
+            }
+            Thread.Sleep(20);
+            RiftScenePack.Unpack(Pack("two.zip", "2"), game);
+            TestAssert.True(File.GetLastWriteTimeUtc(marker) > first, "the newer pack's file has a newer time");
+            if (share is null) return;
+            typeof(HostFileShare).GetMethod("FilesChanged", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(share, null);
+            ListMatches(share, game);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+            if (home is not null) Directory.Delete(home.Root, recursive: true);
+        }
+    }
+
+    /// <summary>The share's list (the Platform's internals are not visible here) has the hash of each game file as it is on disk now.</summary>
+    private static void ListMatches(HostFileShare share, string game)
+    {
+        static object? Get(object from, string name) => from.GetType().GetProperty(name)!.GetValue(from);
+        var built = typeof(HostFileShare).GetField("_built", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(share)!;
+        var shared = Get(Get(built, "Result")!, "Result")!; // the build's task, then what it made
+        TestAssert.Equal(null, (string?)Get(shared, "Problem"), "the game is shared");
+        using var list = JsonDocument.Parse((byte[])Get(shared, "Manifest")!);
+        var listed = 0;
+        foreach (var file in list.RootElement.GetProperty("files").EnumerateArray())
+        {
+            var path = file.GetProperty("path").GetString()!;
+            if (!path.StartsWith(HostFileShare.GameRoot + "/", StringComparison.Ordinal)) continue;
+            listed++;
+            TestAssert.Equal(RetailClients.Sha256(Path.Combine(game, path[(HostFileShare.GameRoot.Length + 1)..])), file.GetProperty("sha256").GetString(),
+                path + " has the hash of the file that is served");
+        }
+        TestAssert.Equal(6, listed, "every game file is listed");
     }
 
     [Check("air.rift-scene-pack-host-fetches-the-pinned-zip-only")]
