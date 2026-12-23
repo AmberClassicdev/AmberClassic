@@ -117,7 +117,7 @@ public static class TdWaves
             {
                 for (int lane = 0; lane < lanes; lane++)
                 {
-                    spawns.Add(new TdPlannedSpawn(group.Start, kind, health * share / lanes, bounties * share / lanes,
+                    spawns.Add(new TdPlannedSpawn(group.Start, kind, health * share * kind.HealthFactor / lanes, bounties * share / lanes,
                         (kind.Lives + lanes - 1) / lanes, lane));
                 }
 
@@ -126,7 +126,7 @@ public static class TdWaves
 
             for (int index = 0; index < group.Count; index++)
             {
-                spawns.Add(new TdPlannedSpawn(group.Start + index * group.Interval, kind, health * share, bounties * share, kind.Lives,
+                spawns.Add(new TdPlannedSpawn(group.Start + index * group.Interval, kind, health * share * kind.HealthFactor, bounties * share, kind.Lives,
                     index % lanes));
             }
         }

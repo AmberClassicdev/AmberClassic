@@ -36,7 +36,7 @@ public static class TdRulesChecks
                 string name = $"{difficulty.Id} wave {wave} for {players}";
                 var plan = TdWaves.Plan(wave, difficulty, players);
                 double health = TdBalance.WaveHealth(wave, difficulty, players);
-                TestAssert.Near(health, plan.Sum(spawn => spawn.Health), health * 1e-9, name + " health");
+                TestAssert.Near(health, plan.Sum(spawn => spawn.Health / spawn.Kind.HealthFactor), health * 1e-9, name + " health");
                 TestAssert.Near(TdBalance.Purse(wave) * (1 - TdBalance.WaveBonusShare), plan.Sum(spawn => spawn.Bounty), 1e-6, name + " gold");
                 TestAssert.True(plan[^1].At < TdBalance.SecondsUntilNext(wave) - 10, name + " ends too late");
                 TestAssert.Equal(TdBalance.IsBossWave(wave) ? 1 : 0, plan.Count(spawn => spawn.Kind.Is(TdTraits.Boss)), name + " bosses");

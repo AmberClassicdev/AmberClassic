@@ -37,11 +37,6 @@ public static class TdBalance
     public const double BossExtraSeconds = 20;
     public const int BossEvery = 10;
 
-    /// <summary>
-    /// The damage one gold of towers deals over one wave, armor aside. First figure, to be measured on the real towers.
-    /// </summary>
-    public const double DamagePerGold = 12.0;
-
     /// <summary>The part of a wave's purse that calling the next wave with the whole countdown left pays.</summary>
     public const double EarlyCallShare = 0.15;
 
@@ -53,8 +48,11 @@ public static class TdBalance
     /// <summary>The part of the purse that is paid for the wave itself, when it starts; the rest is on the enemies.</summary>
     public const double WaveBonusShare = 0.3;
 
-    /// <summary>What each more player adds to a wave's health. Below 1: five players' towers share one path and its good places.</summary>
-    public const double HealthPerExtraPlayer = 0.9;
+    /// <summary>
+    /// A wave's health for one to five players, against one player's. Up to three it grows a little less than the players, whose towers share
+    /// the good places; from four, their blasts and slows on the same crowd are worth more than their gold.
+    /// </summary>
+    private static readonly double[] HealthOfPlayers = [1.0, 1.9, 2.8, 4.5, 5.9];
 
     /// <summary>What each more player adds to the number of enemies; the rest of the health goes on each of them.</summary>
     public const double CountPerExtraPlayer = 0.25;
@@ -77,19 +75,25 @@ public static class TdBalance
         return StartingGold + 100 * before + 5 * before * (before + 1);
     }
 
-    /// <summary>The part of the well-spent gold's damage a wave asks for: 0.45 on the first, 0.9 on the difficulty's last.</summary>
+    /// <summary>
+    /// The health one gold of towers stops on an ordinary wave, armor included: more later, for the upgraded towers are worth more than the
+    /// first ones. From a simulation of the real towers (towers.json) and players of average skill on the three maps.
+    /// </summary>
+    public static double DamagePerGold(int wave) => 4.0 + 0.1 * (wave - 1);
+
+    /// <summary>The part of the well-spent gold's damage a wave asks for: 0.45 on the first, 0.8 on the difficulty's last.</summary>
     public static double Pressure(int wave, TdDifficulty difficulty)
     {
         double progress = Math.Min(1.0, (wave - 1) / (double)(difficulty.Waves - 1));
-        return 0.45 + 0.45 * progress;
+        return 0.45 + 0.35 * progress;
     }
 
-    /// <summary>A wave's whole health, for one field of <paramref name="players"/>.</summary>
+    /// <summary>The whole health of a wave of ordinary enemies, for one field of <paramref name="players"/>; see <see cref="TdEnemyKind.HealthFactor"/>.</summary>
     public static double WaveHealth(int wave, TdDifficulty difficulty, int players)
     {
         double endless = Math.Pow(EndlessGrowth, Math.Max(0, wave - difficulty.Waves));
-        return DamagePerGold * GoldBefore(wave) * Pressure(wave, difficulty) * difficulty.HealthFactor * endless
-            * (1 + HealthPerExtraPlayer * (players - 1));
+        return DamagePerGold(wave) * GoldBefore(wave) * Pressure(wave, difficulty) * difficulty.HealthFactor * endless
+            * HealthOfPlayers[players - 1];
     }
 
     public static double CountFactor(int players) => 1 + CountPerExtraPlayer * (players - 1);
