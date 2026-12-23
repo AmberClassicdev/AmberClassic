@@ -226,7 +226,9 @@ public sealed partial class TeamMind
             else
             {
                 // With our wave under it, it shoots at the wave as long as we do not go for them.
-                if (under) raid.Add(Turret(t) with { Weight = _steady && o.Minions.Count(m => m.Team == _team && !m.Dead && MinimalBrain.Distance(m.Position, t.Position) < reach) >= 3 ? 0.4 : 1.0 });
+                if (under) raid.Add(Turret(t) with { Weight = _steady && o.Minions.Count(m => m.Team == _team && !m.Dead && MinimalBrain.Distance(m.Position, t.Position) < reach) >= 3 ||
+                    // Those who take the base in a won fight have weighed its shots (Press): one who comes back to life does not send four home.
+                    Rout && _pressBare && t.RoleLane < 0 ? 0.4 : 1.0 });
                 if (theirs.Any(e => MinimalBrain.Distance(e.Position, t.Position) < reach)) foes.Add(Turret(t));
             }
         }

@@ -24,6 +24,19 @@ public sealed partial class UtilityBrain
 
     private UnitView? _breach;
 
+    /// <summary>
+    /// On its way to what a won fight has opened: the waves on the way are left. One of five shot minions for forty seconds at the far end of the
+    /// middle lane while the others were at the nexus's turret.
+    /// </summary>
+    private bool Marches(Observation o) => Minded(o) && o.Mind!.Rout && _errand.Kind == TeamMind.Errand.Press && Distance(_errand.At, o.Self.Unit.Position) > 2500.0;
+
+    /// <summary>
+    /// It strikes the turret its team takes without a wave (Orders.Bare), one of three or more, and stays under its shots until it is under half of
+    /// its health; then the turret takes the next one.
+    /// </summary>
+    private bool Storms(Observation o) => Minded(o) && o.Mind!.Closes && _errand is { Kind: TeamMind.Errand.Press, Bare: true } && o.Self.Unit.HealthFraction >= 0.45 &&
+        o.Structures.FirstOrDefault(s => s.Id == _errand.Target) is { Dead: false } s && Distance(s.Position, o.Self.Unit.Position) < 1500.0 && Company(o, s) >= 3;
+
     /// <summary>A minion of the waves it is there for: its lane's, and within the enemy base, where the three lanes meet, any.</summary>
     private bool Waves(Observation o, UnitView m) => m.Lane == o.LaneId || _breach is not null && m.Kind == UnitKind.Minion;
 
