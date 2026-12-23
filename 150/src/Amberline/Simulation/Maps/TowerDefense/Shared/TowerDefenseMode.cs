@@ -204,6 +204,25 @@ internal sealed class TowerDefenseMode : ITowerDefenseGame
 
     public void Withdraw(TowerDefensePlayer player, object owner) => _cards.Withdraw(player.Champion, owner);
 
+    private readonly Dictionary<TowerDefensePlayer, (PanelStatus? Status, double At)> _status = [];
+
+    public void ShowStatus(TowerDefensePlayer player, PanelStatus? status)
+    {
+        if (_status.TryGetValue(player, out var shown) && Now - shown.At < 10)
+        {
+            var same = shown.Status is null || status is null ? shown.Status == status
+                : shown.Status with { Seconds = null } == status with { Seconds = null } && (shown.Status.Seconds, status.Seconds) switch
+                {
+                    (null, null) => true,
+                    ({ } then, { } left) => Math.Abs(then - (Now - shown.At) - left) < 0.5,
+                    _ => false,
+                };
+            if (same) return;
+        }
+        _status[player] = (status, Now);
+        Engine.PanelLine?.Invoke(player.Champion, CardPanel.Bar(status));
+    }
+
     public void ShowLine(int key, string title, string detail = "")
     {
         if (_lines.TryGetValue(key, out var shown))

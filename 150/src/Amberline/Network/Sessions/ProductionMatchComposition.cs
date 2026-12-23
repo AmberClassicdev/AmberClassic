@@ -1032,6 +1032,8 @@ internal static class ProductionMatchComposition
             }, GameData.Default.Paths.Under("LEVELS", GameData.Default.Paths.MapName)) : null;
         if (towerDefense is not null) chat.PanelHeard = (seat, line) => seat.Hero is { } champion && towerDefense.Engine.Hear(champion, line);
         if (towerDefense is not null) ((Amberline.Simulation.Ai.IEndOfGameEngine)combat).SetBarracksSpawnEnabled(false);
+        // The bot script would walk a bot's champion back from its own lane to the left one: in a tower defense nothing plays a bot's seat.
+        if (towerDefense is not null) foreach (var seat in session.Participants.Where(seat => seat.IsBot)) bots.SetSeatScripted(seat.PlayerId, true);
         var simulation = new ProductionSimulationDriver(world, delivery, movement, combat,
             spells, buffs, neutral, scheduler, items, minions, waves, tibbers,
             pets, boxes, shopModel, passives, heroOrders, bots, fidelityTrace,
@@ -1050,7 +1052,7 @@ internal static class ProductionMatchComposition
         // Summoner's Rift in its three sceneries (custom games and Co-op vs. AI alike), both Twisted Treelines, the Crystal Scar and ARAM, not Battle Training,
         // whose scripted bots are part of the tutorial.
         if ((GameMaps.IsRift(mapId) || mapId == GameMaps.CrystalScar || GameMaps.IsTreeline(mapId) || aram) &&
-            gameMode != GameMaps.TutorialMode && brainKind is "utility" or "minimal")
+            gameMode != GameMaps.TutorialMode && towerDefense is null && brainKind is "utility" or "minimal")
         {
             // NOT SUNDIAL (Amber Classic): the brains' profiles (bots-tuning.json in the platform's data folder, else built in) and their
             // report beside the session log (bots-report.json, every minute and at the end) for the operator's game-by-game review.
