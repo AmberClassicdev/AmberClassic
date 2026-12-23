@@ -283,7 +283,7 @@ internal sealed class ProductionServices
             // ANN-03: the native Tibbers template must retain his shipped regen
             // on first sight/reconnect, not overwrite it with the pet default.
             var hpRegen = dynamicDefaults && dynamicActor &&
-                entity.PetState is not { Kind: CloneKind.Tibbers } ? 0.0f : Float(entity.HealthRegen);
+                entity.PetState is not { Kind: CloneKind.Tibbers } ? 0.0f : Float(entity.HealthRegenRate);
             var combat = CharacterState.ScriptedCombatOf(entity, dynamicDefaults && dynamicActor ? 7u :
                 entity.Kind == EntityKind.ShacoBox ? 0u : 7u);
             // The render bits (NoRender 13, ForceRenderParticles 14) and the script's combat state come from ScriptedCombatOf. A placemarker's stats

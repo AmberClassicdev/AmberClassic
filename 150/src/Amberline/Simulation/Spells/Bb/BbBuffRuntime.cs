@@ -533,12 +533,22 @@ internal sealed class BbBuffRuntime
     /// Volibear and on every unit the roar hit. The script draws its own Volibear-named cast and hit effects, and the 2011 spotlight shows violet
     /// rings and white lightning with no swirl. NOT RETAIL: the shipped inibin names it; owner decision, 27 October 2026.
     /// </summary>
-    // 1.0.0.150: the list is empty. The 132 line withheld these three copies (NOT RETAIL, owner decisions of 27 October and 19 November
+    // 1.0.0.150: the 132 entries are gone. The 132 line withheld these three copies (NOT RETAIL, owner decisions of 27 October and 19 November
     // 2026); the 150 sends every create the shipped scripts and inibins ask for (owner decision of 19 December 2026: everything that is not
     // 150 goes). The 132 entries were Meditate_eff.troy (HungeringStrike), infernalguardian_tar.troy (Pantheon_GrandSkyfall_Jump,
     // Pantheon_GrandSkyfall_Fall, Pantheon_GrandSkyfall) and HuntersCall_eff2.troy (VolibearE).
+    // 23 December 2026: five creates of the shipped scripts that Riot's server kept from the players. In the 1.0.0.144 to 1.0.0.152 replays recorded by
+    // a player's client none ever arrived (Call of the Void 0 of 36 casts in 1.0.0.150; Void Ooze 0 of 110; Distortion 0 of 100; the Counter
+    // Strike and Crushing Blow ones 0 as well), while spectator replays hold them. Reconstruction: a spectator of ours does not get them either.
     private static readonly IReadOnlyDictionary<string, string[]> CopiedEffectCreates =
-        new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+        new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["voidflash.troy"] = ["AlZaharCalloftheVoid"],
+            ["KogMawVoidOoze_tar.troy"] = ["KogMawVoidOozeMissile"],
+            ["Leblanc_displacement_blink_target.troy"] = ["LeblancSlideMove"],
+            ["JaxDodger.troy"] = ["JaxCounterStrike"],
+            ["xenZiou_battle_cry_weapon_01.troy"] = ["MonkeyKingDoubleAttack"],
+        };
 
     /// <summary>
     /// Whether <paramref name="script"/>'s BBSpellEffectCreate of <paramref name="effect"/> is one of the copies in

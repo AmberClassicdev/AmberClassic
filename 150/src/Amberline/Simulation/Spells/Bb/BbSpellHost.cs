@@ -597,7 +597,10 @@ internal sealed class BbSpellHost : IBbHost
                 pet.MovementSpeedBaseline = (pet.MovementSpeedBaseline ?? pet.Speed) + delta;
                 Spells.Buffs.RefreshMovementSpeed(pet, push: false);
                 break;
-            case "PercentHPRegenMod": pet.HealthRegen *= Math.Max(0.0, 1.0 + delta); break;
+            case "PercentHPRegenMod":
+                pet.HealthRegen *= Math.Max(0.0, 1.0 + delta);
+                pet.HealthRegenPerMaxHealth *= Math.Max(0.0, 1.0 + delta);
+                break;
             // Amber Classic (games 568 and 576: the Twisted Treeline's CrestOfFlowingWater, held by its camp monster, failed here on activate
             // and deactivate): a permanent percent speed of a non-hero scales its own speed before any change, the amounts adding up, so the
             // deactivation's negative amount gives the first speed back.

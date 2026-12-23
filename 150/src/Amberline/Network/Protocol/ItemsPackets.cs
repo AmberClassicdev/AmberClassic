@@ -92,6 +92,9 @@ public static class ItemsPackets
     /// </summary>
     public const byte SetShopEnabledOpcode = 0xF9;
 
+    /// <summary>The use answer of an item (<see cref="UseItem"/>).</summary>
+    public const byte UseItemOpcode = 0xA8;
+
     public static PlaintextPacket SetShopEnabled(uint heroNetId, bool enabled)
     {
         using var writer = ProtocolEncoding.Writer(6, out var stream);
@@ -109,7 +112,7 @@ public static class ItemsPackets
         int charges)
     {
         using var writer = ProtocolEncoding.Writer(8, out var stream);
-        writer.Write((byte)0xA8);
+        writer.Write(UseItemOpcode);
         writer.Write(heroNetId);
         writer.Write((byte)slot);
         writer.Write((byte)items);

@@ -285,7 +285,8 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.True(seen!.ExpiresAt is > 0.3 and <= 0.5, $"for half a second: {seen.ExpiresAt}");
         TestAssert.True(seen.Type == BuffType.Stun || enemy.Buffs.Any(buff => buff.Type == BuffType.Stun), "a stun");
         TestAssert.True(enemy.ForcedMove is not null, "the target hops (BBMove of 80 units at speed 100)");
-        match.Runtime.Tick(0.7);
+        // 1.0.0.150: a buff ends on the first 0.25 s pass of its holder after its half second, so up to 0.75 s after the add.
+        match.Runtime.Tick(0.8);
         TestAssert.False(enemy.Buffs.Any(buff => buff.Name == "XenZhaoKnockup"), "over after half a second");
         TestAssert.Near(80.0, Math.Sqrt(Math.Pow(enemy.Position.X - origin.X, 2) + Math.Pow(enemy.Position.Z - origin.Z, 2)), 12.0, "the hop is 80 units");
     }

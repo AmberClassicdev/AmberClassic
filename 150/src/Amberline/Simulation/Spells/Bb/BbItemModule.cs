@@ -435,9 +435,12 @@ public sealed class BbItemModule
             var missileId = system.World.Allocate(UnitType.Missile);
             var at = Ground(system, child.Position);
             var info = Announce(missileId, at, Ground(system, child.End), Array.Empty<SpellCastTarget>());
-            if (system.Effects.IsReferenceReady(caster)) system.Effects.SendCast(caster, info);
+            // 1.0.0.150: the placement of a ward reaches every client as its missile's packet alone. Riot's 1.0.0.150 replays: 258 missile packets of
+            // ItemPlacementMissile and no cast answer, for 253 wards placed.
+            if (system.Effects.IsReferenceReady(caster)) system.Effects.SendInstantMissileCast(caster, info);
             var line = new BbLineMissile(Forget, host, script, name, caster, child.Frame.SpellSlot, rank, info,
-                wait, child.End, data, flags, launchFrom: child.CastPosition, itemId: child.Frame.ItemId, launchHeight: child.CastHeight);
+                wait, child.End, data, flags, launchFrom: child.CastPosition, itemId: child.Frame.ItemId, launchHeight: child.CastHeight,
+                createdByMissilePacket: true);
             _lines.Add(line);
             system.EnqueueSharedProjectile(line);
             return;
