@@ -49,6 +49,8 @@ public static class MeleeCastFrameChecks
     // a lane minion, the siege minion's CharOnHitUnit x2 on a turret. Before, the unit character module dropped the dead unit's script at its
     // death. Batch 758: the Wraith shoots a lane minion, no longer Annie, since its x1.43 never reaches a champion (2011 footage), so a shot
     // on her would deal the same with the script or without it.
+    // 23 December 2026: the 1.0.0.152 rule adds 50% to a monster's attack on a non-champion, but not once the monster is dead (Riot's 152
+    // replays, CombatRules.MonsterAttackAmp152), so the dead Wraith's shot lands without that part.
     [Check("combat.missile-in-flight-lands-with-its-dead-attackers-on-hit")]
     public static void MissileInFlightLandsWithItsDeadAttackersOnHit()
     {
@@ -81,8 +83,9 @@ public static class MeleeCastFrameChecks
             Console.WriteLine($"{label}: alive {control.Damage:F2}, killed with its shot in the air {killed.Damage:F2} " +
                               $"(lands {killed.StepsLate} steps after the cast frame)");
             if (killed.StepsLate == 0) failures.Add($"{label}: the shot did not fly");
-            if (killed.Damage == 0.0 || Math.Abs(killed.Damage - control.Damage) > 1e-3)
-                failures.Add($"{label}: killed with its shot in the air it deals {killed.Damage:F2}, alive {control.Damage:F2}");
+            var expected = attacker == wraith ? control.Damage / CombatRules.MonsterMinionDamageAmp152 : control.Damage;
+            if (killed.Damage == 0.0 || Math.Abs(killed.Damage - expected) > 1e-3)
+                failures.Add($"{label}: killed with its shot in the air it deals {killed.Damage:F2}, alive {control.Damage:F2}, expected {expected:F2}");
         }
         TestAssert.True(failures.Count == 0, string.Join("; ", failures));
     }
