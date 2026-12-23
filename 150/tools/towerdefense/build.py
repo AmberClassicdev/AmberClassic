@@ -512,6 +512,12 @@ def main():
     style = b.plan["style"]
     replace(os.path.join(textures, "td_wild.dds"), dds(np.clip(b.tex(style["wild"])[:, :, :3] * style.get("wild_gain", .5) * style.get("gain", 1.5), 0, 255).astype(np.uint8)))
     replace(os.path.join(target, "sun.ini"), SUN.encode())
+    path = os.path.join(target, "Constants.var")
+    text = open(path, encoding="latin1", newline="").read()
+    for key, value in (("ai_StartingGold", "650.000"), ("ai_AmbientGoldAmount", "0.000")):       # l'or vient des ennemis, pas du temps
+        text, n = re.subn(rf"(?m)^({key}\s*=\s*)\S+", rf"\g<1>{value}", text)
+        assert n == 1, key
+    replace(path, text.encode("latin1"))
     rules_file(b, os.path.join(target, "TowerDefense.txt"))
     minimap(b.top(1400), os.path.join(target, "INFO"))
     for stem, (x, z) in b.plan["objects"].items():
