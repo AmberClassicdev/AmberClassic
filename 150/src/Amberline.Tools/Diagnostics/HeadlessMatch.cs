@@ -1092,7 +1092,7 @@ public static class HeadlessMatch
                         BotTuning.ModeOf(options.MapId, GameMaps.IsAram(options.MapId, options.GameMode))];
                     if (options.PersonSeats.Contains(index)) profile = profile with { TeamMind = false };
                     IBrain brain = options.Brain == "utility"
-                        ? new UtilityBrain(unchecked((uint)(options.Seed * 7919 + index)), profile)
+                        ? new UtilityBrain(unchecked((uint)(options.Seed * 7919 + index)), profile, kind: BrainBuilds.ClassOf(participants[index].ChampionName))
                         : new MinimalBrain();
                     if (junglers.Contains(index)) brains.Attach(participants[index], brain, GameMaps.IsTreeline(options.MapId) ? 0 : 1, jungler: true);
                     else brains.Attach(participants[index], brain, lanes[members.IndexOf(index)]);

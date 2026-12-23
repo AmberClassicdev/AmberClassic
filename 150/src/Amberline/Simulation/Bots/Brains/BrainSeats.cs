@@ -580,11 +580,11 @@ public sealed class BrainSeats
     /// <summary>NOT SUNDIAL (Amber Classic): every brain seat's diagnostics now, for the operator's game-by-game review.</summary>
     public BrainReport Report(bool final) => new(Map, Math.Round(_combat.CurrentTime, 1), final, TuningSource,
         _seats.Values.Select(seat => seat.Stats.Row(seat.Participant, seat.LaneId, seat.Jungler,
-            seat.Brain is UtilityBrain u ? u.Tuning.Name : seat.Brain.GetType().Name) with { Learned = LearnedOf(seat) }).ToList(),
+            seat.Brain is UtilityBrain u ? u.Tuning.Name : seat.Brain.GetType().Name) with { Learned = LearnedOf(seat), Style = (seat.Brain as UtilityBrain)?.Style?.Name }).ToList(),
         People.Where(person => person.Hero is not null).Select(person => new BrainPersonRow(person.Name, person.ChampionName, person.Team.ToString(),
             person.Hero!.LaneMinionsKilled, person.Hero.NeutralMinionsKilled)).ToList())
         {
-            Positions = _positions.ToList(), Camps = CampRows(), Fair = Referee ? _fair.Row() : null,
+            Positions = _positions.ToList(), Camps = CampRows(), Fair = Referee ? _fair.Rows() : null,
             Plans = _minds.Values.SelectMany(mind => mind.PlansSoFar(_combat.CurrentTime)).OrderBy(plan => plan.From).ToList(),
         };
 
@@ -850,7 +850,10 @@ public sealed class BrainSeats
     private TeamMind MindOf(Team team)
     {
         if (!_minds.TryGetValue(team, out var mind)) _minds[team] = mind = new TeamMind(team, Walks,
-            _seats.Values.Where(seat => seat.Participant.Team == team).Select(seat => (seat.Brain as UtilityBrain)?.Tuning).FirstOrDefault(tuning => tuning is not null));
+            _seats.Values.Where(seat => seat.Participant.Team == team).Select(seat => (seat.Brain as UtilityBrain)?.Tuning).FirstOrDefault(tuning => tuning is not null))
+        {
+            Draw = _seats.Values.Where(seat => seat.Participant.Team == team).Select(seat => seat.Brain).OfType<UtilityBrain>().FirstOrDefault()?.StyleSeed ?? 0,
+        };
         return mind;
     }
 
@@ -1430,12 +1433,28 @@ public sealed class BrainSeats
             view.AbilityPower = unit.AbilityPower;
             view.Kills = unit.ChampionKills;
             view.Deaths = unit.ChampionDeaths;
-            view.Gold = unit.MatchStatistics.GoldEarned;
+            view.Gold = unit.Team == observer.Team || !FairFor(observer) ? unit.MatchStatistics.GoldEarned : GoldGuessed(unit);
             view.Human = People.Any(person => ReferenceEquals(person.Hero, unit));
         }
-        view.Path.AddRange(unit.Waypoints);
+        if (unit.Team == observer.Team || !FairFor(observer)) view.Path.AddRange(unit.Waypoints);
+        else if (unit.Waypoints.Count > 0)
+        {
+            // Of an enemy's walk one sees which way he goes, not where he has clicked.
+            var next = unit.Waypoints[0];
+            for (var i = 1; i < unit.Waypoints.Count && MinimalBrain.Distance(unit.Position, next) < 60.0; i++) next = unit.Waypoints[i];
+            var way = MinimalBrain.Distance(unit.Position, next);
+            if (way > 1.0) view.Path.Add(new Position2(unit.Position.X + (next.X - unit.Position.X) * WalkSeen / way, unit.Position.Z + (next.Z - unit.Position.Z) * WalkSeen / way));
+        }
         return view;
     }
+
+    private const double WalkSeen = 500.0;
+
+    private bool FairFor(Entity observer) => _seats.Values.Any(seat => ReferenceEquals(seat.Participant.Hero, observer) && seat.Brain is UtilityBrain { Tuning.FairEyes: true });
+
+    /// <summary>What a player makes of an enemy's gold from the scoreboard: the gold all have, his minions and his kills at what they are worth.</summary>
+    private double GoldGuessed(Entity hero) => 475.0 + CombatService.PassiveGoldPerSecond * Math.Max(0.0, _combat.CurrentTime - CombatService.PassiveGoldDelay) +
+        22.0 * hero.LaneMinionsKilled + 25.0 * hero.NeutralMinionsKilled + 300.0 * hero.ChampionKills;
 
     /// <summary>How far ahead the last-hit forecast looks, and the hand's delay between seeing the moment and clicking it.</summary>
     private const double ForecastSeconds = 4.0, ClickDelay = 0.06, ForecastReach = 2000.0;
@@ -1902,7 +1921,7 @@ public sealed record BrainReport(int Map, double Time, bool Final, string Tuning
     public IReadOnlyList<BrainPlanRow>? Plans { get; init; }
 
     /// <summary>1.0.0.150 (owner, 23 December 2026): whether the bots knew or did anything a person could not (<see cref="FairPlay"/>).</summary>
-    public BrainFairRow? Fair { get; init; }
+    public IReadOnlyDictionary<string, BrainFairRow>? Fair { get; init; }
 
     /// <summary>1.0.0.150: every camp, health relics included: how often it came up, how often it was taken, how long it stood untaken.</summary>
     public IReadOnlyList<BrainCampRow>? Camps { get; init; }
@@ -1929,6 +1948,9 @@ public sealed record BrainSeatRow(string Champion, string Team, int Lane, bool J
     IReadOnlyList<BrainStep> Steps, int LaneMinions = 0, int NeutralMinions = 0, int MissedNear = 0,
     IReadOnlyDictionary<string, int>? MissedByTask = null, BrainShots? Shots = null, IReadOnlyDictionary<string, int>? RefusedWhy = null)
 {
+    /// <summary>1.0.0.150: how it liked to play this match (<see cref="BotStyle"/>).</summary>
+    public string? Style { get; init; }
+
     /// <summary>Amber Classic: accepted champion spells by slot, name and what they were cast at (owner, 20 December 2026).</summary>
     public IReadOnlyDictionary<string, int>? CastAt { get; init; }
 

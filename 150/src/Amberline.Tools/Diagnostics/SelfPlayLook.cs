@@ -10,10 +10,10 @@ namespace Amberline.Tools.Diagnostics;
 /// <param name="There">The mean share of those sent who were there together, at best.</param>
 /// <param name="Bosses">Dragons and Barons it finished as a plan.</param>
 /// <param name="Opening">Its first four finished aims, in order: how much games differ from each other.</param>
-public sealed record SelfPlaySide(int Plans, int Done, int Changed, int Beaten, double There, double Seconds, int Bosses, string Opening, IReadOnlyList<string> Styles);
+public sealed record SelfPlaySide(int Plans, int Done, int Changed, int Beaten, double There, double Seconds, int Bosses, string Opening, IReadOnlyList<string> Styles, BrainFairRow? Fair);
 
 /// <summary>What <c>match simulate</c> tells beyond who won: both teams' play and the referee's count (<see cref="FairPlay"/>).</summary>
-public sealed record SelfPlayLook(SelfPlaySide A, SelfPlaySide B, BrainFairRow? Fair)
+public sealed record SelfPlayLook(SelfPlaySide A, SelfPlaySide B)
 {
     public static SelfPlayLook Read(string file, bool aIsOrder)
     {
@@ -28,10 +28,10 @@ public sealed record SelfPlayLook(SelfPlaySide A, SelfPlaySide B, BrainFairRow? 
                 .Select(s => s.TryGetProperty("Style", out var style) ? style.GetString() : null).OfType<string>().ToList();
             return new SelfPlaySide(own.Count, done.Count, own.Count(p => p.End == "changed"), own.Count(p => p.End == "beaten"),
                 own.Count == 0 ? 0.0 : Math.Round(own.Average(p => Math.Min(1.0, p.There / Math.Max(1.0, p.Sent))), 3), Math.Round(own.Sum(p => p.To - p.From), 0),
-                done.Count(p => p.Kind == "Boss"), string.Join(" > ", done.Take(4).Select(p => p.Target)), styles);
+                done.Count(p => p.Kind == "Boss"), string.Join(" > ", done.Take(4).Select(p => p.Target)), styles,
+                root.TryGetProperty("Fair", out var fair) && fair.ValueKind == JsonValueKind.Object && fair.TryGetProperty(team, out var row) ? row.Deserialize<BrainFairRow>() : null);
         }
-        var fair = root.TryGetProperty("Fair", out var f) && f.ValueKind == JsonValueKind.Object ? f.Deserialize<BrainFairRow>() : null;
-        return aIsOrder ? new SelfPlayLook(Side("Order"), Side("Chaos"), fair) : new SelfPlayLook(Side("Chaos"), Side("Order"), fair);
+        return aIsOrder ? new SelfPlayLook(Side("Order"), Side("Chaos")) : new SelfPlayLook(Side("Chaos"), Side("Order"));
     }
 
     /// <summary>The series' summary, in lines.</summary>
@@ -53,10 +53,10 @@ public sealed record SelfPlayLook(SelfPlaySide A, SelfPlaySide B, BrainFairRow? 
             var openings = sides.Select(s => s.Opening).Where(o => o.Length > 0).ToList();
             var styles = sides.SelectMany(s => s.Styles).GroupBy(s => s).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}").ToList();
             yield return T($"variety {name}: {openings.Distinct().Count()} different openings in {openings.Count} games") + (styles.Count > 0 ? "; styles: " + string.Join(", ", styles) : "");
+            var fair = sides.Select(s => s.Fair).OfType<BrainFairRow>().ToList();
+            if (fair.Count == 0) continue;
+            var wrong = fair.Sum(f => f.UnseenKnown + f.UnseenStruck + f.ShotsUnseen + f.TooQuick);
+            yield return T($"fair play {name}: {(wrong == 0 ? "CLEAN" : "NOT CLEAN")}: of {fair.Sum(f => (long)f.Checked)} enemies shown, {fair.Sum(f => f.UnseenKnown)} unseen; {fair.Sum(f => f.UnseenStruck)} acts on an unseen enemy, {fair.Sum(f => f.ShotsUnseen)} unseen shots known, {fair.Sum(f => f.TooQuick)} of {fair.Sum(f => f.Reactions)} first acts under {FairPlay.Quickest} s (quickest {fair.Min(f => f.ReactionMin):0.00}, median {fair.Select(f => f.ReactionMedian).Order().ElementAt(fair.Count / 2):0.00}); busiest hand {fair.Max(f => f.ClicksAMinute):0} clicks a minute");
         }
-        var fair = looks.Select(l => l.Fair).OfType<BrainFairRow>().ToList();
-        if (fair.Count == 0) yield break;
-        var wrong = fair.Sum(f => f.UnseenKnown + f.UnseenStruck + f.ShotsUnseen + f.TooQuick);
-        yield return T($"fair play: {(wrong == 0 ? "CLEAN" : "NOT CLEAN")}: of {fair.Sum(f => (long)f.Checked)} enemies shown, {fair.Sum(f => f.UnseenKnown)} unseen; {fair.Sum(f => f.UnseenStruck)} acts on an unseen enemy, {fair.Sum(f => f.ShotsUnseen)} unseen shots known, {fair.Sum(f => f.TooQuick)} of {fair.Sum(f => f.Reactions)} first acts under {FairPlay.Quickest} s (quickest {fair.Min(f => f.ReactionMin):0.00}, median {fair.Select(f => f.ReactionMedian).Order().ElementAt(fair.Count / 2):0.00}); busiest hand {fair.Max(f => f.ClicksAMinute):0} clicks a minute");
     }
 }

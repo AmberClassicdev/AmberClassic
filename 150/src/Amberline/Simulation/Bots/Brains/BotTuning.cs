@@ -71,6 +71,23 @@ public sealed record BotTuning
     /// exact gold, nor where a walk of his ends (<c>BrainSeats.Observe</c>).
     /// </summary>
     public bool FairEyes { get; init; }
+    /// <summary>
+    /// 1.0.0.150 (owner, 23 December 2026: the bots' rework): styles (<see cref="BotStyle"/>), a person's attention (UtilityBrain.Person.cs) and one
+    /// team aim at a time, held (TeamMind.Aim.cs). On for the built-in profiles on Summoner's Rift; false: the bots before it.
+    /// </summary>
+    public bool Rework { get; init; }
+    /// <summary>With <see cref="Rework"/>, a bot's style: empty, one drawn each match; one of <see cref="BotStyle.All"/> by name; "none". And how far it leans (0 to 2).</summary>
+    public string Style { get; init; } = "";
+    public double StyleStrength { get; init; } = 1.0;
+    /// <summary>Seconds between two looks at the minimap, and at most what a new call from the team takes to be followed.</summary>
+    public double Glance { get; init; } = 1.0;
+    public double Hesitate { get; init; } = 0.6;
+    /// <summary>Seconds a bot's reaction takes beyond a quick player's 0.2 (drawn up to this much for each bot).</summary>
+    public double Slower { get; init; }
+    /// <summary>How much an opponent who has killed it, and its own last kills and deaths, change its judgement (0: not at all).</summary>
+    public double Adapt { get; init; } = 1.0;
+    /// <summary>The team leaves its aim when the fight there looks worse than this for a few seconds, in heroes' worth.</summary>
+    [Tunable(-1.2, 0.0)] public double AimGiveUp { get; init; } = -0.4;
     /// <summary>NOT RETAIL (Amber Classic): the bots' team chat calls, "en" (default, owner 17 December 2026), "fr" or "off".</summary>
     public string Chat { get; init; } = "en";
     /// <summary>
@@ -204,10 +221,37 @@ public sealed record BotTuning
     /// <summary>What a built-in profile changes in one mode ("hard@aram"), on top of the profile.</summary>
     private static readonly Dictionary<string, Func<BotTuning, BotTuning>> ModeChanges = new(StringComparer.OrdinalIgnoreCase)
     {
+        ["hard@rift"] = Reworked,
+        ["normal@rift"] = own => Kept(own, Normal, Reworked(Hard) with
+        {
+            Name = "normal", CalcError = 0.15, Misjudge = 0.08, AimError = 45.0, MoveSlop = 40.0, LastHitSlip = 0.2, DodgeChance = 0.6, DodgeReaction = 0.3,
+            Teamwork = 0.8, FightRead = 0.4, Glance = 2.0, Hesitate = 1.5, Slower = 0.1,
+        }),
+        ["easy@rift"] = own => Kept(own, Easy, Reworked(Hard) with
+        {
+            Name = "easy", CalcError = 0.35, Misjudge = 0.2, AimError = 100.0, MoveSlop = 70.0, LastHitSlip = 0.45, DodgeChance = 0.25, DodgeReaction = 0.45,
+            Teamwork = 0.5, FightRead = 1.0, Glance = 4.0, Hesitate = 3.5, Slower = 0.3,
+        }),
         ["hard@treeline"] = Bolder,
         ["hard@oldtreeline"] = Bolder,
         ["hard@dominion"] = Firmer,
     };
+
+    /// <summary>What a tuning file has changed in a built-in profile stays changed over the profile's numbers for a mode.</summary>
+    private static BotTuning Kept(BotTuning own, BotTuning builtIn, BotTuning changed)
+    {
+        var (mine, before) = (JsonSerializer.SerializeToNode(own, Json)!.AsObject(), JsonSerializer.SerializeToNode(builtIn, Json)!.AsObject());
+        var changes = new JsonObject();
+        foreach (var (key, value) in mine)
+            if (key != nameof(Name) && value?.ToJsonString() != before[key]?.ToJsonString()) changes[key] = value?.DeepClone();
+        return changes.Count == 0 ? changed : Merge(changed, changes, changed.Name);
+    }
+
+    /// <summary>
+    /// 1.0.0.150 (owner, 23 December 2026: the bots' rework). On Summoner's Rift every level plays by the same rules, with the same will to win; a
+    /// lower one errs more, sees less at once and takes longer. A dodge is no quicker than a person's reaction.
+    /// </summary>
+    private static BotTuning Reworked(BotTuning tuning) => tuning with { Rework = true, FairEyes = true, DodgeReaction = Math.Max(0.2, tuning.DodgeReaction) };
 
     /// <summary>
     /// 1.0.0.150 (23 December 2026): three a side on the Twisted Treeline. One of its bots died 0.08 times a minute, a player in Riot's games there 0.12 to
