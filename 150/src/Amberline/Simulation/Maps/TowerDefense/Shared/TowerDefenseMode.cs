@@ -180,15 +180,17 @@ internal sealed class TowerDefenseMode : ITowerDefenseGame
     {
         if (EnemyOf(unit) is not { } enemy) return;
         Forget(enemy);
-        EnemyKilled?.Invoke(enemy, killer);
+        // The engine credits champions only: the last hit, told before the death, also knows the towers.
+        EnemyKilled?.Invoke(enemy, enemy.LastHit ?? killer);
     }
 
     private void OnDamaged(Entity source, Entity target, double amount)
     {
-        if (EnemyDamaged is null || EnemyOf(target) is not { } enemy) return;
+        if (EnemyOf(target) is not { } enemy) return;
         var owner = source.OwnerNetId != 0 ? Engine.World.Get(source.OwnerNetId) ?? source : source;
-        EnemyDamaged(enemy, owner, amount, _towers.Contains(owner) ? TowerDefenseSource.Tower
-            : PlayerOf(owner) is not null ? TowerDefenseSource.Champion : TowerDefenseSource.Other);
+        var kind = _towers.Contains(owner) ? TowerDefenseSource.Tower : PlayerOf(owner) is not null ? TowerDefenseSource.Champion : TowerDefenseSource.Other;
+        if (kind != TowerDefenseSource.Other) enemy.LastHit = owner;
+        EnemyDamaged?.Invoke(enemy, owner, amount, kind);
     }
 
     public TowerDefenseEnemy? EnemyOf(Entity unit) => _byUnit.GetValueOrDefault(unit.NetId);
