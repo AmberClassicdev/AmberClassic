@@ -16,7 +16,10 @@ public static class CardPanel
     private const string Mark = "[TDA]";
     private const int LineBytes = 128;
 
-    public static IEnumerable<string> Open(string title, IReadOnlyList<PanelCard> cards)
+    /// <summary>The slot of the button under the cards.</summary>
+    public const int ButtonSlot = 3;
+
+    public static IEnumerable<string> Open(string title, IReadOnlyList<PanelCard> cards, string? button = null)
     {
         yield return Line("open|" + title);
         for (var slot = 0; slot < cards.Count; slot++)
@@ -26,6 +29,7 @@ public static class CardPanel
             foreach (var piece in Pieces(card.Text, LineBytes - Encoding.UTF8.GetByteCount($"{Mark}text|{slot}|")))
                 yield return Line($"text|{slot}|{piece}");
         }
+        if (button is not null) yield return Line($"button|{ButtonSlot}|{button}");
         yield return Line("show");
     }
 

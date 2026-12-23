@@ -71,8 +71,9 @@ public interface ITowerDefenseGame
     /// <summary>
     /// Shows one to three cards to one player and hands back the slot clicked. One question per player and owner (pass the module, usually
     /// <c>this</c>): asking again replaces it. Questions of other owners wait their turn. The game does not stop meanwhile.
+    /// With <paramref name="button"/>, a button of that name stands under the cards and answers <see cref="CardPanel.ButtonSlot"/>.
     /// </summary>
-    void Ask(TowerDefensePlayer player, object owner, string title, IReadOnlyList<PanelCard> cards, Action<int> picked);
+    void Ask(TowerDefensePlayer player, object owner, string title, IReadOnlyList<PanelCard> cards, Action<int> picked, string? button = null);
     void Withdraw(TowerDefensePlayer player, object owner);
 
     /// <summary>Called by the rules module only; every module hears it.</summary>
@@ -97,6 +98,11 @@ public interface ITowerDefenseGame
 public sealed record TowerDefenseEngine(WorldState World, BbUnitCharacterModule Units, MovementSystem Movement, CombatService Combat,
     Action<PlaintextPacket> Send, ISessionLogSink? Log)
 {
+    public required Spells.SpellSystem Spells { get; init; }
+    public required Items.ShopService Shop { get; init; }
+    public required Data.ItemCatalog Items { get; init; }
+    public required Stats.HeroStatsService Stats { get; init; }
+    public required Data.GameData Data { get; init; }
     /// <summary>One line for the card panel of a champion's own client (150/tools/towerdefense/hud), 128 bytes of UTF-8 at most. Modules use <see cref="ITowerDefenseGame.Ask"/>.</summary>
     public Action<Entity, string>? PanelLine { get; init; }
     /// <summary>Other "!…" lines typed by a champion's player: true when a module took the line, which then stays out of the chat.</summary>

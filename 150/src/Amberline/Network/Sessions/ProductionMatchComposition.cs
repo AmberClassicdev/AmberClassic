@@ -774,7 +774,8 @@ internal static class ProductionMatchComposition
         // 1.0.0.150 ARAM: the engine's ApplyAramBuff (LevelScriptHost.ApplyAramBuff; Reconstruction, see there): the Proving Grounds Aura
         // (Spells/ARAMPassiveBonuses) and the shop lock's buff (Spells/ARAMShopDisable) on every champion for the whole game. Both stubs say
         // PersistsThroughDeath; the duration is the shipped scripts' own "whole game" (25000 s, as APBonusDamageToTowers below).
-        if (aram)
+        // NOT RETAIL, personal project: no Proving Grounds rules in the tower defense mode.
+        if (aram && !Amberline.Simulation.Maps.TowerDefense.TowerDefenseMode.Enabled)
             level.ApplyAramBuff = () =>
             {
                 foreach (var hero in world.Heroes().ToList())
@@ -1022,6 +1023,7 @@ internal static class ProductionMatchComposition
             ? Amberline.Simulation.Maps.TowerDefense.TowerDefenseSetup.Create(new(world, unitScripts, movement, combat,
                 packet => delivery.Enqueue(packet, global: true), sessionLog)
             {
+                Spells = spells, Shop = shopModel, Items = catalog, Stats = stats, Data = data,
                 PanelLine = (champion, line) =>
                 {
                     if (session.Participants.FirstOrDefault(seat => ReferenceEquals(seat.Hero, champion)) is { } seat)

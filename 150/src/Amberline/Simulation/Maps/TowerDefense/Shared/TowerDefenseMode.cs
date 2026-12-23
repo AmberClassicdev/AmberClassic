@@ -173,8 +173,8 @@ internal sealed class TowerDefenseMode : ITowerDefenseGame
         Engine.Combat.AwardHeroGold(player.Champion, amount, from);
     }
 
-    public void Ask(TowerDefensePlayer player, object owner, string title, IReadOnlyList<PanelCard> cards, Action<int> picked) =>
-        _cards.Ask(player.Champion, owner, title, cards, picked);
+    public void Ask(TowerDefensePlayer player, object owner, string title, IReadOnlyList<PanelCard> cards, Action<int> picked, string? button = null) =>
+        _cards.Ask(player.Champion, owner, title, cards, picked, button);
 
     public void Withdraw(TowerDefensePlayer player, object owner) => _cards.Withdraw(player.Champion, owner);
 
