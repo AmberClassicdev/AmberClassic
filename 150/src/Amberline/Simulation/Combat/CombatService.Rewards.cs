@@ -97,7 +97,7 @@ public sealed partial class CombatService
     /// ten, a kill, an assist, a turret's team reward, a sale, an item script — and nothing at all while it does not.
     /// The delta is gold alone; the periodic hero block is not resent for it.
     /// </summary>
-    private void ReplicateGold(Entity hero)
+    internal void ReplicateGold(Entity hero)
     {
         if (!_transport.IsWireReady(hero)) return;
         if (hero.ReplicatedGold is double sent &&
