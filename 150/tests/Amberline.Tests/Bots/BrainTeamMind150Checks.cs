@@ -47,6 +47,51 @@ public static partial class BrainChecks
         return o;
     }
 
+    [Check("brain.jungler-leaves-a-camp-for-a-won-gank")]
+    public static void JunglerLeavesACampForAWonGank()
+    {
+        // Its wolves are up: it goes to the lane all the same when its team's mind expects to win there, and stays when it does not.
+        static Observation Seen(double prey, double time)
+        {
+            var o = Rift(hp: 1.0, at: 1000);
+            o.Time = time;
+            o.Jungler = true;
+            o.EnemyChampions.Add("Annie");
+            o.Self.Unit.Level = 5;
+            o.Self.Unit.MoveSpeed = 340;
+            o.Self.Unit.Position = new Position2(3000, -1500);
+            o.Camps.Add(new CampView { Index = 2, Position = new Position2(2000, -3000), Own = true });
+            o.Enemies.Add(Hero(77, 5000, health: prey));
+            o.Allies.Add(Ally(2, 4600, 200));
+            o.Mind = new TeamMind(Team.Order, null);
+            o.Mind.See(o);
+            return o;
+        }
+        static string Plays(double prey, bool ganks)
+        {
+            var o = Seen(prey, 400.0);
+            var brain = new UtilityBrain(0, BotTuning.Hard with { FullClear = false, Human = false, Ganks = ganks });
+            Run(brain, o);
+            return brain.Task;
+        }
+        TestAssert.Equal("gank", Plays(600, ganks: true), "two on one hurt hero");
+        TestAssert.Equal("jungle", Plays(600, ganks: false), "without the rule its camps come first");
+        TestAssert.Equal("jungle", Plays(9000, ganks: true), "two on one they cannot beat");
+        // Asked for during its first full clear: the same fights.
+        string Asked(double prey, int level)
+        {
+            var o = Seen(prey, 200.0);
+            o.Self.Unit.Level = level;
+            var brain = new UtilityBrain(0, BotTuning.Hard with { FullClear = true, Human = false });
+            brain.RequestGank(1, 2, "mid", o.Time);
+            Run(brain, o);
+            return string.Join(" | ", brain.Said);
+        }
+        TestAssert.True(Asked(600, 5).Contains("omw mid"), $"a won fight is worth the rest of the clear ({Asked(600, 5)})");
+        TestAssert.True(Asked(9000, 5).Contains("After my full clear"), $"a lost one is not ({Asked(9000, 5)})");
+        TestAssert.True(Asked(600, 2).Contains("After my full clear"), $"nor at level two ({Asked(600, 2)})");
+    }
+
     [Check("brain.team-mind-goes-where-its-wave-is")]
     public static void TeamMindGoesWhereItsWaveIs()
     {

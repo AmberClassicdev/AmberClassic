@@ -1751,6 +1751,8 @@ public sealed partial class UtilityBrain : IBrain
         else if (_drySince < 0) _drySince = o.Time;
         var outOfMana = dry && ((hp < 0.5) || (o.Time - _drySince >= 15.0 && !o.Enemies.Any(e => !e.Dead && Distance(e.Position, me.Position) < 1400.0)));
         var shopping = o.Time - _lastTrip >= 35.0 && _camp == 0 && (outOfMana || purchase);
+        // On its way to a gank it does not turn home to shop: three ganks in 32 ended in a recall as they began (a gank leaves no camp behind it).
+        if (shopping && !outOfMana && _ownGank && o.Time < _gankUntil && Ganks(o)) shopping = false;
         // Amber Classic (owner, 18 December 2026: "crash the wave with their spells when nobody is around, then back"): the wave it
         // crashed is gone (no enemy minion of its lane within 1200): home now.
         if (Crashed(o)) shopping = true;
@@ -5993,6 +5995,12 @@ public sealed partial class UtilityBrain : IBrain
         return CampDamage(o, camp) <= me.Health + potion - me.MaxHealth / 6.0;
     }
 
+    private double _nextGankLook = -100, _preySeen = -100;
+    private bool _ownGank;
+
+    /// <summary>On Summoner's Rift a jungler with a team mind weighs a gank against its camps (<see cref="BotTuning.Ganks"/>).</summary>
+    private bool Ganks(Observation o) => Tuning.Ganks && Minded(o) && o.Lanes.Count == 3 && !Tt(o);
+
     /// <summary>A gank toward <paramref name="at"/>: its time (the walk by the brush beside the lane, then a stay), its lane, its way in.</summary>
     private void StartGank(Observation o, Position2 at)
     {
@@ -6247,6 +6255,27 @@ public sealed partial class UtilityBrain : IBrain
                 if (!UnderEnemyTurret(o, e.Position, 300.0 - TurretMargin)) prey = e;
             }
             if (prey is not null) _gankPoint = prey.Position;
+            // 1.0.0.150 (23 December 2026): on its way to a gank of its own choice it waits in the brush beside the lane while the hero is at his
+            // turret, out of sight or in a fight not worth it, ten seconds at most; still far, it turns back after five. One gank in three walked
+            // on to an empty lane.
+            var waits = false;
+            if (_ownGank && Ganks(o) && _rest == Rest.Lane)
+            {
+                if (o.Time >= _nextGankLook)
+                {
+                    _nextGankLook = o.Time + 0.5;
+                    if (prey is not null && o.Mind!.GankOdds(o, prey.Position) >= Tuning.GankEdge - 0.3) _preySeen = o.Time;
+                }
+                var gone = o.Time - _preySeen;
+                if (gone > (Distance(me.Position, _gankPoint) > 2800.0 ? 5.0 : 10.0) || o.Time - _gankStarted > GankTravelLimit)
+                {
+                    _gankUntil = o.Time;
+                    _nextGank = o.Time + 8.0;
+                    return false;
+                }
+                waits = gone > 0.8;
+                _gankUntil = Math.Max(_gankUntil, o.Time + 2.0);
+            }
             var foe = o.Enemies.FirstOrDefault(e => !e.Dead && Distance(me.Position, e.Position) < 1100.0);
             // Sundial 2026-12-18 (00b6e318, sr-gank, sr-lane-share): no opponent to follow or within 1100, the rest of the visit clears
             // an unattended wave: the enemy lane minion nearest it within 1100, within GankFollow of the gank point, out of enemy turret
@@ -6267,7 +6296,7 @@ public sealed partial class UtilityBrain : IBrain
             // the window stays open, at most 40 s from the start.
             if (foe is null && Distance(me.Position, _gankPoint) > 1500.0 && o.Time - _gankStarted < GankTravelLimit)
                 _gankUntil = Math.Max(_gankUntil, o.Time + 3.0);
-            if (foe is null && prey is null && Distance(me.Position, _gankPoint) < 400.0)
+            if (foe is null && prey is null && !waits && Distance(me.Position, _gankPoint) < 400.0)
             {
                 _gankUntil = o.Time;
                 _nextGank = o.Time + GankPause;
@@ -6287,6 +6316,7 @@ public sealed partial class UtilityBrain : IBrain
                 if (Distance(me.Position, entry) < 250.0 || Distance(me.Position, _gankPoint) <= Distance(entry, _gankPoint)) _entryDone = true;
                 else goal = entry;
             }
+            if (waits && _entryDone) goal = _gankEntry is { } brush && Distance(me.Position, brush) < 1500.0 ? brush : me.Position;
             trip = new NeutralTrip(goal, null, 0);
             Task = "gank";
             return true;
@@ -6305,9 +6335,9 @@ public sealed partial class UtilityBrain : IBrain
             {
                 if (!asked.Answered) { Say(o, "request-later", "Apres ce camp", "After this camp", 20.0); _request = asked with { Answered = true }; }
             }
-            else if (FullClearCamp(o) is not null)
+            else if (FullClearCamp(o) is not null && !(Ganks(o) && me.Level >= 3 && o.Mind!.GankOdds(o, askedAt!.Value) >= Tuning.GankEdge))
             {
-                // Owner, 18 December 2026: the first full clear comes first.
+                // Owner, 18 December 2026: the first full clear comes first; 23 December: but for a fight the team's mind expects to win.
                 if (!asked.Answered) { Say(o, "request-clear", "Apres mon full clear", "After my full clear", 20.0); _request = asked with { Answered = true }; }
             }
             else if (me.Level < 3)
@@ -6334,6 +6364,7 @@ public sealed partial class UtilityBrain : IBrain
                         !UnderEnemyTurret(o, e.Position, 300.0 - TurretMargin))
                     .OrderBy(e => Distance(e.Position, at)).FirstOrDefault();
                 StartGank(o, prey?.Position ?? at);
+                _ownGank = false;
                 _request = null;
                 trip = new NeutralTrip(_gankEntry ?? _gankPoint, null, 0);
                 Task = "gank";
@@ -6341,26 +6372,39 @@ public sealed partial class UtilityBrain : IBrain
             }
         }
         var clearing = FullClearCamp(o);
-        if (!active && hp >= 0.55 && o.Time >= _nextGank && o.Time >= _gankUntil && clearing is null)
+        if (!active && hp >= 0.55 && o.Time >= _nextGank && o.Time >= _gankUntil && (clearing is null || Ganks(o) && me.Level >= 3))
         {
             UnitView? target = null;
             var cheapest = double.MaxValue;
+            // Twice a second: the mind plays each fight through.
+            var weighs = Ganks(o) && o.Time >= _nextGankLook;
+            if (weighs) _nextGankLook = o.Time + 0.5;
             foreach (var e in o.Enemies)
             {
                 var d = Distance(me.Position, e.Position);
                 // Top and bottom too (out to 5500, was 3500), the lane ganked last coming second.
                 var cost = d + (o.Lanes.Count == 3 && NearestLane(o, e.Position) == _lastGankLane ? 1500.0 : 0.0);
-                if (e.Dead || !e.Targetable || d > GankReach || UnderEnemyTurret(o, e.Position, 300.0 - TurretMargin) || cost >= cheapest)
+                if (e.Dead || !e.Targetable || d > GankReach || UnderEnemyTurret(o, e.Position, 300.0 - TurretMargin) || !weighs && cost >= cheapest)
                     continue;
                 // Amber Classic (game 554: Warwick left his camps at level 2 for mid): no gank before level three on a healthy hero.
                 if (me.Level < 3 && e.HealthFraction > 0.5) continue;
                 var alone = !o.Enemies.Any(other => !other.Dead && other.Id != e.Id && Distance(other.Position, e.Position) < 1200.0);
-                var ok = alone ? o.Allies.Any(a => !a.Dead && Distance(a.Position, e.Position) < 1600.0)
-                    : e.HealthFraction <= 0.75 && o.Allies.Any(a => !a.Dead && Distance(a.Position, e.Position) < 1000.0);
+                // 1.0.0.150 (23 December 2026): a gank the team's mind expects to win is worth a camp left for later (BotTuning.Ganks).
+                var odds = weighs && o.Allies.Any(a => !a.Dead && Distance(a.Position, e.Position) < 1600.0) ? o.Mind!.GankOdds(o, e.Position) : -9.0;
+                var worth = odds >= Tuning.GankEdge;
+                // The surer fight, and the hero furthest from a turret to flee to, come before the nearest one.
+                if (worth)
+                {
+                    var refuge = o.Structures.Where(s => s.Team != me.Team && !s.Dead && s.Kind == UnitKind.Turret)
+                        .Select(s => Distance(s.Position, e.Position)).DefaultIfEmpty(3000.0).Min();
+                    cost -= 2000.0 * Math.Min(odds, 1.0) + 0.7 * Math.Clamp(refuge - 1200.0, 0.0, 2000.0);
+                }
+                var ok = worth || (alone ? o.Allies.Any(a => !a.Dead && Distance(a.Position, e.Position) < 1600.0)
+                    : e.HealthFraction <= 0.75 && o.Allies.Any(a => !a.Dead && Distance(a.Position, e.Position) < 1000.0));
                 // Owner, 18 December 2026 (replaces the 17 December "farm first, a level up" rule): camps come first; a gank is the jungler's
                 // free time, while its camps respawn: none of its own camps is up, and the next one is back no sooner than the walk there
                 // plus the stay.
-                if (ok && CampsFreeFor(o) < d / Math.Max(1.0, me.MoveSpeed) + GankStay) ok = false;
+                if (ok && !worth && (clearing is not null || CampsFreeFor(o) < d / Math.Max(1.0, me.MoveSpeed) + GankStay)) ok = false;
                 // Amber Classic (owner, 18 December 2026: "the jungler should not come when the cooldowns are spent"): a lane whose allied bot
                 // is low or has its holds on cooldown is not ganked; a hero seen without Flash is worth 1000 of walk.
                 if (ok && !LaneReady(o, e)) ok = false;
@@ -6371,6 +6415,7 @@ public sealed partial class UtilityBrain : IBrain
             if (target is not null)
             {
                 StartGank(o, target.Position);
+                (_ownGank, _preySeen) = (true, o.Time);
                 trip = new NeutralTrip(_gankEntry ?? _gankPoint, null, 0);
                 Task = "gank";
                 var prey = Pretty(target.Champion);
