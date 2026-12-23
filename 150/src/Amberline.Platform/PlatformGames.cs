@@ -223,8 +223,6 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
         public bool IsDraft => ConfigId == AirGameDtos.DraftConfigId;
         /// <summary>All Random (<see cref="AirGameDtos.AllRandomConfigId"/>): champions drawn at the start of selection, then trades.</summary>
         public bool IsAllRandom => ConfigId == AirGameDtos.AllRandomConfigId;
-        /// <summary>NOT RETAIL: the old Twisted Treeline in blind pick (<see cref="AirGameDtos.OldTreelineConfigId"/>), played on LEVELS/Map4.</summary>
-        public bool IsOldTreeline => ConfigId == AirGameDtos.OldTreelineConfigId;
         /// <summary>GameDTO.pickTurn: always 1 in blind pick; in a draft the ban turn (1 to <see cref="DraftMaxBans"/>) in PRE_CHAMP_SELECT, then the pick turn.</summary>
         public int PickTurn = 1;
         /// <summary>The GameDTO's bans, in ban order (draft only). Not <see cref="Banned"/>, which holds kicked accounts.</summary>
@@ -649,15 +647,8 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
         // (CreatePracticeGameController.createGame), the modes GameMaps.ModeOf gives.
         if (mode != Amberline.Core.GameMaps.ModeOf(mapId))
             throw AirFault.ModeNotSupported("this server", "Game mode does not match the map.");
-        if (configId is not (AirGameDtos.BlindPickConfigId or AirGameDtos.DraftConfigId or AirGameDtos.AllRandomConfigId or
-            AirGameDtos.OldTreelineConfigId))
-            throw AirFault.ModeNotSupported("this server", "Pick type not offered, blind pick, Draft Mode, All Random or the old Twisted Treeline only.");
-        // NOT RETAIL (Amber Classic, 20 December 2026): the old Twisted Treeline is a three-a-side map; it is picked on the Twisted Treeline
-        // tile, so that the lobby's seats, its picture and its summoner spells are a Twisted Treeline's. Elsewhere the client shows PG-0039,
-        // "This Game Mode is not supported on {0}", with the map's name.
-        if (configId == AirGameDtos.OldTreelineConfigId && mapId != PlatformStoreCalendar.TwistedTreelineMapId)
-            throw AirFault.ModeNotSupported((string)AirDtos.MapFor(mapId)["displayName"],
-                "The old Twisted Treeline is played from the Twisted Treeline map: pick that map first.");
+        if (configId is not (AirGameDtos.BlindPickConfigId or AirGameDtos.DraftConfigId or AirGameDtos.AllRandomConfigId))
+            throw AirFault.ModeNotSupported("this server", "Pick type not offered, blind pick, Draft Mode or All Random only.");
         // The slot maximum is the map's (six on Twisted Treeline, batch 557); bots take slots inside it, as in the lobby's own count.
         var maxSlots = PlatformStoreCalendar.MaxSlotsOf(mapId);
         if (capacity > maxSlots) throw AirFault.TooManySlots(maxSlots);
@@ -1031,12 +1022,10 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
     /// <summary>
     /// The game map and mode a lobby is played on (<see cref="GameMaps.GameMapOf"/>): AIR's map 7 is LEVELS/Map3 in ARAM, every other map its
     /// own id. The mode is null when it is the game map's own (<see cref="GameMaps.ModeOf"/>), so the game server plays its default.
-    /// NOT RETAIL: a lobby created with <see cref="AirGameDtos.OldTreelineConfigId"/> plays the old Twisted Treeline (LEVELS/Map4, CLASSIC).
     /// </summary>
     public static (int MapId, string? Mode) LaunchMap(Lobby game)
     {
         if (game.IsMatchmade || game.GameMode == GameMaps.TutorialMode) return (game.MapId, game.Mode);
-        if (game.IsOldTreeline) return (GameMaps.TwistedTreeline, null);
         var (mapId, mode) = GameMaps.GameMapOf(game.MapId, game.Mode);
         return (mapId, mode == GameMaps.ModeOf(mapId) ? null : mode);
     }
