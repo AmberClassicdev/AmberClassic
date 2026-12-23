@@ -5,7 +5,8 @@ namespace Amberline.AirCompanion;
 
 /// <summary>
 /// NOT RETAIL (Amber Classic, 1.0.0.150 line): one DoABC tag of a compressed AIR SWF, opened far enough to append strings to its pool and to insert
-/// instructions into a method body that has no jump and no exception range (<see cref="AirRiftMaps"/>). Appending keeps every existing index; the
+/// instructions into a method body that has no jump and no exception range (<see cref="AirRiftMaps"/>), or to replace some by as many bytes where there
+/// are jumps (<see cref="AirLobbyBots"/>). Appending keeps every existing index; the
 /// lengths that change (the body's code, the tag, the file) are written again. The ABC layout is Adobe's AVM2 overview, section 4.
 /// </summary>
 internal sealed class SwfAbc
