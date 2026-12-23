@@ -13,6 +13,11 @@ function Resolve-Setting([string] $Root, [string] $Path) {
     if ([IO.Path]::IsPathRooted($Path)) { $Path } else { Join-Path $Root $Path }
 }
 
+# The whole work folder (the night loop's) may be above this program's own: "dossier_travail" in reglages.json.
+function Get-WorkFolder([string] $Root, $Settings) {
+    if ($Settings.dossier_travail) { (Resolve-Path -LiteralPath (Resolve-Setting $Root $Settings.dossier_travail)).Path } else { $Root }
+}
+
 # The night loop (loop.ps1) holds loop.lock while it runs.
 function Test-LoopRunning([string] $Root) {
     $file = Join-Path $Root 'loop.lock'
@@ -44,6 +49,12 @@ function Start-Session([string] $Root, $Settings, $A, $B, [string] $Mode, [int] 
 
     # A version is a built-in profile, or one with some settings changed.
     $profiles = @{}
+    # "profils": a tuning file of the build (old.json names the present bots), whose profiles the versions may use.
+    if ($Settings.profils) {
+        $file = Resolve-Setting $Root $Settings.profils
+        if (-not (Test-Path -LiteralPath $file)) { throw "Le fichier des versions est introuvable : $file" }
+        foreach ($p in (Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json).profiles.PSObject.Properties) { $profiles[$p.Name] = $p.Value }
+    }
     $names = foreach ($version in @($A, $B)) {
         $changes = @{}
         if ($version.changements) { foreach ($p in $version.changements.PSObject.Properties) { $changes[$p.Name] = $p.Value } }
@@ -72,7 +83,7 @@ function Start-Session([string] $Root, $Settings, $A, $B, [string] $Mode, [int] 
         -RedirectStandardOutput (Join-Path $folder 'outil.txt') -RedirectStandardError (Join-Path $folder 'erreurs.txt') @window
     $null = $process.Handle   # or ExitCode stays empty
     # The night loop keeps the processor when both run.
-    try { $process.PriorityClass = if (Test-LoopRunning $Root) { 'Idle' } else { 'BelowNormal' } } catch { }
+    try { $process.PriorityClass = if (Test-LoopRunning (Get-WorkFolder $Root $Settings)) { 'Idle' } else { 'BelowNormal' } } catch { }
     [pscustomobject]@{
         Root = $Root; Folder = $folder; Journal = $journal; Process = $process; Started = Get-Date
         NameA = $A.nom; NameB = $B.nom; Mode = $Mode; Games = if ($Games -gt 0) { $pairs * 2 } else { 0 }; Minutes = $Minutes
