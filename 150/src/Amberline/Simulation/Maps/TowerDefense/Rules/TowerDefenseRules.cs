@@ -268,7 +268,7 @@ internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
     {
         foreach (var player in _game.Players)
             _game.ShowStatus(player, Status(player.Index));
-        // That line takes only ASCII. After the end it keeps the result, for the box goes away.
+        // That line takes only ASCII. It cuts a text at a comma. After the end it keeps the result, for the box goes away.
         foreach (var player in _game.Players)
         {
             if (_match.State != TdMatchState.Playing && _end is { } end)
@@ -297,14 +297,14 @@ internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
         return _match.State switch
         {
             TdMatchState.Won => new PanelStatus($"Victoire, vague {_match.Wave}", lives, Button: "Continuer sans fin"),
-            TdMatchState.Over => new PanelStatus($"Fin, vague {_match.Wave}", lives),
+            TdMatchState.Over => new PanelStatus(_end is { } end ? Result(end, player) : $"Fin, vague {_match.Wave}", lives),
             _ => new PanelStatus(WaveName, lives, _match.SecondsToNextWave is null ? "" : NextKinds, _match.SecondsToNextWave,
                 _match.CanCallWave ? "Lancer" : _menu?.Offers(player) == true ? "Envoyer" : ""),
         };
     }
 
     private string Result(TdMatchEnded end, int player) =>
-        $"{(end.Winner is { } winner && (_match.Mode == TdMode.Coop || winner == _match.FieldOf(player)) ? "Victoire" : "Perdu")}, vague {end.Wave}";
+        $"{(end.Winner is { } winner && (_match.Mode == TdMode.Coop || winner == _match.FieldOf(player)) ? "Victoire" : "Perdu")} - vague {end.Wave}";
 
     private string WaveName => _match.Wave == 0 ? "Préparation" : _match.Endless ? $"Vague {_match.Wave}" : $"Vague {_match.Wave} / {_match.Difficulty.Waves}";
 
