@@ -101,6 +101,9 @@ internal sealed class ProductionChatService : ISessionChatService
     /// <summary>NOT RETAIL (Amber Classic): a person's relayed chat line (sender, team line, text), for the bot brains.</summary>
     public Action<SessionParticipant, bool, string>? Heard { get; set; }
 
+    /// <summary>NOT RETAIL, personal project: the tower defense panel's answers ("!td …"), kept out of the chat when it takes the line.</summary>
+    public Func<SessionParticipant, string, bool>? PanelHeard { get; set; }
+
     /// <summary>The game clock packet at the current HUD time, null before the match starts (/clientspeed sets the client's clock again).</summary>
     public Func<PlaintextPacket?>? Clock { get; set; }
 
@@ -141,6 +144,9 @@ internal sealed class ProductionChatService : ISessionChatService
                     ChatPackets.Envelope(participant.ClientId, teamChat, reply))]
                 : Array.Empty<SessionOutboundPacket>();
         }
+
+        if (allowCommands && PanelHeard is { } panel && text[0] == (byte)'!' && panel(participant, System.Text.Encoding.UTF8.GetString(text)))
+            return Array.Empty<SessionOutboundPacket>();
 
         if (text.Length > 0 && text[0] == (byte)'/')
         {

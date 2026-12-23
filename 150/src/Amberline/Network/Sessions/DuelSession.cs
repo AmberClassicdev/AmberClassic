@@ -579,10 +579,24 @@ public sealed partial class DuelSession
         lock (_seatChat) _seatChat.Add((sender, text, team));
     }
 
+    private readonly List<(SessionParticipant Recipient, byte[] Text)> _panelLines = new();
+
+    /// <summary>NOT RETAIL, personal project: a line for one seat's tower defense panel, sent as a chat line of its own.</summary>
+    public void QueuePanelLine(SessionParticipant recipient, byte[] text)
+    {
+        ArgumentNullException.ThrowIfNull(recipient);
+        if (text.Length is < 1 or > ChatPackets.MaxTextBytes || text.Contains((byte)0)) return;
+        lock (_seatChat) _panelLines.Add((recipient, text));
+    }
+
     private void FlushSeatChat(List<SessionOutboundPacket> output)
     {
         lock (_seatChat)
         {
+            foreach (var (recipient, text) in _panelLines)
+                if (recipient.ConnectionId is long panelConnection && recipient.Ready)
+                    output.Add(new SessionOutboundPacket(panelConnection, ChatPackets.Envelope(recipient.ClientId, false, text)));
+            _panelLines.Clear();
             foreach (var (sender, text, team) in _seatChat)
                 foreach (var recipient in _participants)
                     if (recipient.ConnectionId is long connectionId && (!team || recipient.Team == sender.Team) && recipient.Ready)
