@@ -152,7 +152,10 @@ internal sealed class TowerDefenseMode : ITowerDefenseGame
             Engine.Log?.Write("GAMEPLAY", "ERROR", "td.unknown-skin", new Dictionary<string, object?> { ["skin"] = spawn.Skin, ["kind"] = spawn.Kind });
             return null;
         }
-        if (Engine.Units.SpawnEncounterUnit(spawn.Skin, lane.At(spawn.From), Team.Chaos) is not { } unit) return null;
+        // The raven's own script is Anivia's Rebirth, which expects a champion with its spells.
+        var body = spawn.Skin == "SwainRaven" ? Engine.Units.Buffs?.SpawnModelOnly(spawn.Skin, lane.At(spawn.From), Team.Chaos)
+            : Engine.Units.SpawnEncounterUnit(spawn.Skin, lane.At(spawn.From), Team.Chaos);
+        if (body is not { } unit) return null;
         unit.MaxHealth = unit.Health = spawn.Health;
         unit.Speed = spawn.Speed;
         unit.Armor = spawn.Armor;
