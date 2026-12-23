@@ -1576,7 +1576,7 @@ public sealed partial class UtilityBrain : IBrain
     /// <summary>Its build as the game stands (boots after the first core item, resistances by the enemy team and its deaths).</summary>
     private IReadOnlyList<int> BuildNow(Observation o, IBrainShop shop) =>
         _build is null ? [] : BrainBuilds.Adapt(_build.Where(item => !_sold.Contains(item) && !(o.Time >= 1500.0 && BrainBuilds.IsStarter(item, shop))).ToList(),
-            o.Self.Class, o.EnemyChampions, o.Self.Deaths, shop, o.Self.Items);
+            o.Self.Class, o.EnemyChampions, o.Self.Deaths, shop, o.Self.Items, o.Self.Champion);
 
     private void Shop(Observation o, List<BrainAction> acts)
     {
