@@ -1775,7 +1775,7 @@ public sealed partial class UtilityBrain : IBrain
         // Nor in the seconds a won fight has bought, nor as the team turns from one siege to the next: two dead, a turret at hand, and two of
         // four went home in full health to spend their gold.
         if (Minded(o) && _errand.Kind is TeamMind.Errand.Press or TeamMind.Errand.Boss) _siegedAt = o.Time;
-        if (shopping && !outOfMana && hp >= 0.4 && Minded(o) && o.Lanes.Count == 3 && !o.Mind!.Laning &&
+        if (shopping && !outOfMana && hp >= 0.4 && Minded(o) && (o.Lanes.Count == 3 || o.Mind!.Closes) && !o.Mind!.Laning &&
             (o.Mind.Lead > 0 && o.Mind.Window > 8.0 || o.Mind.Rout || o.Time - _siegedAt < 6.0)) shopping = false;
         // 1.0.0.150 (22 December 2026): the whole Treeline team called to its open base: a Recall is sooner there than the walk from the far side
         // (Ryze stood two minutes at their base while the three of them took his).
