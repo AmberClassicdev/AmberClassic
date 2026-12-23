@@ -83,9 +83,9 @@ public sealed partial class UtilityBrain
     // Moonfall where it caught no one ("Diana has to learn it is a crowd control"). Meditate is a heal, wanted under HealBelow, on a camp
     // as in a fight. Moonfall is a pull and a slow: cast only to catch an enemy champion (which also stops a channel, Interrupt).
 
-    /// <summary>The range of DianaVortex.lua, centre to centre (its area test adds only the square root of the target's radius), and how far ahead
-    /// a walking champion is read, so that one stepping out is not counted.</summary>
-    private const double MoonfallReach = 450.0, MoonfallLead = 0.25;
+    /// <summary>DianaVortex.lua reaches 450 centre to centre (its area test adds only the square root of the target's radius). The robot asks for 400:
+    /// it sees a champion a reaction late, and one walking covers some 50 in that time. A walking champion is also read this far ahead.</summary>
+    private const double MoonfallReach = 400.0, MoonfallLead = 0.25;
 
     private static bool MoonfallCatches(Observation o)
     {
