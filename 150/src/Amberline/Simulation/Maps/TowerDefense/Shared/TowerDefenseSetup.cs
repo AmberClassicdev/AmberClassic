@@ -9,6 +9,7 @@ internal static class TowerDefenseSetup
         // Rules, then towers, then the champion: the rules' events of a step reach the others in the same step.
         if (DemoModule.Enabled) modules.Add(new DemoModule());
         else modules.Add(new Rules.TowerDefenseRules());
+        modules.Add(new Towers.TowersModule());
         modules.Add(new Hero.HeroModule());
         return new TowerDefenseMode(engine, TowerDefenseMap.Load(Path.Combine(mapFolder, "TowerDefense.txt")), modules);
     }
