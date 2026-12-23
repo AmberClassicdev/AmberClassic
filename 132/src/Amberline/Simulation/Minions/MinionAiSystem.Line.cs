@@ -10,6 +10,13 @@ public sealed partial class MinionAiSystem
     private const double LaneMarchDecisionSeconds = 0.5;
 
     /// <summary>
+    /// Whether a minion that begins a swing with a route left is stopped at once (<see cref="EngageMove"/>). Recorded 1.0.0.132 games (44
+    /// Summoner's Rift games, 22 December 2026, more than 240,000 such swings): about 92 % get a one-point stop, 90 % of them within 35 units of
+    /// the place the attack packet gives, so 0 or 1 step of 0.1 s at 325. The other 8 % are not explained.
+    /// </summary>
+    private const bool StopWalkAtSwing = true;
+
+    /// <summary>
     /// How near its lane node a marching minion must be to turn to the next one, once it is also nearer that node than the one before
     /// (<see cref="LaneNodeAhead"/>). Recorded 1.0.0.132 games (27 Summoner's Rift games, 22 December 2026): 120,389 of 120,404 orders to a new
     /// node meet both conditions, and none comes sooner on a lane leg of any length.

@@ -58,6 +58,8 @@ public sealed class MatchRuntimeNetwork : IDisposable
     private readonly Dictionary<long, uint> _replicationSyncIds = new();
     // The routes of the current step per connection, sent as one 0x65 (VisionPackets.WaypointGroup), and when each unit's creation went out.
     private readonly Dictionary<long, PendingRoutes> _routes = new();
+    // Per connection: the teleports its client has not answered yet, whose id the unit's next routes and dashes repeat (TeleportFlags).
+    private readonly Dictionary<long, TeleportFlags> _teleports = new();
     private readonly Dictionary<(long Connection, uint NetId), long> _createdAt = new();
     private readonly Dictionary<long, long> _lastReceiveAt = new();
     private readonly Dictionary<long, (long At, LeagueEnetPeerStats Stats)> _peerSamples = new();
@@ -297,6 +299,9 @@ public sealed class MatchRuntimeNetwork : IDisposable
                         receivePeer.DisconnectNow();
                         break;
                     }
+                    if (@event.Channel == 1 && plain.Length > 0 && plain[0] == TeleportFlags.AcknowledgementOpcode &&
+                        _teleports.TryGetValue(receivePeer.ConnectionId, out var teleports))
+                        teleports.Acknowledge(plain);
                     if ((uint)@event.Channel <= byte.MaxValue)
                     {
                         var outputs = _runtime.Session.Receive(
@@ -466,6 +471,7 @@ public sealed class MatchRuntimeNetwork : IDisposable
         _replication.Remove(connectionId);
         _replicationSyncIds.Remove(connectionId);
         _routes.Remove(connectionId);
+        _teleports.Remove(connectionId);
         foreach (var key in _createdAt.Keys.Where(key => key.Connection == connectionId).ToArray()) _createdAt.Remove(key);
         _peers.Remove(connectionId);
         _runtime.MovementTrace?.ForgetConnection(connectionId);
@@ -621,6 +627,7 @@ public sealed class MatchRuntimeNetwork : IDisposable
         _replication.Clear();
         _replicationSyncIds.Clear();
         _routes.Clear();
+        _teleports.Clear();
         _createdAt.Clear();
         _peers.Clear();
         _lastReceiveAt.Clear();
@@ -821,9 +828,23 @@ public sealed class MatchRuntimeNetwork : IDisposable
                 return;
             if (packet.Channel == LeagueProtocolConstants.LowPriorityChannel &&
                 opcode is VisionPackets.DashOpcode or VisionPackets.TeleportOpcode)
+            {
                 // A dash or a teleport shares the unit's route sync gate: the routes queued before it go first.
                 FlushRoutes(peer.ConnectionId);
+                if (opcode == VisionPackets.TeleportOpcode)
+                {
+                    if (!_teleports.TryGetValue(peer.ConnectionId, out var teleports))
+                        _teleports[peer.ConnectionId] = teleports = new TeleportFlags();
+                    teleports.NoteSent(packet.Plaintext.Span);
+                }
+                else if (_teleports.TryGetValue(peer.ConnectionId, out var unanswered)) packet = unanswered.Mark(packet);
+            }
             if (opcode != ReplicationGroup.Opcode) NoteCreations(peer.ConnectionId, packet);
+            // A reveal gives the unit its place again, sometimes under a teleport id of its own (RevealMovement): an older id repeated after it
+            // would seat the unit once more.
+            if (opcode == VisionPackets.EnterVisibilityOpcode && packet.Plaintext.Length >= 5 &&
+                _teleports.TryGetValue(peer.ConnectionId, out var revealed))
+                revealed.Forget(System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]));
             if (opcode != ReplicationGroup.Opcode && _replication.TryGetValue(peer.ConnectionId, out var queued) &&
                 WritesReplicatedValues(packet, queued.Group))
                 // A creation, a cast (the client takes the mana) or a reveal (it writes the health) acts on the unit's replicated values:
@@ -1007,7 +1028,8 @@ public sealed class MatchRuntimeNetwork : IDisposable
     {
         if (!VisionPackets.TryReadWaypointList(packet.Plaintext.Span, out var netId, out var syncId, out var points)) return false;
         var nav = _runtime.Navigation;
-        var entry = VisionPackets.RouteEntry(netId, points, new NavigationBounds(nav.MinX, nav.MaxX, nav.MinZ, nav.MaxZ));
+        var entry = VisionPackets.RouteEntry(netId, points, new NavigationBounds(nav.MinX, nav.MaxX, nav.MinZ, nav.MaxZ),
+            _teleports.TryGetValue(peer.ConnectionId, out var teleports) ? teleports.Pending(netId) : null);
         if (entry is null) return false;
         var connectionId = peer.ConnectionId;
         var fresh = _createdAt.TryGetValue((connectionId, netId), out var createdAt) &&
@@ -1056,6 +1078,7 @@ public sealed class MatchRuntimeNetwork : IDisposable
             // A unit created anew must not keep a route queued for its previous body.
             if (_routes.TryGetValue(connectionId, out var pending) && pending.Entries.Count > 0) FlushRoutes(connectionId);
             _createdAt[(connectionId, ids[index])] = now;
+            if (_teleports.TryGetValue(connectionId, out var teleports)) teleports.Forget(ids[index]);
         }
     }
 

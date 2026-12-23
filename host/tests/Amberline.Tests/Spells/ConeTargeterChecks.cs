@@ -131,9 +131,9 @@ public static class ConeTargeterChecks
         }
     }
 
-    // Batch 331: with MissileFixedTravelTime set, the client's launch gives a line missile speed = distance / time.
+    // Batch 331: with MissileFixedTravelTime set, the client's launch gives a line missile speed = distance / time (the 1.0.0.126 line).
     // Riven's Wind Slash waves (RivenLightsaberMissile, MissileSpeed 2200, CastRange 1075, MissileFixedTravelTime 1.0) fly 1075 a second, so a foe
-    // 900 away along the aim is struck 450 / 1075 = 0.42 s later than one 450 away (at 2200 a second, 0.2 s later).
+    // 900 away along the aim is struck 450 / 1075 = 0.42 s later than one 450 away. The recorded 1.0.0.132 servers flew them at 2200 (534 of 534 waves): 0.2 s later.
     [Check("spells.line-missile-with-a-fixed-travel-time-flies-its-range-in-that-time")]
     public static void LineMissileFixedTravelTime()
     {
@@ -157,7 +157,8 @@ public static class ConeTargeterChecks
         }
         var far = HitAfterCast(900.0);
         var near = HitAfterCast(450.0);
-        TestAssert.Near(450.0 / 1075.0, far - near, 0.05, $"the waves fly 1075 a second (900 away {far:0.000} s, 450 away {near:0.000} s)");
+        var speed = TestLine.Patch132 ? 2200.0 : 1075.0;
+        TestAssert.Near(450.0 / speed, far - near, 0.05, $"the waves fly {speed} a second (900 away {far:0.000} s, 450 away {near:0.000} s)");
     }
 
     // Batch 331: the drag-line range test checks the drag's start point (mDragStartPos, the point its Update

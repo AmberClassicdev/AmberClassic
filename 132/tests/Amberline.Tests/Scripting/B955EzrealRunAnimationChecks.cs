@@ -49,6 +49,32 @@ public static class B955EzrealRunAnimationChecks
         TestAssert.True(failures.Count == 0, string.Join(" | ", failures));
     }
 
+    /// <summary>
+    /// The shipped SejuaniRunSpeed: Run3 from 405 speed, Run2 from 355, her own Run below. The recorded 1.0.0.132 games change at the same
+    /// speeds (99 of her games, 22 December 2026).
+    /// </summary>
+    [Check("scripting.sejuani-run-clip-follows-her-speed")]
+    public static void SejuaniRunClipFollowsHerSpeed()
+    {
+        using var match = new Match("Sejuani");
+        var wire = Observe(match, Team.Order, match.Hero);
+        match.Advance(1.0);
+        var baseSpeed = match.Hero.Speed;
+        TestAssert.True(baseSpeed < 355.0, $"her own speed {baseSpeed} is below 355");
+        foreach (var (speed, expected) in new[] { (360.0, "run>Run2"), (410.0, "run>Run3"), (360.0, "run>Run2"), (baseSpeed, "") })
+        {
+            var before = wire.Packets.Count;
+            match.Module.Buffs!.RemoveAll(match.Hero, "Haste", null);
+            if (speed > baseSpeed)
+                match.Module.Buffs!.Add(new BbBuffRequest(match.Hero, match.Hero, "Haste", (int)BbBuffAddType.BUFF_REPLACE_EXISTING,
+                    (int)BbBuffType.BUFF_Haste, 1, 25000.0, 0.0, false, new BbTable { ["MoveSpeedMod"] = speed / baseSpeed - 1.0 }));
+            match.Advance(1.0);
+            TestAssert.Near(speed, match.Hero.Speed, 1.0, "the speed under test");
+            TestAssert.Equal(expected, string.Join(",", match.Hero.ScriptAnimationOverrides.Select(pair => $"{pair.Key}>{pair.Value}")), $"at {speed}");
+            TestAssert.Equal(expected, Overrides(wire, match.Hero, before), $"the last 0x6F at {speed}");
+        }
+    }
+
     /// <summary>The override pairs of the last 0x6F the observer got for <paramref name="unit"/> since packet <paramref name="from"/>.</summary>
     private static string Overrides(WireCapture wire, Entity unit, int from)
     {

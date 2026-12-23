@@ -136,6 +136,32 @@ public static class HeroAttackTimings
         return (period, period * Math.Max(0.0, BaseCastFraction + castOffset));
     }
 
+    /// <summary>
+    /// The flight speed of one swing of <paramref name="hero"/> in attack <paramref name="slot"/>: a crit flies at the MissileSpeed of its own
+    /// attack spell. Of the 1.0.0.132 records only Graves's differs from his base attack (GravesCritAttack 3400, GravesBasicAttack 3000).
+    /// Recorded 1.0.0.132 games (22 December 2026): his crits land 15.7 ms (+-4.8, 208 pairs of neighbouring swings on one target) sooner than
+    /// his other attacks, those of the marksmen whose two speeds are equal no sooner (Vayne -2.1 +-4.3, Ashe 3.5, Tristana 1.5). A speed that a
+    /// script set, a scripted attack or a pushed character's attacks keep <see cref="Entity.MissileSpeed"/>.
+    /// </summary>
+    public static double MissileSpeedForSwing(Entity hero, GameData gameData, int slot)
+    {
+        ArgumentNullException.ThrowIfNull(hero);
+        ArgumentNullException.ThrowIfNull(gameData);
+        if (hero.UnitType != UnitType.Hero || slot != CritSlot || Combat.CombatRules.HasAttackOverride(hero) ||
+            hero.ScriptCharacterData is { OverrideSpells: true }) return hero.MissileSpeed;
+        var attack = hero.ChampionName + "BasicAttack";
+        if (!gameData.HasSpell(attack)) return hero.MissileSpeed;
+        var normal = Flight(gameData.Spell(attack));
+        if (normal <= 0.0 || hero.MissileSpeed != normal) return hero.MissileSpeed;
+        var crit = gameData.Champion(hero.ChampionName).Raw.TryGetValue(InibinReader.KeyHash("Data*CritAttack"), out var value) &&
+            value.Kind == InibinValueKind.String ? value.AsString() : hero.ChampionName + "CritAttack";
+        return gameData.HasSpell(crit) && Flight(gameData.Spell(crit)) is > 0.0 and var speed ? speed : hero.MissileSpeed;
+    }
+
+    private const int CritSlot = 4;
+
+    private static double Flight(SpellData spell) => BbChampionModule.CastType(spell) is 1 or 2 or 3 ? spell.MissileSpeed : 0.0;
+
     // The client's float getter (a boolean or text value is a present number); absent, the base attack's value.
     private static float SlotNumber(InibinData data, string key, float fallback)
         => data.TryGetValue(InibinReader.KeyHash("Data*" + key), out var value) &&
