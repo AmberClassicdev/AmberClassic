@@ -34,8 +34,7 @@ public static partial class GameMaps
     /// (<see cref="TwistedTreeline2012"/>), but the 1.0.0.150 client still ships the whole of LEVELS/Map4 (scene, textures, minimap,
     /// scripts) and the Twisted* monsters, and AIR 1.70 keeps its name, description and picture (map_displayname_4, map_4).
     /// NOT RETAIL (Amber Classic, owner's request of 20 December 2026: "une option pour lancer l'ancienne TT"): this line plays it, from
-    /// the custom game's pick-type list (AirGameDtos.OldTreelineConfigId on the Twisted Treeline tile; AIR 1.70's map picker has no region
-    /// for map 4). Retail 1.0.0.150 offered it nowhere.
+    /// a tile of its own in the custom game window since 23 December 2026 (PlatformStoreCalendar.OpenMapIds). Retail 1.0.0.150 offered it nowhere.
     /// </summary>
     public const int TwistedTreeline = 4;
 
