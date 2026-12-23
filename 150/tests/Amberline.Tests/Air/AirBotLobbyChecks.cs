@@ -187,6 +187,65 @@ public static class AirBotLobbyChecks
     }
 
     /// <summary>
+    /// NOT RETAIL (owner, 23 December 2026: bots can be added in any custom game, the "[bots]" name aside): on every custom map and with every pick
+    /// type, the owner's own bots fill the lobby one by one, one is taken out again, and the game that starts seats them all.
+    /// </summary>
+    [Check("server.air-bot-lobby-by-hand-on-every-map")]
+    public static void BotsAreAddedByHandInEveryCustomGame() => ByHandAsync().GetAwaiter().GetResult();
+
+    private static async Task ByHandAsync()
+    {
+        var root = TemporaryDirectory("league-air-bot-by-hand");
+        try
+        {
+            using var accounts = new PlatformAccounts(Path.Combine(root, "accounts"));
+            await using var manager = NonLaunchingManager(root);
+            var clock = new ManualClock();
+            var games = new PlatformGames(accounts, manager, "127.0.0.1", clock);
+            games.Push = (_, _) => { };
+            var folder = Path.Combine(root, "games");
+            var types = new[] { AirGameDtos.BlindPickConfigId, AirGameDtos.DraftConfigId, AirGameDtos.AllRandomConfigId };
+            var cases = PlatformStoreCalendar.OpenMapIds.SelectMany(map => types.Select(type => (Map: map, Type: type)))
+                .Append((Map: PlatformStoreCalendar.TwistedTreelineMapId, Type: AirGameDtos.OldTreelineConfigId)).ToArray();
+            TestAssert.True(new[] { 1, 7, 8, 10 }.All(map => cases.Any(c => c.Map == map)), "the four stock maps are offered");
+            var number = 0;
+            foreach (var (map, type) in cases)
+            {
+                var what = $"map {map}, pick type {type}";
+                var owner = accounts.RegisterPublic($"byhand{number}", "testing-password", $"By Hand {number++}");
+                var size = PlatformStoreCalendar.MaxSlotsOf(map);
+                var lobby = Id(games.Create(owner, $"By hand {map} {type}", "", map, size, type, GameMaps.ModeOf(map), "NONE"));
+                var order = Roster.Take(size / 2 - 1).ToArray();
+                var chaos = Roster.Skip(5).Take(size / 2).ToArray();
+                foreach (var champion in order) games.AddBot(owner.Id, champion, Team.Order, 0);
+                foreach (var champion in chaos) games.AddBot(owner.Id, champion, Team.Chaos, 0);
+                games.RemoveBot(owner.Id, chaos[0], Team.Chaos);
+                TestAssert.Equal(size - 1, Occupants((AsObject)games.Get(owner.Id, lobby)), $"{what}: a bot is taken out");
+                games.AddBot(owner.Id, chaos[0], Team.Chaos, 0);
+                TestAssert.Equal(size, Occupants((AsObject)games.Get(owner.Id, lobby)), $"{what}: every seat is taken");
+                games.Start(owner.Id, lobby, (long)(double)((AsObject)games.Get(owner.Id, lobby))["optimisticLock"]);
+                if (type != AirGameDtos.AllRandomConfigId)
+                {
+                    games.Pick(owner.Id, AirGameDtos.ChampionNames.First(pair => pair.Value == "Ashe").Key);
+                    games.LockIn(owner.Id);
+                }
+                TestAssert.Equal("POST_CHAMP_SELECT", ((AsObject)games.Get(owner.Id, lobby))["gameState"], what);
+                var before = Directory.Exists(folder) ? Directory.GetDirectories(folder) : [];
+                clock.Now = clock.Now.AddMinutes(2);
+                games.Tick();
+                var roster = MatchRoster.Read(Path.Combine(Directory.GetDirectories(folder).Except(before).Single(), "roster.json"));
+                TestAssert.Equal(size, roster.Count(), $"{what}: the game seats the whole lobby");
+                TestAssert.Equal(size - 1, roster.Count(seat => seat.IsBot), $"{what}: every seat but the owner's is a bot");
+                // All Random draws the bots' champions too, as before; every other pick type keeps the ones the owner chose.
+                if (type != AirGameDtos.AllRandomConfigId)
+                    TestAssert.Equal(string.Join(",", order.Concat(chaos).Select(id => AirGameDtos.ChampionNames[id]).Order(StringComparer.Ordinal)),
+                        string.Join(",", roster.Where(seat => seat.IsBot).Select(seat => seat.Champion).Order(StringComparer.Ordinal)), $"{what}: the chosen champions");
+            }
+        }
+        finally { DeleteDirectory(root); }
+    }
+
+    /// <summary>
     /// NOT RETAIL (owner, 22 December 2026: "junglers picked on Summoner's Rift, not four mages, a viable composition"): the bots a "[bots]"
     /// Rift game and Co-op seat make a team, follow what the people lock in, leave a bot the owner chose alone, and reach the game with Smite
     /// on the jungler alone.
