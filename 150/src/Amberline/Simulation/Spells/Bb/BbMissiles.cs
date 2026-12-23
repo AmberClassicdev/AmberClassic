@@ -152,6 +152,7 @@ internal sealed class BbMissileFlight
         Position = at;
         _host.Router.Missiles.Add(this);
         _host.Router.RunLaunchMissile(this, target);
+        _host.Spells.ItemScripts?.OnMissileLaunched(this, _host, target);
     }
 
     /// <summary>
