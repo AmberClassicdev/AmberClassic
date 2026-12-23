@@ -127,7 +127,7 @@ function Get-Student95([int] $Freedom) {
 # Score of A against B. The unit is a pair (same draw, sides swapped), so that a strong team or side cancels out. A game not
 # over at the time limit counts half for each. Below 12 pairs, or while the margin includes 50 %, nothing is concluded.
 function Get-Summary($Games, [string] $NameA, [string] $NameB) {
-    $Games = @($Games)
+    $Games = @($Games | Where-Object { $_ })   # no game yet reads as $null, not as one game
     $good = @($Games | Where-Object { $_.Outcome -ne 'crash' })
     $pairs = @($good | Group-Object Seed | Where-Object { $_.Count -eq 2 } | ForEach-Object {
         ($_.Group | ForEach-Object { if ($null -eq $_.AWon) { 0.5 } elseif ($_.AWon) { 1.0 } else { 0.0 } } | Measure-Object -Average).Average
