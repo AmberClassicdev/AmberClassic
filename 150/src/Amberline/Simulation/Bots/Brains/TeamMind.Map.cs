@@ -525,7 +525,7 @@ public sealed partial class TeamMind
             // It is weighed against those who can be there as it begins or soon after. A siege lasts half a minute, in which anyone in sight at the far end
             // of the map could walk there: he was counted as five seconds late, so that each one sighted or lost turned the plan. Of 372 attacks that came to
             // nothing in 14 games, 221 were given up on the way and 56 by a team two more than theirs at the turret. The others are weighed when they come.
-            if (_steady && Closes)
+            if (_steady && Closes || _holds)
             {
                 answers = answers.Where(a => a.Eta <= arrive + Soon).ToList();
                 (them, maybe) = (Of(false), Of(true));
@@ -547,7 +547,7 @@ public sealed partial class TeamMind
             var alone = going.Count < (Laning ? 1 : 2) && Lead < 2 && heroes > 0 && !finish && !end;
             // Between two waves a siege begun waits out of the turret's reach: its shots are no loss, nor a reason to go elsewhere. Counted whole
             // against them each time a wave died, they turned a team of five from a turret to the next lane and back three times in fifteen seconds.
-            var kept = _steady && s.Id == _press && o.Time < _pressUntil;
+            var kept = (_steady || _holds) && s.Id == _press && o.Time < _pressUntil;
             covered |= kept && (wave.Count >= 2 && wave.Eta < 25.0 || bare < 1e5);
             // The wave bears the turret's shots until a hero strikes a hero.
             if (s.Kind == UnitKind.Turret) them.Add(Turret(s) with { Weight = covered ? 0.4 : 1.0 });
@@ -586,7 +586,7 @@ public sealed partial class TeamMind
             else if (!sure && !passing) continue;
             // The structure it is already at is finished before another is looked at: a team two steps from a turret with thirteen minions turned
             // to the middle and back within thirty seconds, and took neither.
-            var score = Worth(s, lane.Next.Kind == UnitKind.Turret && Along(lane.Route, s.Position) > 0.75) / (done + 12.0) * (s.Id == _press ? arrive < 5.0 && _siege < 0 ? 3.0 : _steady ? 2.5 : 1.6
+            var score = Worth(s, lane.Next.Kind == UnitKind.Turret && Along(lane.Route, s.Position) > 0.75) / (done + 12.0) * (s.Id == _press ? arrive < 5.0 && (_siege < 0 || _holds) ? 3.0 : _steady || _holds ? 2.5 : 1.6
                 // One down, the next of its lane is the same siege.
                 : _siege < 0 && lane.Id == _pressLane && o.Time < _pressUntil + 8.0 && arrive < 10.0 ? 2.0
                 // And one it already stands at is worth more than its time says: nobody has to walk.
@@ -608,9 +608,9 @@ public sealed partial class TeamMind
     private void GoPress(Observation o, UnitView best, int bestLane, List<UnitView> team, bool baron, List<LaneNow> lanes, Dictionary<uint, Orders> orders,
         HashSet<uint> free)
     {
+        if (best.Id != _press) _pressSure = o.Time;
         if (_steady)
         {
-            if (best.Id != _press) _pressSure = o.Time;
             // The others make for the same lane.
             if (_groupLane != bestLane) (_groupLane, _groupSince) = (bestLane, o.Time);
         }
@@ -637,7 +637,7 @@ public sealed partial class TeamMind
         }
     }
 
-    private bool On(UnitView u, Errand kind, uint target) => _steady && OrdersOf(u.Id) is var order && order.Kind == kind && order.Target == target;
+    private bool On(UnitView u, Errand kind, uint target) => (_steady || _holds) && OrdersOf(u.Id) is var order && order.Kind == kind && order.Target == target;
 
     /// <summary>The one who holds a side lane's waves keeps to them, unless the siege is by him or the enemy is short of heroes.</summary>
     private bool Aside(UnitView u, double eta, int lane, bool open) => _steady && !open && Lead <= 0 && eta > 6.0 && OrdersOf(u.Id) is { Kind: Errand.Lane, Why: "side" } side &&
