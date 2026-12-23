@@ -77,6 +77,14 @@ public static partial class BrainChecks
         TestAssert.Equal("gank", Plays(600, ganks: true), "two on one hurt hero");
         TestAssert.Equal("jungle", Plays(600, ganks: false), "without the rule its camps come first");
         TestAssert.Equal("jungle", Plays(9000, ganks: true), "two on one they cannot beat");
+        // The laners hear of it as long as it lasts, not only as it starts.
+        var told = Seen(600, 400.0);
+        var ganker = new UtilityBrain(0, BotTuning.Hard with { FullClear = false, Human = false });
+        Run(ganker, told);
+        told.Time += 1.0;
+        told.Mind!.See(told);
+        Run(ganker, told);
+        TestAssert.True(ganker.Events.Any(e => e is { Kind: "gank", Enemy: 77 } && e.Until > told.Time), "a second word a second later");
         // Asked for during its first full clear: the same fights.
         string Asked(double prey, int level)
         {
