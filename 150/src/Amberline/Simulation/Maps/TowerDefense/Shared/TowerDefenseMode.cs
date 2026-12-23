@@ -1,0 +1,187 @@
+using Amberline.Core;
+using Amberline.Network.Protocol;
+using Amberline.Network.Replication;
+using Amberline.Simulation.Combat;
+
+namespace Amberline.Simulation.Maps.TowerDefense;
+
+/// <summary>
+/// NOT RETAIL, personal project: the tower defense mode, switched on by AMBERLINE_TD=1 on a map that ships a TowerDefense.txt. It walks the
+/// enemies along their lane, keeps the gold and the events, and runs the modules (rules, towers, champion); see INTERFACES.md.
+/// </summary>
+internal sealed class TowerDefenseMode : ITowerDefenseGame
+{
+    /// <summary>How close to the end of its lane an enemy has got through.</summary>
+    private const double LeakDistance = 150.0;
+    /// <summary>A stopped enemy (stun, knock-back) is sent on its way again after this many seconds.</summary>
+    private const double ResumeDelay = 0.25;
+
+    private readonly IReadOnlyList<ITowerDefenseModule> _modules;
+    private readonly List<TowerDefenseEnemy> _enemies = [];
+    private readonly Dictionary<uint, TowerDefenseEnemy> _byUnit = [];
+    private readonly Dictionary<uint, double> _stopped = [];
+    private readonly HashSet<Entity> _towers = [];
+    private readonly Dictionary<int, (string Title, string Detail)> _lines = [];
+    private readonly double _start;
+    private List<TowerDefensePlayer> _players = [];
+    private bool _started;
+
+    public TowerDefenseMode(TowerDefenseEngine engine, TowerDefenseMap map, IReadOnlyList<ITowerDefenseModule> modules, double start = 3.0)
+    {
+        (Engine, Map, _modules, _start) = (engine, map, modules, start);
+        var died = engine.Combat.UnitDied;
+        engine.Combat.UnitDied = (unit, killer) => { died?.Invoke(unit, killer); OnDied(unit, killer); };
+        var dealt = engine.Combat.DamageDealt;
+        engine.Combat.DamageDealt = (source, target, amount, kind, time) => { dealt?.Invoke(source, target, amount, kind, time); OnDamaged(source, target, amount); };
+    }
+
+    public static bool Enabled => Environment.GetEnvironmentVariable("AMBERLINE_TD") == "1";
+
+    public TowerDefenseEngine Engine { get; }
+    public TowerDefenseMap Map { get; }
+    public double Now { get; private set; }
+    public IReadOnlyList<TowerDefensePlayer> Players => _players;
+    public IReadOnlyList<TowerDefenseEnemy> Enemies => _enemies;
+    public ICollection<Entity> Towers => _towers;
+
+    public event Action<int>? WaveStarted;
+    public event Action<int>? WaveEnded;
+    public event Action<bool>? GameEnded;
+    public event Action<TowerDefenseEnemy, Entity?>? EnemyKilled;
+    public event Action<TowerDefenseEnemy>? EnemyLeaked;
+    public event Action<TowerDefenseEnemy, Entity, double, TowerDefenseSource>? EnemyDamaged;
+
+    public void RaiseWaveStarted(int wave) => WaveStarted?.Invoke(wave);
+    public void RaiseWaveEnded(int wave) => WaveEnded?.Invoke(wave);
+    public void RaiseGameEnded(bool won) => GameEnded?.Invoke(won);
+
+    public void Tick(double now)
+    {
+        Now = now;
+        if (!Engine.Units.IsBound || now < _start) return;
+        if (!_started) Start();
+        Walk();
+        foreach (var module in _modules) module.Tick(now);
+    }
+
+    private void Start()
+    {
+        _started = true;
+        _players = Engine.World.Heroes().Where(hero => hero.OwnerNetId == 0)
+            .Select((hero, index) => new TowerDefensePlayer(index, index % Map.Lanes.Count, hero)).ToList();
+        // The whole map stays in sight: a tower defense hides nothing.
+        Engine.World.AddTimedVisionBubble(Team.Order, new Position2(6477, 6424), 20000, 25000, revealStealth: true);
+        foreach (var module in _modules) module.Start(this);
+        Engine.Log?.Write("GAMEPLAY", "INFO", "td.start", new Dictionary<string, object?> { ["players"] = _players.Count, ["lanes"] = Map.Lanes.Count });
+    }
+
+    /// <summary>Moves the enemies' progress on, sends stopped ones back on their way and takes out those that got through.</summary>
+    private void Walk()
+    {
+        for (var index = _enemies.Count - 1; index >= 0; index--)
+        {
+            // A leak's listeners may spawn or kill others.
+            if (index >= _enemies.Count) continue;
+            var enemy = _enemies[index];
+            var lane = Map.Lanes[enemy.Spawn.Lane];
+            enemy.Progress = lane.Progress(enemy.Unit.Position, enemy.Progress);
+            if (enemy.Progress >= lane.Total - LeakDistance)
+            {
+                Forget(enemy);
+                Engine.Combat.Kill(enemy.Unit);
+                EnemyLeaked?.Invoke(enemy);
+                continue;
+            }
+            if (enemy.Unit.Waypoints.Count > 0) _stopped.Remove(enemy.Unit.NetId);
+            else if (!_stopped.TryGetValue(enemy.Unit.NetId, out var since)) _stopped[enemy.Unit.NetId] = Now;
+            else if (Now - since >= ResumeDelay)
+            {
+                _stopped.Remove(enemy.Unit.NetId);
+                Send(enemy);
+            }
+        }
+        _enemies.Sort((a, b) => Share(b).CompareTo(Share(a)));
+    }
+
+    private double Share(TowerDefenseEnemy enemy) => enemy.Progress / Map.Lanes[enemy.Spawn.Lane].Total;
+
+    public TowerDefenseEnemy? Spawn(TowerDefenseSpawn spawn)
+    {
+        var lane = Map.Lanes[spawn.Lane];
+        if (Engine.Units.SpawnEncounterUnit(spawn.Skin, lane.At(spawn.From), Team.Chaos) is not { } unit) return null;
+        unit.MaxHealth = unit.Health = spawn.Health;
+        unit.Speed = spawn.Speed;
+        unit.Armor = spawn.Armor;
+        unit.SpellBlock = spawn.MagicResist;
+        unit.ResistanceBaseline = (spawn.Armor, spawn.MagicResist);
+        Engine.Units.Buffs?.SetSpawnStatuses(unit, [Amberline.Scripting.BuildingBlocks.Runtime.BbSetStatus.SetGhosted]);
+        var enemy = new TowerDefenseEnemy(unit, spawn);
+        _enemies.Add(enemy);
+        _byUnit[unit.NetId] = enemy;
+        Send(enemy);
+        return enemy;
+    }
+
+    private void Send(TowerDefenseEnemy enemy)
+    {
+        var route = Engine.Movement.InstallPath(enemy.Unit, Map.Lanes[enemy.Spawn.Lane].Ahead(enemy.Unit.Position, enemy.Progress));
+        Engine.Send(VisionPackets.WaypointList(enemy.Unit.NetId, route, checked((uint)Engine.World.Clock.SyncId())));
+    }
+
+    private void Forget(TowerDefenseEnemy enemy)
+    {
+        _enemies.Remove(enemy);
+        _byUnit.Remove(enemy.Unit.NetId);
+        _stopped.Remove(enemy.Unit.NetId);
+    }
+
+    private void OnDied(Entity unit, Entity? killer)
+    {
+        if (EnemyOf(unit) is not { } enemy) return;
+        Forget(enemy);
+        EnemyKilled?.Invoke(enemy, killer);
+    }
+
+    private void OnDamaged(Entity source, Entity target, double amount)
+    {
+        if (EnemyDamaged is null || EnemyOf(target) is not { } enemy) return;
+        var owner = source.OwnerNetId != 0 ? Engine.World.Get(source.OwnerNetId) ?? source : source;
+        EnemyDamaged(enemy, owner, amount, _towers.Contains(owner) ? TowerDefenseSource.Tower
+            : PlayerOf(owner) is not null ? TowerDefenseSource.Champion : TowerDefenseSource.Other);
+    }
+
+    public TowerDefenseEnemy? EnemyOf(Entity unit) => _byUnit.GetValueOrDefault(unit.NetId);
+    public TowerDefensePlayer? PlayerOf(Entity unit) => _players.Find(player => ReferenceEquals(player.Champion, unit));
+
+    public double Gold(TowerDefensePlayer player) => player.Champion.Gold;
+
+    public bool TrySpend(TowerDefensePlayer player, double amount)
+    {
+        if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
+        if (player.Champion.Gold < amount) return false;
+        player.Champion.Gold -= amount;
+        Engine.Combat.ReplicateGold(player.Champion);
+        return true;
+    }
+
+    public void Give(TowerDefensePlayer player, double amount, Entity? from = null)
+    {
+        if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
+        Engine.Combat.AwardHeroGold(player.Champion, amount, from);
+    }
+
+    public void ShowLine(int key, string title, string detail = "")
+    {
+        var known = _lines.TryGetValue(key, out var shown);
+        if (known && shown == (title, detail)) return;
+        if (title.Length == 0)
+        {
+            if (!known) return;
+            _lines.Remove(key);
+            Engine.Send(DominionPackets.QuestUpdate(checked((uint)(900 + key)), DominionPackets.PrimaryQuest, DominionPackets.QuestHide, false));
+            return;
+        }
+        _lines[key] = (title, detail);
+        Engine.Send(DominionPackets.QuestUpdate(checked((uint)(900 + key)), DominionPackets.PrimaryQuest, DominionPackets.QuestAdd, false, title, detail, ""));
+    }
+}
