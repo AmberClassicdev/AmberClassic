@@ -39,9 +39,10 @@ public static partial class BrainChecks
             o.Enemies.Add(foe);
             return SelfCast(o, "DianaVortex", 4, foe) is not null;
         }
-        TestAssert.True(Casts(1400), "a champion 400 away is caught");
+        TestAssert.True(Casts(1380), "a champion 380 away is caught");
         TestAssert.False(Casts(1480), "480 away: out of its 450, though within 450 plus its radius");
-        TestAssert.False(Casts(1420, 3000), "420 away and walking out: gone before it lands");
+        TestAssert.False(Casts(1430), "430 away: inside its 450 by too little to count on");
+        TestAssert.False(Casts(1350, 3000), "350 away and walking out: gone before it lands");
         var alone = Rift(hp: 0.9, at: 1000);
         var minion = Minion(300, Team.Chaos, 1100);
         alone.Minions.Add(minion);
