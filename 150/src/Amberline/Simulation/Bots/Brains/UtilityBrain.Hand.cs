@@ -170,7 +170,7 @@ public sealed partial class UtilityBrain
             _clicked = _final = _direct = false;
         }
         _history.Add((o.Time, o.Enemies.Select(Snapshot).ToList()));
-        if (_history.Count > 8) _history.RemoveAt(0);
+        if (_history.Count > (Tuning.Slower > 0.0 ? 12 : 8)) _history.RemoveAt(0);
         var seen = o.Enemies;
         o.Enemies = Perceived(o);
         _wanted.Clear();
@@ -267,6 +267,7 @@ public sealed partial class UtilityBrain
         _reaction = (5 + (int)(Next() % 4)) * HandTick;
         _commit = (7 + (int)(Next() % 6)) * HandTick;
         _scatter = 15.0 + 30.0 * Uniform();
+        if (Tuning.Rework && Tuning.Slower > 0.0) _reaction += Tuning.Slower * Uniform();
     }
 
     private static UnitView Snapshot(UnitView unit)
@@ -295,6 +296,12 @@ public sealed partial class UtilityBrain
             view.Visible = now.Visible;
             view.Targetable = now.Targetable;
             perceived.Add(view);
+        }
+        if (Tuning.Rework)
+        {
+            foreach (var view in perceived) view.SeenAt = old.Time;
+            Glance(o, perceived);
+            Learn(o, perceived);
         }
         return perceived;
     }

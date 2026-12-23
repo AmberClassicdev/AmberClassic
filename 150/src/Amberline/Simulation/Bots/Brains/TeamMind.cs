@@ -62,7 +62,8 @@ public sealed partial class TeamMind(Team team, WalkGrid? walk, BotTuning? tunin
         {
             if (e.Kind != UnitKind.Hero || e.Dead) continue;
             if (!_foes.TryGetValue(e.Id, out var track)) _foes[e.Id] = track = new Track { Last = e };
-            track.Last = e;
+            // One bot's glance at the map does not undo what another has before its eyes.
+            if (track.Dead || e.SeenAt >= track.Last.SeenAt) track.Last = e;
             track.Seen = o.Time;
             track.Dead = false;
         }
@@ -82,6 +83,14 @@ public sealed partial class TeamMind(Team team, WalkGrid? walk, BotTuning? tunin
         var ours = new List<UnitView>(o.Allies.Count + 1) { o.Self.Unit };
         ours.AddRange(o.Allies);
         ours.Sort((a, b) => a.Id.CompareTo(b.Id));
+        var own = o.Enemies;
+        if (_tuning.Rework) o.Enemies = own.Select(e => e.Dead || !_foes.TryGetValue(e.Id, out var track) ? e : track.Last).ToList();
+        try { Read(o, ours); }
+        finally { o.Enemies = own; }
+    }
+
+    private void Read(Observation o, List<UnitView> ours)
+    {
         if (o.Map == GameMaps.Tutorial) ReadBrawl(o, ours);
         else ReadFights(o, ours);
         StrikeFirst(o);

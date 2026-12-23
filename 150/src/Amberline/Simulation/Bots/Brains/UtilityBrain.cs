@@ -739,10 +739,14 @@ public sealed partial class UtilityBrain : IBrain
     private readonly bool[] _upgradeRefused = new bool[4];
 
     /// <param name="seed">Its temper's seed (Sundial: one draw of the game's generator at the brain's making); any fixed value.</param>
-    public UtilityBrain(uint seed = 0, BotTuning? tuning = null)
+    /// <param name="style">The match's draw for its <see cref="Style"/> (default: its seed), and the class of its champion.</param>
+    public UtilityBrain(uint seed = 0, BotTuning? tuning = null, uint? style = null, ChampionClass? kind = null)
     {
         _seed = seed;
         Tuning = tuning ?? BotTuning.Normal;
+        StyleSeed = style ?? seed;
+        Style = BotStyle.For(Tuning, StyleSeed, kind);
+        if (Style is not null) Tuning = Style.Lean(Tuning);
     }
 
     /// <summary>The fight policy's numbers (BotTuning's profile for this seat).</summary>
@@ -2826,6 +2830,7 @@ public sealed partial class UtilityBrain : IBrain
         RageScore(o, ref bestAllin, ref bestTrade);
         _scores[(int)Option.Allin] = bestAllin;
         _scores[(int)Option.Trade] = bestTrade;
+        Taste(o);
 
         var bestPush = 0.0;
         var pushDistance = double.MaxValue;
@@ -5444,7 +5449,7 @@ public sealed partial class UtilityBrain : IBrain
         var dragon = o.DragonCamp >= 0 ? o.DragonCamp : rift && o.Camps.Any(c => c.Index == 6) ? 6 : -1;
         var baron = o.BaronCamp >= 0 ? o.BaronCamp : rift && o.Camps.Any(c => c.Index == 12) ? 12 : -1;
         var objectiveTrip = _camp != 0 || (o.Jungler && o.Monsters.Any(m => StartedBuff(o, m)));
-        if (me.Dead || hp < (objectiveTrip ? 0.3 : 0.45) || _rest != Rest.Lane || o.Self.Buffs.Contains("ExaltedWithBaronNashor") ||
+        if (me.Dead || hp < (objectiveTrip || Called(baron) || Called(dragon) ? 0.3 : 0.45) || _rest != Rest.Lane || o.Self.Buffs.Contains("ExaltedWithBaronNashor") ||
             (dragon < 0 && baron < 0 && !o.Jungler))
         {
             _camp = 0;
@@ -5517,6 +5522,7 @@ public sealed partial class UtilityBrain : IBrain
             // Amber Classic (owner, 18 December 2026: "Renekton calls Dragon, the Dragon was dead"): a Dragon or Baron known to be down
             // (its kill is announced to both teams) is no trip until 30 s before it comes back.
             if (site.DownUntil > o.Time + 30.0) continue;
+            if (Called(objective)) { selected = site; break; }
             var m = Monster(objective);
             if (inPit && (m is null || !Fight(m))) continue;
             var engaged = m is not null && FightingBoss(o, m);
@@ -5622,7 +5628,7 @@ public sealed partial class UtilityBrain : IBrain
                 Say(o, "go-" + _camp, _camp == baron ? "Baron, on se regroupe !" : "Je vais au Dragon, venez",
                     _camp == baron ? "Baron, group up!" : "Going Dragon, come", 90.0);
         }
-        if (unsafeTrip || (!inPit && o.Time - _campSince > TripLimit))
+        if (!Called(_camp) && (unsafeTrip || (!inPit && o.Time - _campSince > TripLimit)))
         {
             _retryUntil[_camp] = o.Time + PitRetry;
             _camp = 0;

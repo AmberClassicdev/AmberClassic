@@ -20,7 +20,7 @@ public sealed partial class UtilityBrain
     private void MindPlan(Observation o)
     {
         var me = o.Self.Unit;
-        _errand = o.Mind!.OrdersOf(me.Id);
+        _errand = Heard(o, o.Mind!.OrdersOf(me.Id));
         _call = o.Mind.FightOf(me.Id);
         // Weaker teams miss some of their chances (BotTuning.Teamwork), but together: drawn bot by bot, one or two of the five an easy team had
         // sent went to the turret and died there, and as few came to defend. A base that falls brings everybody home at any level.
@@ -101,7 +101,7 @@ public sealed partial class UtilityBrain
         h ^= h >> 15;
         h = unchecked(h * 2654435761u);
         h ^= h >> 13;
-        return _call.Edge + Tuning.FightRead * (2.0 * (h & 0xFFFF) / 65535.0 - 1.0);
+        return _call.Edge + Nerve(o.Time) + Tuning.FightRead * (2.0 * (h & 0xFFFF) / 65535.0 - 1.0);
     }
 
     private static readonly HashSet<string> OwnGuess = new(StringComparer.Ordinal)

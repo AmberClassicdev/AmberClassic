@@ -264,11 +264,15 @@ public sealed partial class TeamMind
             Sweep(o, bots, lanes, orders, free);
         }
         else Hold(o, alive, lanes, orders, free);
-        var pressed = Press(o, fit, lanes, orders, free, out var apply);
-        if (!Boss(o, fit, orders, free, pressed))
+        if (!KeepAim(o, fit, lanes, orders, free))
         {
-            if (_steady && apply is not null) _boss = -1;
-            apply?.Invoke();
+            var pressed = Press(o, fit, lanes, orders, free, out var apply);
+            if (!Boss(o, fit, orders, free, pressed))
+            {
+                if (_steady && apply is not null) _boss = -1;
+                apply?.Invoke();
+            }
+            TakeAim(o, orders);
         }
         if (!Laning) Spread(o, bots, lanes, orders, free);
 
@@ -493,7 +497,7 @@ public sealed partial class TeamMind
         _pressBare = false;
         foreach (var lane in lanes)
         {
-            if (lane.Next is not { } s) continue;
+            if (lane.Next is not { } s || Paused(Errand.Press, s.Id, o.Time)) continue;
             // The open base ends the game: worth coming from farther, and by the middle, the short way, whichever lane opened it (the team
             // walked the whole bottom lane to a nexus its waves were already striking).
             var open = s.RoleLane < 0;
@@ -592,7 +596,7 @@ public sealed partial class TeamMind
                 // And one it already stands at is worth more than its time says: nobody has to walk.
                 : _steady && arrive < 5.0 ? 1.5 : 1.0) * (sure || finish ? 1.0 : part) *
                 // What falls before the first of theirs is back comes before what does not.
-                (_three && Lead > 0 ? done <= Window ? 1.5 : 0.7 : 1.0);
+                (_three && Lead > 0 ? done <= Window ? 1.5 : 0.7 : 1.0) * Leaning(Errand.Press, lane.Id);
             if (score <= bestScore) continue;
             (best, bestLane, bestScore, team, _ending, _pressBare) = (s, lane.Id, score, going.Select(g => g.Unit).ToList(), end, sure && bare < 1e5 && (won || bare <= with + 2.0));
         }
@@ -676,7 +680,7 @@ public sealed partial class TeamMind
         foreach (var camp in o.Camps)
         {
             var baron = camp.Index == o.BaronCamp;
-            if ((!baron && camp.Index != o.DragonCamp) || camp.Index < 0 || camp.DownUntil > o.Time + 5.0 || camp.Monsters.Count == 0) continue;
+            if ((!baron && camp.Index != o.DragonCamp) || camp.Index < 0 || camp.DownUntil > o.Time + 5.0 || camp.Monsters.Count == 0 || Paused(Errand.Boss, (uint)camp.Index, o.Time)) continue;
             // The Treelines' own come up by the map's clock (Vilemaw at ten minutes): no camp is listed with monsters before.
             if (o.Time < (treeline ? 300.0 : baron ? 900.0 : 300.0)) continue;
             var kept = _boss == camp.Index && o.Time < _bossUntil;
@@ -708,7 +712,7 @@ public sealed partial class TeamMind
             var feared = maybe.Count > 0 && Expect(us, them, maybe) < (kept ? -0.4 : nashor ? -0.2 : baron ? 0.2 : -0.2);
             if (feared && !(_steady && kept && o.Time - _bossSure < Grace)) continue;
             if (kept && !feared) _bossSure = o.Time;
-            var score = (nashor ? 8.0 : baron ? 4.0 : 1.1) / (arrive + kill + 12.0) * (!kept ? 1.0 : !_steady ? 1.4 : health < 0.95 * boss.Hp ? 5.0 : 2.5);
+            var score = Leaning(Errand.Boss, -1) * (nashor ? 8.0 : baron ? 4.0 : 1.1) / (arrive + kill + 12.0) * (!kept ? 1.0 : !_steady ? 1.4 : health < 0.95 * boss.Hp ? 5.0 : 2.5);
             if (score <= bestScore) continue;
             (best, bestScore, team) = (camp, score, going.Select(g => g.Unit).ToList());
         }

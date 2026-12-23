@@ -25,10 +25,16 @@ public sealed class FairPlay
 
     private readonly Dictionary<(Team Team, uint Foe), (double Since, double Last)> _inSight = new();
     private readonly HashSet<(ulong Seat, uint Foe, double Since)> _answered = new();
-    private readonly List<double> _reactions = new();
-    private readonly Dictionary<ulong, (int Clicks, double Alive, double Last)> _hands = new();
     private double _lookAt;
-    private int _checked, _known, _struck, _shots, _quick;
+
+    private sealed class Tally
+    {
+        public int Checked, Known, Struck, Shots, Quick;
+        public readonly List<double> Reactions = new();
+        public readonly Dictionary<ulong, (int Clicks, double Alive, double Last)> Hands = new();
+    }
+
+    private readonly Dictionary<Team, Tally> _teams = new();
 
     /// <summary>Twenty times a second: since when each team has had each enemy hero in sight. A blink of less than half a second is no new sight.</summary>
     public void Look(double now, WorldState world, IEnumerable<SessionParticipant> seats, Func<SessionParticipant, Entity, bool> sees)
@@ -47,32 +53,34 @@ public sealed class FairPlay
     /// <summary>One decision: what the brain was shown and what it did.</summary>
     public void Decided(double now, SessionParticipant seat, Entity hero, Observation shown, List<BrainAction> acts, Func<SessionParticipant, Entity, bool> sees)
     {
-        var hand = _hands.GetValueOrDefault(seat.PlayerId, (0, 0.0, now));
-        _hands[seat.PlayerId] = (hand.Item1 + acts.Count(act => act.Kind is not (BrainActionKind.Buy or BrainActionKind.Sell or BrainActionKind.Upgrade or BrainActionKind.Evolve)),
+        if (!_teams.TryGetValue(hero.Team, out var tally)) _teams[hero.Team] = tally = new Tally();
+        var hand = tally.Hands.GetValueOrDefault(seat.PlayerId, (0, 0.0, now));
+        tally.Hands[seat.PlayerId] = (hand.Item1 + acts.Count(act => act.Kind is not (BrainActionKind.Buy or BrainActionKind.Sell or BrainActionKind.Upgrade or BrainActionKind.Evolve)),
             hand.Item2 + (hero.Alive ? now - hand.Item3 : 0.0), now);
-        _shots += shown.ShotsUnseen;
+        tally.Shots += shown.ShotsUnseen;
         foreach (var foe in shown.Enemies)
         {
-            _checked++;
-            if (shown.Source(foe.Id) is { } unit && !sees(seat, unit)) _known++;
+            tally.Checked++;
+            if (shown.Source(foe.Id) is { } unit && !sees(seat, unit)) tally.Known++;
         }
         foreach (var act in acts)
         {
             if (act.Target == 0 || act.Target == hero.NetId || shown.Source(act.Target) is not { } target || target.Team == hero.Team) continue;
             // A structure is known to stand where it stands, seen or not.
-            if (target.Kind is not (EntityKind.Turret or EntityKind.Inhibitor or EntityKind.Nexus) && !sees(seat, target)) _struck++;
+            if (target.Kind is not (EntityKind.Turret or EntityKind.Inhibitor or EntityKind.Nexus) && !sees(seat, target)) tally.Struck++;
             if (target.Kind != EntityKind.Hero || !_inSight.TryGetValue((hero.Team, target.NetId), out var sight) || now - sight.Since > 3.0 ||
                 !_answered.Add((seat.PlayerId, target.NetId, sight.Since))) continue;
-            _reactions.Add(now - sight.Since);
-            if (now - sight.Since < Quickest) _quick++;
+            tally.Reactions.Add(now - sight.Since);
+            if (now - sight.Since < Quickest) tally.Quick++;
         }
     }
 
-    public BrainFairRow Row()
+    /// <summary>The count of each team ("Order", "Chaos"): two versions of the bots may play each other.</summary>
+    public IReadOnlyDictionary<string, BrainFairRow> Rows() => _teams.ToDictionary(pair => pair.Key.ToString(), pair =>
     {
-        var sorted = _reactions.Order().ToList();
-        return new BrainFairRow(_checked, _known, _struck, _shots, _quick, sorted.Count, sorted.Count == 0 ? 0.0 : Math.Round(sorted[0], 3),
+        var (tally, sorted) = (pair.Value, pair.Value.Reactions.Order().ToList());
+        return new BrainFairRow(tally.Checked, tally.Known, tally.Struck, tally.Shots, tally.Quick, sorted.Count, sorted.Count == 0 ? 0.0 : Math.Round(sorted[0], 3),
             sorted.Count == 0 ? 0.0 : Math.Round(sorted[sorted.Count / 2], 3),
-            Math.Round(_hands.Values.Select(hand => 60.0 * hand.Clicks / Math.Max(60.0, hand.Alive)).DefaultIfEmpty(0.0).Max(), 1));
-    }
+            Math.Round(tally.Hands.Values.Select(hand => 60.0 * hand.Clicks / Math.Max(60.0, hand.Alive)).DefaultIfEmpty(0.0).Max(), 1));
+    });
 }

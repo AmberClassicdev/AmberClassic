@@ -27,6 +27,9 @@ public sealed class UnitView
     /// <summary>What an allied brain seat is doing (<see cref="IBrain.Task"/>); for the trace only, empty for everyone else.</summary>
     public string Task = "";
     public uint Id;
+    /// <summary>1.0.0.150 (owner, 23 December 2026): when a bot saw this enemy so, and whether it has weighed what he did to it before (UtilityBrain.Person.cs).</summary>
+    public double SeenAt;
+    public bool Judged;
     public UnitKind Kind = UnitKind.Minion;
     public Team Team = Team.Order;
     public bool Visible = true;
