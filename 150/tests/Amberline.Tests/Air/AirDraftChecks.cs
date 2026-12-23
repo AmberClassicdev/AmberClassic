@@ -57,8 +57,8 @@ public static class AirDraftChecks
             TestAssert.Equal(true, draft["allowTrades"]);
             TestAssert.Equal(true, draft["exclusivePick"]);
             var login = (AsObject)rpc.Route("DraftA", "clientFacadeService", "getLoginDataPacketForUser", [])!;
-            // 1.0.0.150 line: then All Random (4) and, NOT RETAIL, the old Twisted Treeline (40).
-            TestAssert.Equal(new object[] { 1d, 2d, 4d, 40d }, ((ArrayCollection)((AsObject)login["clientSystemStates"])["practiceGameTypeConfigIdList"]).Cast<object>().ToArray(),
+            // 1.0.0.150 line: then All Random (4).
+            TestAssert.Equal(new object[] { 1d, 2d, 4d }, ((ArrayCollection)((AsObject)login["clientSystemStates"])["practiceGameTypeConfigIdList"]).Cast<object>().ToArray(),
                 "the practice list offers blind pick and Draft Mode first");
 
             // The stock create call: [name, mode, map, players, gameTypeIndex, password, spectators].

@@ -175,15 +175,16 @@ public sealed class PlatformStoreCalendar
     /// 1.0.0.150 line: the maps a custom game may be created on, AIR 1.70's custom maps of patch 1.0.0.150, in map id order (the order the
     /// client sorts them in): Summoner's Rift (1), the Proving Grounds' ARAM (7: wiki V1.0.0.141 "Added Proving Grounds into custom game
     /// maps"), The Crystal Scar (8) and the new Twisted Treeline (10: V1.0.0.150 "Twisted Treeline has been remade"). AIR shows a map of its
-    /// MapGeneratedData (1, 2, 4, 7, 8, 10) only when gameMapEnabledDTOList names it (PlatformConfigController.setAvailableMaps), so the
-    /// old Twisted Treeline (4) has no tile of its own; map 3 (the Basic Tutorial's) is no custom map. NOT RETAIL (Amber Classic, owner's
-    /// request of 22 December 2026): Summoner's Rift in autumn (2) and in winter (6). The client has both pictures (ImagePack_misc map_2 and
-    /// map_6) but neither name, and no map 6 in its MapGeneratedData; the player tool adds them before each start (AirRiftMaps). Either is
+    /// MapGeneratedData (1, 2, 4, 7, 8, 10) only when gameMapEnabledDTOList names it (PlatformConfigController.setAvailableMaps);
+    /// map 3 (the Basic Tutorial's) is no custom map. NOT RETAIL (Amber Classic, owner's request of 23 December 2026): the old Twisted
+    /// Treeline (4), whose row, name (map_displayname_4), description and picture (ImagePack_misc map_4) the client still has, and whose
+    /// LEVELS/Map4 the game ships; the lobby's add-bot button on it is the player tool's (AirLobbyBots). NOT RETAIL (owner's request of
+    /// 22 December 2026): Summoner's Rift in autumn (2) and in winter (6). The client has both pictures (ImagePack_misc map_2 and map_6) but neither name, and no map 6 in its MapGeneratedData; the player tool adds them before each start (AirRiftMaps). Either is
     /// offered only when the host's game folder has it (<see cref="RiftScenesDownload"/>). Each queue plays its
     /// own map (<see cref="PlatformGames.Queues"/>), so only custom games pick one.
     /// </summary>
     public static IReadOnlyList<int> OpenMapIds =>
-        [.. new[] { NormalRiftMapId, AutumnRiftMapId, WinterRiftMapId, ProvingGroundsAramMapId, CrystalScarMapId, TwistedTreelineMapId }
+        [.. new[] { NormalRiftMapId, AutumnRiftMapId, OldTwistedTreelineMapId, WinterRiftMapId, ProvingGroundsAramMapId, CrystalScarMapId, TwistedTreelineMapId }
             .Where(map => map is not (AutumnRiftMapId or WinterRiftMapId) || RiftScenesDownload.HasMap(map))];
 
     /// <summary>Summoner's Rift (LEVELS/Map1).</summary>
@@ -204,11 +205,14 @@ public sealed class PlatformStoreCalendar
     /// <summary>The new Twisted Treeline, LEVELS/Map10 (AIR 1.70 GameMap.TWISTED_TREELINE_ID): custom games and the 3v3 queues, CLASSIC.</summary>
     public const int TwistedTreelineMapId = Amberline.Core.GameMaps.TwistedTreeline2012;
 
+    /// <summary>The old Twisted Treeline, LEVELS/Map4 (AIR 1.70 GameMap.TWISTED_TREELINE_OLD_ID; NOT RETAIL here): custom games only, CLASSIC.</summary>
+    public const int OldTwistedTreelineMapId = Amberline.Core.GameMaps.TwistedTreeline;
+
     /// <summary>
     /// The most player slots a custom game on <paramref name="mapId"/> holds, bots included: AIR 1.70's own map sizes (MapGeneratedData
-    /// totalPlayers: six on the Twisted Treeline, ten on the other maps).
+    /// totalPlayers: six on either Twisted Treeline, ten on the other maps).
     /// </summary>
-    public static int MaxSlotsOf(int mapId) => mapId == TwistedTreelineMapId ? 6 : 10;
+    public static int MaxSlotsOf(int mapId) => Amberline.Core.GameMaps.IsTreeline(mapId) ? 6 : 10;
 
     /// <summary>The Crystal Scar, LEVELS/Map8: Dominion, created in custom games in the mode <c>ODIN</c> (batch 443).</summary>
     public const int CrystalScarMapId = Amberline.Core.GameMaps.CrystalScar;
