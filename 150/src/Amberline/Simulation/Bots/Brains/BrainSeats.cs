@@ -1422,6 +1422,10 @@ public sealed class BrainSeats
                 else if (buff.Name == "ZhonyasRingShield") (view.InvulnerableFor, view.Stasis) = (Math.Max(view.InvulnerableFor, buff.ExpiresAt), true);
                 else if (buff.Type == BuffType.Invulnerability || buff.Payload.Invulnerable) view.InvulnerableFor = Math.Max(view.InvulnerableFor, buff.ExpiresAt);
             }
+        else
+            // Of a minion's or a monster's buffs the brain reads only Sonic Wave's mark, which Lee Sin's second Q flies to.
+            foreach (var buff in unit.Buffs)
+                if (buff.Name is "BlindMonkQOne" or "BlindMonkQOneChaos") view.Buffs.Add(buff.Name);
         view.Venom = unit.Kind == EntityKind.Hero ? unit.Buffs.Where(buff => string.Equals(buff.Name, "DeadlyVenom", StringComparison.OrdinalIgnoreCase))
             .Sum(buff => Math.Max(1, buff.Stacks)) : 0;
         view.StormMarks = unit.Kind == EntityKind.Hero ? unit.Buffs.Where(buff => string.Equals(buff.Name, "KennenMarkofStorm", StringComparison.OrdinalIgnoreCase))

@@ -822,6 +822,9 @@ public sealed partial class UtilityBrain : IBrain
         // Amber Classic (bots-report review, 18 December 2026: Sion cast his E 654 times in 22 minutes, game 590): Enrage is a toggle
         // (SpellToggleSlot, its buff named after the script) that costs health on each attack.
         ["Enrage"] = "Enrage",
+        // Owner, 23 December 2026 (spell check of every robot): Blood Scent is a toggle too (BloodScent.luaobj adds or removes
+        // BloodScent_internal); cast as a self buff it went off about as often as on.
+        ["BloodScent"] = "BloodScent_internal",
     };
 
     /// <summary>
@@ -861,6 +864,20 @@ public sealed partial class UtilityBrain : IBrain
                 return;
             }
         }
+        // Locus of Power roots Xerath until it ends or he presses it again: pressed again once no enemy champion is within 1600 for 1 s.
+        if (Tuning.CastSense)
+            foreach (var locus in o.Self.Spells)
+            {
+                if (locus.Name != LocusLeave || !locus.Ready) continue;
+                if (o.Enemies.Any(e => !e.Dead && e.Kind == UnitKind.Hero && Distance(e.Position, me.Position) < 1600.0)) _toggleWanted[LocusLeave] = o.Time;
+                if (o.Time - (_toggleWanted.TryGetValue(LocusLeave, out var seen) ? seen : -100.0) >= 1.0 &&
+                    o.Time - (_toggledAt.TryGetValue(LocusLeave, out var off) ? off : -100.0) >= 1.0)
+                {
+                    _toggledAt[LocusLeave] = o.Time;
+                    acts.Add(BrainAction.Cast(locus.Slot, me.Position, me.Id));
+                    return;
+                }
+            }
         var mana = me.MaxMana > 0.0 ? me.Mana / me.MaxMana : 1.0;
         var hp = me.HealthFraction;
         int Units(double radius) => o.Minions.Count(m => !m.Dead && m.Team != me.Team && Distance(m.Position, me.Position) < radius) +
@@ -882,6 +899,8 @@ public sealed partial class UtilityBrain : IBrain
                     Distance(f.Position, me.Position) <= me.AttackRange + me.Radius + f.Radius + 200.0,
                 "VorpalSpikes" => Hero(900.0) || Units(me.AttackRange + 200.0) >= 1,
                 "MaokaiDrain3" or "MaokaiDrain3Toggle" => mana >= 0.15 && Hero(475.0) && (_option is Option.Allin or Option.Trade || hp < 0.6),
+                // No cost: on once learned, and left on.
+                "BloodScent" => true,
                 "Enrage" => hp >= 0.35 && (Hero(me.AttackRange + 300.0) || Units(me.AttackRange + 150.0) >= 1),
                 _ => false,
             };
@@ -895,6 +914,8 @@ public sealed partial class UtilityBrain : IBrain
             return;
         }
     }
+
+    private const string LocusLeave = "XerathLocusOfPowerToggle";
 
     private double _swainOnSince = -1.0;
 
@@ -3568,6 +3589,11 @@ public sealed partial class UtilityBrain : IBrain
                 if (detonated) return true;
                 continue;
             }
+            if (Resonate(o, s, slot, escaping, acts) is bool resonated)
+            {
+                if (resonated) return true;
+                continue;
+            }
             if (ChargedShot(o, s, slot, focusTarget, acts) is bool released)
             {
                 if (released) return true;
@@ -3869,8 +3895,33 @@ public sealed partial class UtilityBrain : IBrain
     /// Amber Classic (owner, 18 December 2026, the spells-of-that-kind check): a slot a first cast turns into its second cast (the scripts'
     /// BBSetSpell) holds an undo, not a new spell; cast at once it throws the first away. Rammus's DefensiveBallCurlCancel ends his
     /// Defensive Ball Curl: never, it runs out. LeBlanc's leblancslidereturn takes her back to where Distortion began: only on her way
-    /// out (retreating, or under 35% health). Xerath's XerathLocusOfPowerToggle leaves Locus of Power: only with no enemy hero within 1600.
+    /// out (retreating, or under 35% health). Xerath's XerathLocusOfPowerToggle leaves Locus of Power: Toggle's business.
     /// </summary>
+    /// <summary>
+    /// Lee Sin's Resonating Strike flies to what his Sonic Wave marked (BlindMonkQOne, BlindMonkQOneChaos), not while retreating, out of a
+    /// turret, and with no more champions of the other side within 800 than of his within 1000, one over. A marked champion comes first and
+    /// wants over 50% health. A marked monster or minion counts too: in the 150 replays 991 of 1,530 marks were on those, and 75% of them
+    /// were followed (owner, 23 December 2026: every robot understands its spells). Null: not this spell; else whether it was cast.
+    /// </summary>
+    private bool? Resonate(Observation o, SpellView s, int slot, bool escaping, List<BrainAction> acts)
+    {
+        if (!s.Name.Equals("BlindMonkQTwo", StringComparison.OrdinalIgnoreCase)) return null;
+        var me = o.Self.Unit;
+        if (!s.Ready || s.Rank == 0 || o.Time - _slotTried[slot] < 0.5 || o.Time - _slotRefused[slot] < 2.0) return false;
+        static bool Marked(UnitView u) => !u.Dead && (u.Buffs.Contains("BlindMonkQOne") || u.Buffs.Contains("BlindMonkQOneChaos"));
+        bool Into(UnitView u) => !UnderEnemyTurret(o, u.Position, 0.0) &&
+            o.Enemies.Count(e => !e.Dead && e.Kind == UnitKind.Hero && Distance(e.Position, u.Position) < 800.0) <=
+            1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, u.Position) < 1000.0);
+        var hero = o.Enemies.FirstOrDefault(e => e.Kind == UnitKind.Hero && Marked(e));
+        var go = hero is not null ? me.HealthFraction >= 0.5 && Into(hero)
+            : !escaping && o.Monsters.Concat(o.Minions.Where(m => m.Team != me.Team)).Any(u => Marked(u) && Into(u));
+        if (!go) return false;
+        acts.Add(BrainAction.Cast(slot, me.Position, me.Id));
+        _slotTried[slot] = o.Time;
+        Task = $"cast-{slot}";
+        return true;
+    }
+
     private bool RecastNow(Observation o, SpellView s, bool escaping)
     {
         var me = o.Self.Unit;
@@ -3878,13 +3929,11 @@ public sealed partial class UtilityBrain : IBrain
         {
             "defensiveballcurlcancel" => false,
             "leblancslidereturn" => escaping || me.HealthFraction < 0.35,
-            // Lee Sin's Resonating Strike flies to the champion his Sonic Wave marked: only onto one alone (no more of its side within 800
-            // than his) that he can finish or fight (over 50% health), out of a turret.
-            "blindmonkqtwo" => o.Enemies.FirstOrDefault(e => !e.Dead && e.Kind == UnitKind.Hero && e.Buffs.Contains("BlindMonkSonicWave")) is { } marked &&
-                me.HealthFraction >= 0.5 && !UnderEnemyTurret(o, marked.Position, 0.0) &&
-                o.Enemies.Count(e => !e.Dead && e.Kind == UnitKind.Hero && Distance(e.Position, marked.Position) < 800.0) <=
-                1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, marked.Position) < 1000.0),
-            "xerathlocusofpowertoggle" => !o.Enemies.Any(e => !e.Dead && e.Kind == UnitKind.Hero && Distance(e.Position, me.Position) < 1600.0),
+            // Toggle presses Locus of Power, Resonate the Strike.
+            "xerathlocusofpowertoggle" or "blindmonkqtwo" => false,
+            // Owner, 23 December 2026 (spell check of every robot): the second press cuts the spin short. The robots pressed it after
+            // about a second, Judgment half the time and Cyclone most of the time; Riot's players did 26 times in 484 and once in 54.
+            "garenbladestormleave" or "monkeykingspintowinleave" => !Tuning.CastSense,
             _ => true,
         };
     }
@@ -4491,6 +4540,8 @@ public sealed partial class UtilityBrain : IBrain
             case SelfAoe:
                 if (Tuning.CastSense && s.Name.Equals("DianaVortex", StringComparison.OrdinalIgnoreCase))
                     return MoonfallCatches(o) ? BrainAction.Cast(s.Slot, me.Position, me.Id) : null;
+                if (Tuning.CastSense && SelfHitReach.TryGetValue(s.Name, out var hit))
+                    return Reaches(o, target, hit) ? BrainAction.Cast(s.Slot, me.Position, me.Id) : null;
                 var area = SelfAoeReach.TryGetValue(s.Name, out var reach150) ? reach150 : Math.Max(s.Radius, s.Range);
                 return !enemies ? (d <= me.AttackRange + 300.0 ? BrainAction.Cast(s.Slot, me.Position, me.Id) : null)
                     : d <= area + target.Radius ? BrainAction.Cast(s.Slot, me.Position, me.Id) : null;
