@@ -233,6 +233,30 @@ public static class ReplayEffectChecks
             created.Contains(BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[5..]))), "and it runs out on the client's clock");
     }
 
+    // AhriFoxFire's OnBuffDeactivate plays its end sound when the buff's remaining time is under -0.001, that is when it ran out. Replays: 276 of the 282
+    // fox-fires that ran their 5 seconds, 0 of the 2372 whose flames were all spent before.
+    [Check("scripting.replay-fx-ahri-fox-fire-plays-its-end-sound-when-it-runs-out")]
+    public static void FoxFirePlaysItsEndSoundWhenItRunsOut()
+    {
+        foreach (var (distance, count) in new[] { (3000.0, 1), (300.0, 0) })
+        {
+            using var match = new Match("Ahri", foeChampion: "Orianna");
+            match.Runtime.Waves!.AutomaticSpawningEnabled = false;
+            match.Learn(3);
+            match.Refill();
+            match.Foe.Position = match.Hero.Position + new Position2(distance, 0);
+            match.Foe.MaxHealth = match.Foe.Health = 90000;
+            var own = Observe(match, Team.Order, match.Hero);
+            match.Advance(0.2);
+            TestAssert.True(match.Cast(1, match.Hero), "Fox-Fire is cast: " + match.CanCast(1).Reason);
+            match.Advance(6.0);
+            var sounds = own.Packets.Select(item => item.Packet).Where(packet => EffectNamed(packet, "Ahri_foxfire_obd-sound")).ToArray();
+            TestAssert.Equal(count, sounds.Length, $"foe at {distance}: the end sound");
+            foreach (var packet in sounds) TestAssert.Equal(0x20, Flags(packet), "a script's effect");
+            TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
+        }
+    }
+
     // Effects the shipped scripts create and Riot's server never sends: JaxDodger 0 in 2374 casts, voidflash 0 in 1289, KogMawVoidOoze_tar 0 in 503,
     // Leblanc_displacement_blink_target 0 in 749, swain_torment_tar 0 with flags 0x20 in 447 (the default hit pass sends its own, flags 0),
     // xenZiou_battle_cry_weapon_01 0 in 908 of Wukong's Crushing Blows. Xin Zhao's own Battle Cry keeps it.
