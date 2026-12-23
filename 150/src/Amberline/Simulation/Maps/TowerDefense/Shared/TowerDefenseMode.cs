@@ -23,7 +23,9 @@ internal sealed class TowerDefenseMode : ITowerDefenseGame
     private readonly Dictionary<uint, TowerDefenseEnemy> _byUnit = [];
     private readonly Dictionary<uint, double> _stopped = [];
     private readonly HashSet<Entity> _towers = [];
-    private readonly Dictionary<(int Key, int? Player), (uint Quest, string Title, string Detail)> _lines = [];
+    /// <summary>How long a line stays before it changes: the client keeps for good a quest that is hidden while it still comes in.</summary>
+    private const double LineSeconds = 3.0;
+    private readonly Dictionary<(int Key, int? Player), Line> _lines = [];
     private uint _quest = 900;
     private readonly CardDesk _cards;
     private readonly double _start;
@@ -66,6 +68,7 @@ internal sealed class TowerDefenseMode : ITowerDefenseGame
     {
         Now = now;
         if (!Engine.Units.IsBound || now < _start) return;
+        foreach (var line in _lines.Values) Refresh(line);
         if (!_started) Start();
         foreach (var player in _players)
         {
@@ -254,21 +257,35 @@ internal sealed class TowerDefenseMode : ITowerDefenseGame
 
     public void ShowLine(int key, string title, string detail = "", TowerDefensePlayer? only = null)
     {
-        if (_lines.TryGetValue((key, only?.Index), out var shown))
-        {
-            if (shown.Title == title && shown.Detail == detail) return;
-            // The client keeps a quest's first text: a changed line is a new quest in the old one's place.
-            Tell(DominionPackets.QuestUpdate(shown.Quest, DominionPackets.PrimaryQuest, DominionPackets.QuestHide, false));
-            _lines.Remove((key, only?.Index));
-        }
-        if (title.Length == 0) return;
-        _lines[(key, only?.Index)] = (++_quest, title, detail);
-        Tell(DominionPackets.QuestUpdate(_quest, DominionPackets.PrimaryQuest, DominionPackets.QuestAdd, false, title, detail, ""));
+        if (!_lines.TryGetValue((key, only?.Index), out var line)) _lines[(key, only?.Index)] = line = new Line(only);
+        (line.Title, line.Detail) = (title, detail);
+        Refresh(line);
+    }
+
+    private void Refresh(Line line)
+    {
+        if (line.Shown == (line.Title, line.Detail) || line.Quest != 0 && Now < line.Since + LineSeconds) return;
+        // The client keeps a quest's first text: a changed line is a new quest in the old one's place.
+        if (line.Quest != 0) Tell(DominionPackets.QuestUpdate(line.Quest, DominionPackets.PrimaryQuest, DominionPackets.QuestHide, false));
+        line.Shown = (line.Title, line.Detail);
+        line.Since = Now;
+        line.Quest = line.Title.Length == 0 ? 0 : ++_quest;
+        if (line.Quest != 0) Tell(DominionPackets.QuestUpdate(line.Quest, DominionPackets.PrimaryQuest, DominionPackets.QuestAdd, false, line.Title, line.Detail, ""));
 
         void Tell(PlaintextPacket packet)
         {
-            if (only is null) Engine.Send(packet);
-            else Engine.SendTo(only.Champion, packet);
+            if (line.Only is null) Engine.Send(packet);
+            else Engine.SendTo(line.Only.Champion, packet);
         }
+    }
+
+    private sealed class Line(TowerDefensePlayer? only)
+    {
+        public TowerDefensePlayer? Only { get; } = only;
+        public string Title { get; set; } = "";
+        public string Detail { get; set; } = "";
+        public (string Title, string Detail) Shown { get; set; } = ("", "");
+        public uint Quest { get; set; }
+        public double Since { get; set; }
     }
 }
