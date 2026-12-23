@@ -217,8 +217,8 @@ public sealed record BotTuning
 
     /// <summary>
     /// 1.0.0.150 (23 December 2026): five a side on the Crystal Scar. A fight at even strength was mostly poked at or left. It goes
-    /// into one and stays in it longer; a lost one is still left. Against the bots without it: 24 games won and 8 lost, sides swapped. The games are no
-    /// bloodier for it: 1.4 deaths a minute as before, where a game of 1.0.0.152 has 4.4.
+    /// into one and stays in it longer; a lost one is still left. Against the bots without it: 24 games won and 8 lost, sides swapped. The games are hardly
+    /// bloodier for it: 1.55 kills a minute between two such teams, 1.40 before, where a game of 1.0.0.152 has 4.4.
     /// </summary>
     private static BotTuning Firmer(BotTuning tuning) => tuning with { TeamEngage = 0.0, TeamKeep = -0.5, TeamLeave = -0.8, TeamStay = -0.4 };
 
