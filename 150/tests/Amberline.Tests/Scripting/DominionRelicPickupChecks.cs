@@ -559,6 +559,43 @@ public static class DominionRelicPickupChecks
         TestAssert.True(match.Failures.Records.Count == 0, "no capture script raised: " + string.Join("; ", match.Failures.Records));
     }
 
+    /// <summary>
+    /// A health relic's model is an Order cavalry minion, which players must never see. The player report of 23 December 2026 (0.1.30): it stood at
+    /// each pickup. OdinShieldRelicAura's deactivation writes Targetable and Invulnerable back before the damage that kills the relic, and that push
+    /// carried an ActionState without NoRender (0x1003); nothing hid the relic again. In Riot's 1.0.0.151 and 1.0.0.152 replays the word is 0x19003 at
+    /// the creation and no NoRender change follows.
+    /// </summary>
+    [Check("dominion.health-relic-model-is-never-sent-as-drawn", TimeoutSeconds = 300)]
+    public static void HealthRelicModelIsNeverSentAsDrawn()
+    {
+        using var match = StartMatch();
+        var hero = match.Order;
+        var capture = new AnimationCapture();
+        match.Runtime.Delivery.AddObserver(new ReplicationObserver(99, hero.Team, hero.NetId, capture, ready: true));
+        RunTo(match.Runtime, 123.5);
+        var relic = Standing(match, "OdinShieldRelic", "RelicA") ?? throw new InvalidOperationException("no health relic stands at RelicA at 2:03");
+        hero.Health = 200.0;
+        hero.Position = relic.Position;
+        for (var tick = 0; tick < 60; tick++) match.Runtime.Tick(Step);
+        match.Runtime.Delivery.Flush();
+        TestAssert.True(!relic.Alive, "the pickup kills the health relic");
+        var words = capture.Packets.Select(packet => WordOf(packet.Plaintext.Span, relic.NetId)).OfType<uint>().Select(Patch150Wire.ActionState150).ToList();
+        TestAssert.True(words.Count >= 2, $"the client is sent the relic's word at its creation and at its death ({words.Count})");
+        TestAssert.True(words.All(word => (word & 0x18000u) == 0x18000u),
+            "every word the client is sent holds NoRender and ForceRenderParticles: " + string.Join(" ", words.Select(word => word.ToString("X"))));
+        TestAssert.True(match.Failures.Records.Count == 0, "no relic script raised: " + string.Join("; ", match.Failures.Records));
+    }
+
+    // The ActionState (132 layout: set 1, bit 4) of a one-unit replication block (0xCD), or null when the block carries none for the unit.
+    private static uint? WordOf(ReadOnlySpan<byte> packet, uint netId)
+    {
+        if (packet.Length < 19 || packet[0] != 0xCD || packet[9] != 1 || (packet[10] & 0x02) == 0 || (packet[10] & 0x01) != 0 ||
+            BinaryPrimitives.ReadUInt32LittleEndian(packet[11..]) != netId) return null;
+        var mask = BinaryPrimitives.ReadUInt32LittleEndian(packet[15..]);
+        if ((mask & 1u << 4) == 0) return null;
+        return BinaryPrimitives.ReadUInt32LittleEndian(packet[(19 + 4 * System.Numerics.BitOperations.PopCount(mask & 0xFu))..]);
+    }
+
     // The channel's own buff: OdinCaptureChannelBomb's ChannelingStart adds it to the champion (a BBSpellBuffAdd named after the script).
     private static bool Channels(Entity hero) => hero.Buffs.Any(buff => buff.Name == "OdinCaptureChannelBomb");
 
