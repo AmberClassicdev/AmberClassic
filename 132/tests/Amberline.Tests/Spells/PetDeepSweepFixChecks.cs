@@ -184,7 +184,8 @@ public static partial class ChampionLiveRegressionChecks
         foreach (var packet in stats)
             // Batch 52: the minion LOCAL1 block had 21 entries; 132's has 19 (IsTargetable and IsTargetableToTeam left it), so mHPRegenRate
             // is entry 15, 19 + 4 * 15 = byte 79 (126: entry 17, byte 87).
-            TestAssert.Near(.5, BinaryPrimitives.ReadSingleLittleEndian(packet.Plaintext.Span[79..]), 0,
+            // Its value is 0.5 and 0.0015 of the maximum health (2.3 at rank 1).
+            TestAssert.Near(pet.HealthRegen, BinaryPrimitives.ReadSingleLittleEndian(packet.Plaintext.Span[79..]), 1e-4,
                 "ANN-03: first sight and reconnect retain Tibbers' native regeneration");
     }
 

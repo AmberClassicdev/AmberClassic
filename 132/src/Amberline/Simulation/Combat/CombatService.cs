@@ -20,6 +20,48 @@ public sealed partial class CombatService : IEndOfGameEngine
     /// </summary>
     private static double RegenerationFactor(double healing) => healing > 0.0 ? 1.0 : 0.0;
 
+    /// <summary>
+    /// The spawned units that regenerate: every one, at the rate it replicates. Recorded 1.0.0.132 games (136 games, 22 December 2026): the health of
+    /// a wounded Tibbers, voidling, clone, Heimerdinger turret, mushroom, box or revenant rises by 0.96 to 1.0 of its mHPRegenRate. The revenant does
+    /// although its script refuses heals (BuffOnHeal returns 0), so that hook does not stop the regeneration; a unit whose healing is off
+    /// altogether (HealingReceivedMult -1) gets none, as a champion. A camp monster has its own pass (NeutralAiService), and a capture point's
+    /// guardian its tree.
+    /// </summary>
+    private static bool RegeneratesAsSpawnedUnit(Entity entity) =>
+        entity.UnitType == UnitType.Monster && entity.Kind is not (EntityKind.Neutral or EntityKind.Hero) && !entity.ParIsCaptureMeter &&
+        entity.HealthRegen > 0.0 && entity.Health < entity.MaxHealth &&
+        1.0 + entity.Buffs.Where(buff => buff.Payload.Has(BuffPayloadField.HealingReceivedMult))
+            .Sum(buff => buff.Payload.HealingReceivedMult) > 0.0;
+
+    private static double SpawnedUnitRegenerationFactor(Entity entity) => 1.0;
+
+    /// <summary>The step a spawned unit's own pool regeneration runs on, common to the match.</summary>
+    private const double SpawnedPoolStep = 0.5;
+    private long _spawnedPoolSteps;
+
+    /// <summary>
+    /// A spawned unit's own pool regeneration (<see cref="Entity.ManaRegen"/>): Teemo's mushroom, Maokai's sapling and Viktor's storm carry -1 in their
+    /// records and lose 0.5 every half second, their time bar. Recorded 1.0.0.132 games (136 games, 22 December 2026): the losses of all the
+    /// mushrooms and saplings of a game fall on the same half-second clock whenever each was placed (a ward's, which its script takes, follow its own
+    /// placement), and each goes out as the pool alone.
+    /// </summary>
+    private void TickSpawnedPools()
+    {
+        var steps = (long)Math.Floor(_time / SpawnedPoolStep + 1e-9);
+        var elapsed = steps - _spawnedPoolSteps;
+        _spawnedPoolSteps = steps;
+        if (elapsed <= 0) return;
+        foreach (var unit in _world.Entities.Values.Where(entity =>
+                     entity.UnitType == UnitType.Monster && entity.Kind != EntityKind.Neutral && entity.Alive && !entity.ParIsCaptureMeter &&
+                     entity.ManaRegen != 0.0 && entity.MaxMana > 0.0))
+        {
+            var pool = Math.Clamp(unit.Mana + unit.ManaRegen * SpawnedPoolStep * elapsed, 0.0, unit.MaxMana);
+            if (pool == unit.Mana) continue;
+            unit.Mana = pool;
+            if (_transport.IsWireReady(unit)) _transport.SendPool(unit);
+        }
+    }
+
     // Reconstruction: the server removes a dead non-hero unit after this long and sends it as the NpcDie duration; retail's
     // corpse lifetime is not recovered (the client plays the death animation and drops the unit itself).
     public const double CorpseReapSeconds = 8.0;
@@ -1088,6 +1130,7 @@ public sealed partial class CombatService : IEndOfGameEngine
         if (regenerate)
         {
             RegenerateMinionsAndStructures(dt);
+            TickSpawnedPools();
             RegenerateFountainAllies(dt);
         }
         foreach (var turret in _world.Entities.Values.Where(entity => entity.UnitType == UnitType.Turret))

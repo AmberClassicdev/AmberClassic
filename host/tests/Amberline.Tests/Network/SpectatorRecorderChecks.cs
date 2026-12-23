@@ -142,8 +142,11 @@ public static class SpectatorRecorderChecks
                 SpawnPackets.StartGame().Channel), "132.07: StartGame is in the start-up chunk");
             TestAssert.True(startup.All(packet => packet.Time == 0f), "the start-up chunk plays at time 0");
             TestAssert.True(stream.All(packet => packet.Packet[0] != 0xFF), "no batched packet");
+            // A chunk's packets carry their times in whole milliseconds after its first, up to 0.5 ms off (SpectatorChunk), and the next chunk
+            // opens on an exact time: only there may the time read back step back, by that rounding.
             for (var at = 1; at < stream.Count; at++)
-                TestAssert.True(stream[at].Time >= stream[at - 1].Time, $"packet {at}'s time does not go back");
+                TestAssert.True(stream[at].Time >= stream[at - 1].Time - (stream[at].Chunk == stream[at - 1].Chunk ? 0f : 0.00052f),
+                    $"packet {at}'s time does not go back");
 
             var endGame = CombatPackets.EndGame(true);
             var ends = stream.Where(packet => packet.Packet.Length == endGame.Plaintext.Length && packet.Packet[0] == endGame.Plaintext.Span[0] &&

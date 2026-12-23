@@ -291,6 +291,8 @@ public interface ICombatTransport
     /// have no wire.</summary>
     void SendLineMissileHit(Entity attacker, uint attackTargetNetId, uint missileNetId, uint hitNetId) { }
     void SendHealth(Entity target, double health);
+    /// <summary>A spawned unit's pool alone, after a tick of its own regeneration (the 1.0.0.132 line). Offline transports and the 126 line send nothing.</summary>
+    void SendPool(Entity unit) { }
     void SendTurretStats(Entity turret);
     void SendHeroStats(Entity hero);
     void SendDeath(Entity target, uint killerNetId, double durationSeconds, bool becomeZombie = false);

@@ -68,7 +68,6 @@ internal static class BbPetSpawn
             OwnerNetId = owner.NetId,
             Health = data.BaseHp,
             MaxHealth = data.BaseHp,
-            HealthRegen = data.HpRegen,
             AttackDamage = data.BaseDamage + damageBonus,
             Armor = data.Armor,
             SpellBlock = data.SpellBlock,
@@ -88,6 +87,8 @@ internal static class BbPetSpawn
             Visible = true,
             NodeId = 0x40,
         };
+        SpawnedUnitRecord.ApplyHealthRegen(pet, data);
+        SpawnedUnitRecord.ApplyPool(pet, data);
         // The patch-126 CharacterData loader ignores the legacy raw Data*AttackSpeed field and initializes the live multiplier to one. The pet
         // still keeps its own character delay offset.
         UnitAttackTiming.Apply(pet, data);

@@ -46,7 +46,8 @@ internal static class YorickScriptSupport
             OwnerNetId = owner.NetId,
             Health = data.BaseHp,
             MaxHealth = data.BaseHp,
-            HealthRegen = data.HpRegen,
+            // The 1.0.0.132 line's ghouls regenerate nothing, whatever their record says (recorded games; SpawnedUnitRecord).
+            HealthRegen = TestLine.Patch132 ? 0.0 : data.HpRegen,
             Mana = data.NamesParType ? data.BaseMp : 0.0,
             MaxMana = data.NamesParType ? data.BaseMp : 0.0,
             AttackDamage = data.BaseDamage,

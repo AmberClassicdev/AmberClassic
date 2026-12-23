@@ -96,6 +96,9 @@ public sealed class ProtocolCombatTransport : ICombatTransport
             isTurret: target.IsSceneTurret));
     }
 
+    public void SendPool(Entity unit) => Enqueue(CombatPackets.ReplicationPar(unit.NetId, Float(unit.Mana), Float(unit.MaxMana),
+        syncId: _syncIds.Next(unit.NetId)));
+
     public void SendTurretStats(Entity turret)
     {
         // Batch 457: a turret the clients hold as a minion (Entity.ReplicatedAsMinion) has no turret block; a buff that changes its stats sends

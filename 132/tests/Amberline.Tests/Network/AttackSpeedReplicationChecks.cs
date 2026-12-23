@@ -54,6 +54,8 @@ public static partial class ChampionLiveRegressionChecks
             match.Clear();
             var clone = runtime.Clones.Spawn(owner, owner, new Position2(7100, 7000),
                 CloneKind.ShacoClone, owner.MaxHealth / 2, "Hallucinate", 30, "Hallucinate");
+            // The wounded clone would regenerate (SpawnedUnitRegenChecks); this check follows its health through speed changes alone.
+            clone.HealthRegen = 0.0;
             runtime.Delivery.Flush();
             var health = clone.Health;
             var maxHealth = clone.MaxHealth;

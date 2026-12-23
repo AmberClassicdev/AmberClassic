@@ -17,7 +17,7 @@ namespace Amberline.Simulation.Pets;
 /// own services, so it moves heroes and pets that <c>BBApplyFear</c> (the box's wake, later Fiddlesticks' and Nocturne's fears) feared.
 /// </para>
 /// </summary>
-public sealed class ShacoBoxService
+public sealed partial class ShacoBoxService
 {
     private readonly WorldState _world;
     private readonly ISpellEffectSink _effects;
@@ -81,6 +81,7 @@ public sealed class ShacoBoxService
             Visible = false,
             NodeId = 0x40,
         };
+        ApplyLinePool(box, data);
         _world.Register(box);
         _effects.SendMinionSpawn(box, "Jack In The Box", "ShacoBox", ignoreCollision: false);
         box.Created = true;
@@ -88,6 +89,9 @@ public sealed class ShacoBoxService
         _effects.SendStats(box);
         return box;
     }
+
+    /// <summary>The release line's pool of a box (the 1.0.0.126 line gives none: the box keeps 0 of 0).</summary>
+    static partial void ApplyLinePool(Entity box, ChampionData record);
 
     /// <summary>One pulse of the fear walk (see the class summary).</summary>
     public void Tick(double now, double dt) => TickFears(now);

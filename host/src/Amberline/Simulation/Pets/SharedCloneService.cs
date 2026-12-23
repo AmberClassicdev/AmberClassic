@@ -14,15 +14,16 @@ namespace Amberline.Simulation.Pets;
 /// is the shipped <c>Pet.luaobj</c> on <see cref="PetAiService"/>, so this service only builds the
 /// unit and copies the source's combat record onto it.
 /// </summary>
-public sealed class SharedCloneService
+public sealed partial class SharedCloneService
 {
     private readonly WorldState _world;
     private readonly CombatService _combat;
     private readonly ISpellEffectSink _effects;
     private readonly GameData _data;
+    private readonly ItemCatalog? _items;
 
     public SharedCloneService(WorldState world, MovementSystem movement,
-        CombatService combat, ISpellEffectSink effects, GameData? data = null)
+        CombatService combat, ISpellEffectSink effects, GameData? data = null, ItemCatalog? items = null)
     {
         _world = world ?? throw new ArgumentNullException(nameof(world));
         ArgumentNullException.ThrowIfNull(movement);
@@ -31,7 +32,11 @@ public sealed class SharedCloneService
         _combat = combat ?? throw new ArgumentNullException(nameof(combat));
         _effects = effects ?? throw new ArgumentNullException(nameof(effects));
         _data = data ?? GameData.Default;
+        _items = items;
     }
+
+    /// <summary>The release line's health regeneration of a clone (the 1.0.0.126 line gives none: the clone keeps 0).</summary>
+    partial void ApplyLineHealthRegen(Entity clone, Entity source);
 
     public Entity Spawn(Entity owner, Entity source, Position2 position, CloneKind kind,
         double health, string buffName, double duration,
@@ -118,6 +123,7 @@ public sealed class SharedCloneService
         };
         clone.SpellRanks = source.SpellRanks.ToList();
         clone.Inventory = source.Inventory.Select(slot => slot?.Clone()).ToArray();
+        ApplyLineHealthRegen(clone, source);
         _world.Register(clone);
 
         var snapshot = new SpawnPetSnapshot(

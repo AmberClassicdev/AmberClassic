@@ -424,7 +424,18 @@ public sealed partial class Entity
     public double TurretScalingDuration { get; set; }
     public int TurretScalingStacks { get; set; }
     public double TurretLastRegenSend { get; set; } = -1.0;
-    public double HealthRegen { get; set; }
+    /// <summary>
+    /// Health regenerated per second: the unit's own amount plus <see cref="HealthRegenPerMaxHealth"/> of its current maximum health. A write sets the
+    /// whole rate at the present maximum.
+    /// </summary>
+    public double HealthRegen
+    {
+        get => HealthRegenPerMaxHealth == 0.0 ? _healthRegen : _healthRegen + HealthRegenPerMaxHealth * MaxHealth;
+        set => _healthRegen = HealthRegenPerMaxHealth == 0.0 ? value : value - HealthRegenPerMaxHealth * MaxHealth;
+    }
+    private double _healthRegen;
+    /// <summary>The share of the maximum health a unit regenerates per second (its record's <c>Data*BaseFactorHPRegen</c>); 0 unless its spawn sets it.</summary>
+    public double HealthRegenPerMaxHealth { get; set; }
     /// <summary>
     /// <c>SetBuildingHealthRegenEnabled</c>: whether this building regenerates at all. The
     /// end-of-game ceremony switches both HQs off (EndOfGame.txt proto 0.0 pc 0026-0044) — retail

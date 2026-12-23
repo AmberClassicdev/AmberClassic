@@ -1128,7 +1128,7 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         var faces = Flag(call, "FacesTarget", false) && targetObject is not null;
         // Batch 479b (proven in the client: the flags word's 0x100 binds a PARFlexValue to the effect):
         // BindFlexToOwnerPAR (Odin_Prism_Red/Green, the centre crystals' shards) sets it on the wire. The shipped scripts that set it bind the
-        // flex to their owner's PAR, which the wire carries for the unit (ProductionMatchComposition.ReplicatesPar).
+        // flex to their owner's PAR, which the wire carries for the unit (ProductionServices.BuildStats).
         var barePar = Flag(call, "BindFlexToOwnerPAR", false);
         // 1.0.0.132 replays: FollowsGroundTilt is 0x40 (Kog'Maw's ooze 4679, Nocturne's path 13 455, all of them), and FacesTarget sets 0x80 also when
         // the create names no target object (Riven's first two Q detonations, 1362 of 1362).

@@ -114,12 +114,12 @@ public static partial class ChampionLiveRegressionChecks
 
         // Batch 164 dropped the hand-written YorickGhoulService, which left gold and XP at the entity default: the
         // YorickSpectralGhoul record says Data*GoldGivenOnDeath '0' and Data*ExpGivenOnDeath '0', so the generic
-        // BBSpawnMinion path reproduces the 0/0. The same record's Data*BaseStaticHPRegen is 2.00, which the service
-        // never set and the record now wins (the Yorick*Logic buff is the ghoul's own decay on top of it).
+        // BBSpawnMinion path reproduces the 0/0. The same record's Data*BaseStaticHPRegen is 2.00, but the
+        // recorded 1.0.0.132 games replicate 0 for all three ghouls (SpawnedUnitRecord).
         var ghoul = YorickScriptSupport.SpawnUnit(runtime, annie, "Spectral", annie.Position + new Position2(0, 400), combat.CurrentTime);
         TestAssert.Near(0.0, ghoul.GoldReward, 1e-9, "YorickSpectralGhoul GoldGivenOnDeath");
         TestAssert.Near(0.0, ghoul.ExperienceReward, 1e-9, "YorickSpectralGhoul ExpGivenOnDeath");
-        TestAssert.Near(2.0, ghoul.HealthRegen, 1e-9, "YorickSpectralGhoul BaseStaticHPRegen, which the record now sets");
+        TestAssert.Near(0.0, ghoul.HealthRegen, 1e-9, "a ghoul does not regenerate");
         gold = enemy.Gold;
         TestAssert.True(combat.Kill(ghoul, enemy.NetId));
         TestAssert.Near(gold, enemy.Gold, 1e-9, "a ghoul kill pays nothing");

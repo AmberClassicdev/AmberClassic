@@ -220,6 +220,9 @@ internal sealed class ProductionServices
                 entity.NetId, Float(entity.Health), Float(entity.AttackSpeedMod), _sync.Next(entity.NetId)) };
             packets.Add(CombatPackets.MinionMovementSpeed(entity.NetId, Float(entity.Speed),
                 _sync.Next(entity.NetId)));
+            // The pool went on emptying in the fog (the recorded re-entries carry mMP with mHP and the speed).
+            if (entity.MaxMana > 0.0)
+                packets.Add(CombatPackets.ReplicationPar(entity.NetId, Float(entity.Mana), Float(entity.MaxMana), _sync.Next(entity.NetId)));
             // Once the end-game minion phase has latched NoRender, append the narrow
             // ActionState delta so late visibility does not lose the NoRender bit.
             if (entity.NoRender)
@@ -267,11 +270,17 @@ internal sealed class ProductionServices
                 Float(entity.Armor), Float(entity.SpellBlock),
                 attackSpeed, hpRegen, ActionState: combat.ActionState,
                 MagicImmune: combat.MagicImmune, Invulnerable: combat.Invulnerable,
-                // The record's BaseStaticMPRegen as mPARRegenRate (batch 329): the camp spawns set it (0.5), no other spawn does.
+                // The record's BaseStaticMPRegen as mPARRegenRate (batch 329): the camp spawns set it (0.5), and the units scripts spawn
+                // (SpawnedUnitRecord.ApplyPool).
                 ParRegen: Float(entity.ManaRegen),
+                // Every unit's PAR pool goes out as it is, as in the recorded 1.0.0.132 games (136 games, 22 December 2026: a ward's 180 of 180
+                // and down by 1 a second, a mushroom's 600, a box's 60, a trap's 500; lane minions, camp monsters, turrets and ghouls have none, 0
+                // of 0). Before, only the clones', the capture guardian's and the centre crystals' did, so a ward's time bar was empty. A change
+                // goes out through this block (every BBIncPAR pushes it, BbNativeHandlers.IncPar; the client store keeps the fields that
+                // moved), through SendPool (CombatService.TickSpawnedPools), or from the guardian's tree (BehaviorLeaves.CapturePointSetValue).
                 // Batch 493e: the guardian's pool as it is; the client maps a neutral point's half to an empty ring itself.
-                CurrentMana: ReplicatesPar(entity) ? Float(entity.Mana) : 0.0f,
-                MaxMana: ReplicatesPar(entity) ? Float(entity.MaxMana) : 0.0f,
+                CurrentMana: Float(entity.Mana),
+                MaxMana: Float(entity.MaxMana),
                 // Batch 701: the block every mid-life push sends (a script's permanent stat or render status) carries the unit's own health.
                 CurrentHp: Float(Math.Min(entity.Health, entity.MaxHealth))), _sync.Next(entity.NetId)),
                 // Patch 132: IsTargetable and IsTargetableToTeam go as 0xF4 (126: LOCAL1 bits 7 and 8 of this block).
@@ -291,16 +300,6 @@ internal sealed class ProductionServices
         return [CombatPackets.MinionCombatState(entity.NetId, combat.ActionState, combat.MagicImmune,
             combat.Invulnerable, _sync.Next(entity.NetId)), CombatPackets.UnitTargetableStatus(entity, combat.Targetable != 0)];
     }
-
-    // Batch 479 (Reconstruction): a unit's PAR pool goes out in its minion block. The clones have always sent theirs; the capture point's
-    // guardian sends its too, because the capture ring's fill is its PAR over its max PAR (OdinGuardianBuff and OdinGuardianSuppression
-    // read GetPAR and GetMaxPAR). Batch 479b (Reconstruction): the centre crystals too. Their Odin_Prism shards are bound to their PAR flex
-    // (OdinBombBuff, BindFlexToOwnerPAR), so a crystal with no pool on the wire draws its shards from 0 of 0. Other minions send none, as before.
-    // Batch 512: a guardian's changes go out from its point tree's CapturePoint_SetValue (BehaviorLeaves.CapturePointSetValue, the tree's
-    // progress mapped by the owner); a crystal's through this block, which every BBIncPAR pushes (BbNativeHandlers.IncPar).
-    private static bool ReplicatesPar(Entity entity) =>
-        entity.Kind is EntityKind.ShacoClone or EntityKind.YorickRevenant or EntityKind.ClonePet ||
-        entity.ChampionName is "OdinNeutralGuardian" || entity.ChampionName?.StartsWith("OdinCenterRelic", StringComparison.Ordinal) == true;
 
     // Batch 457: a turret replicated as a minion (Entity.ReplicatedAsMinion) is a minion object on the client and takes the minion blocks.
     private static bool IsGenericMinionStats(Entity entity) =>
