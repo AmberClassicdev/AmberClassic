@@ -255,7 +255,7 @@ public sealed class TdMatch
         seat.Income += send.Income(Wave);
 
         var kind = TdEnemyKinds.Get(send.Kind);
-        double health = TdBalance.WaveHealth(Wave, Difficulty, 1) * send.HealthShare / send.Count;
+        double health = TdBalance.WaveHealth(Wave, Difficulty, 1) * send.HealthShare * kind.HealthFactor / send.Count;
         double bounty = price * TdSend.BountyShare / send.Count;
         var target = fields[1 - player];
         for (int index = 0; index < send.Count; index++)

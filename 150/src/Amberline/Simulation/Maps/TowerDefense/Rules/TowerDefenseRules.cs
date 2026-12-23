@@ -12,6 +12,9 @@ namespace Amberline.Simulation.Maps.TowerDefense.Rules;
 internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
 {
     private const int WaveLine = 1;
+    private const int WarningLine = 2;
+    /// <summary>How many waves ahead the first cloaked enemies are announced: a tower that reveals them is bought or built up in time.</summary>
+    private const int WarningWaves = 3;
     private const double BoxSeconds = 6.0;
     private const double HealSeconds = 1.0;
 
@@ -46,6 +49,7 @@ internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
     private double _last, _nextHeal;
     private double? _boxUntil;
     private int _warned = -1;
+    private int _firstCloaked;
     private TdMatchEnded? _end;
 
     /// <summary>What an enemy is now, a boss's phases included: a cloaked one is only for what reveals, a flying one not for ground strikes.</summary>
@@ -58,6 +62,9 @@ internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
         _last = game.Now;
         var difficulty = TdDifficulty.All.FirstOrDefault(each => string.Equals(each.Id.ToString(), Setting("DIFFICULTY"), StringComparison.OrdinalIgnoreCase))
             ?? TdDifficulty.Normal;
+        double ground = TdGround.HealthFactor(game.Map);
+        difficulty = difficulty with { HealthFactor = difficulty.HealthFactor * ground };
+        Log("td.ground", ("factor", Math.Round(ground, 2)));
         var mode = string.Equals(Setting("MODE"), "duel", StringComparison.OrdinalIgnoreCase) ? TdMode.Duel : TdMode.Coop;
         foreach (var player in game.Players)
         {
@@ -67,6 +74,8 @@ internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
 
         _match = new TdMatch(mode, difficulty, game.Players.Count, game.Map.Lanes.Count, this,
             int.TryParse(Setting("WAVE"), out int wave) ? wave : 1);
+        _firstCloaked = Enumerable.Range(1, difficulty.Waves).FirstOrDefault(each =>
+            TdWaves.Groups(each, difficulty, 1).Any(group => TdEnemyKinds.Get(group.Kind).Is(TdTraits.Cloaked)));
         if (mode == TdMode.Duel)
             _menu = new TdSendMenu(game, _match, _match.TrySend);
         game.Engine.PanelHeard += Hear;
@@ -276,6 +285,8 @@ internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
             else if (_match.Wave > 0)
                 _game.ShowLine(WaveLine, WaveName, only: player);
         }
+        _game.ShowLine(WarningLine, _match.Wave < _firstCloaked && _match.Wave >= _firstCloaked - WarningWaves
+            ? $"Vague {_firstCloaked} : ennemis invisibles" : "", "Il faut une tour qui les revele.");
 
         if (_match.SecondsToNextWave is <= 10 && _warned != _match.Wave)
         {
