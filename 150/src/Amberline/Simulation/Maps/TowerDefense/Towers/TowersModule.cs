@@ -87,6 +87,7 @@ internal sealed class TowersModule : ITowerDefenseModule
 
     public Tower? TowerOf(Entity unit) => _byUnit.GetValueOrDefault(unit.NetId);
     public Tower? TowerOf(uint netId) => _byUnit.GetValueOrDefault(netId);
+    public TowerDefensePlayer? OwnerOf(Entity unit) => TowerOf(unit)?.Owner;
 
     /// <summary>Null when a tower of this kind may stand there, else the reason for the player.</summary>
     public string? Refusal(TowerKind kind, Position2 at)

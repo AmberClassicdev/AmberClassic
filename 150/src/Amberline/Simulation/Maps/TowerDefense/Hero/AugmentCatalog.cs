@@ -3,7 +3,7 @@ namespace Amberline.Simulation.Maps.TowerDefense.Hero;
 public enum AugmentTier { Silver, Gold, Violet }
 
 /// <summary>Which champions an augment is offered to.</summary>
-public enum AugmentFor { All, ManaUsers }
+public enum AugmentFor { All, ManaUsers, LongUltimate }
 
 /// <param name="Id">The key its effect is written under.</param>
 /// <param name="Family">Two cards of one draw are never of the same family.</param>
@@ -12,7 +12,7 @@ public sealed record Augment(string Id, AugmentTier Tier, string Family, string 
     public PanelCard Card => new((int)Tier, Icon, Name, Text);
 }
 
-/// <summary>The augments a player may be offered. Texts are the player's; numbers here and in the effects must agree (checked by a test).</summary>
+/// <summary>The augments a player may be offered. Texts are the player's; numbers here and in the effects must agree.</summary>
 public static class AugmentCatalog
 {
     private const string Items = "Items/Icons2D/", Spells = "Spells/Icons2D/";
@@ -60,14 +60,14 @@ public static class AugmentCatalog
         new("giant-slayer", AugmentTier.Gold, "finish", Items + "3153_Blade_of_the_Ruined_King.dds", "Tueur de géants",
             "+35 % de dégâts contre les boss et les gros ennemis."),
         new("grand-finale", AugmentTier.Violet, "ultimate", Items + "3056_Shadows_Ire.dds", "Grand final",
-            "La recharge de ton ultime est réduite de moitié."),
+            "La recharge de ton ultime est réduite de moitié.", AugmentFor.LongUltimate),
         // With the towers.
         new("marked", AugmentTier.Silver, "towers", Spells + "Bowmaster_ArchersMark.dds", "Cible désignée",
             "Les ennemis que tu touches subissent 10 % de dégâts en plus des tours pendant 3 s."),
         new("commander", AugmentTier.Gold, "towers", Items + "3050_Rallying_Banner.dds", "Commandant",
-            "Les tours proches de ton champion attaquent 20 % plus vite."),
+            "Les tours proches de ton champion infligent 20 % de dégâts en plus."),
         new("one-army", AugmentTier.Violet, "towers", Spells + "Summoner_rally.dds", "Un seul front",
-            "Tu gagnes 2 % de dégâts par tour posée, et chaque tour 5 % par augment que tu as."),
+            "+2 % de dégâts pour toi par tour posée (40 % au plus). +5 % pour tes tours par augment que tu as."),
         // Gold.
         new("bounty", AugmentTier.Silver, "gold", Items + "3093_Avarice_Blade.dds", "Chasseur de primes",
             "+20 % d'or sur les ennemis que ton champion tue."),

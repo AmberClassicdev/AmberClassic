@@ -23,7 +23,7 @@ internal sealed class TowerDefenseMode : ITowerDefenseGame
     private readonly Dictionary<uint, TowerDefenseEnemy> _byUnit = [];
     private readonly Dictionary<uint, double> _stopped = [];
     private readonly HashSet<Entity> _towers = [];
-    private readonly Dictionary<int, (uint Quest, string Title, string Detail)> _lines = [];
+    private readonly Dictionary<(int Key, int? Player), (uint Quest, string Title, string Detail)> _lines = [];
     private uint _quest = 900;
     private readonly CardDesk _cards;
     private readonly double _start;
@@ -155,6 +155,7 @@ internal sealed class TowerDefenseMode : ITowerDefenseGame
         unit.Armor = spawn.Armor;
         unit.SpellBlock = spawn.MagicResist;
         unit.ResistanceBaseline = (spawn.Armor, spawn.MagicResist);
+        unit.TakenAsChampion = true;
         Engine.Units.Buffs?.SetSpawnStatuses(unit, [Amberline.Scripting.BuildingBlocks.Runtime.BbSetStatus.SetGhosted]);
         var enemy = new TowerDefenseEnemy(unit, spawn);
         _enemies.Add(enemy);
@@ -213,8 +214,8 @@ internal sealed class TowerDefenseMode : ITowerDefenseGame
         Engine.Combat.AwardHeroGold(player.Champion, amount, from);
     }
 
-    public void Ask(TowerDefensePlayer player, object owner, string title, IReadOnlyList<PanelCard> cards, Action<int> picked) =>
-        _cards.Ask(player.Champion, owner, title, cards, picked);
+    public void Ask(TowerDefensePlayer player, object owner, string title, IReadOnlyList<PanelCard> cards, Action<int> picked, string? button = null) =>
+        _cards.Ask(player.Champion, owner, title, cards, picked, button);
 
     public void Withdraw(TowerDefensePlayer player, object owner) => _cards.Withdraw(player.Champion, owner);
 
@@ -253,15 +254,15 @@ internal sealed class TowerDefenseMode : ITowerDefenseGame
 
     public void ShowLine(int key, string title, string detail = "", TowerDefensePlayer? only = null)
     {
-        if (_lines.TryGetValue(key, out var shown))
+        if (_lines.TryGetValue((key, only?.Index), out var shown))
         {
             if (shown.Title == title && shown.Detail == detail) return;
             // The client keeps a quest's first text: a changed line is a new quest in the old one's place.
             Tell(DominionPackets.QuestUpdate(shown.Quest, DominionPackets.PrimaryQuest, DominionPackets.QuestHide, false));
-            _lines.Remove(key);
+            _lines.Remove((key, only?.Index));
         }
         if (title.Length == 0) return;
-        _lines[key] = (++_quest, title, detail);
+        _lines[(key, only?.Index)] = (++_quest, title, detail);
         Tell(DominionPackets.QuestUpdate(_quest, DominionPackets.PrimaryQuest, DominionPackets.QuestAdd, false, title, detail, ""));
 
         void Tell(PlaintextPacket packet)
