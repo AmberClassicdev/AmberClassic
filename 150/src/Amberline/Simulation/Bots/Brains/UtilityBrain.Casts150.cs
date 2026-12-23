@@ -76,6 +76,24 @@ public sealed partial class UtilityBrain
         return WayOut(o, Math.Clamp(EffectiveRange(s), AimFloor, LongestDash)) is { } way ? BrainAction.Cast(s.Slot, way) : null;
     }
 
+    // ---- Master Yi's Meditate, Diana's Moonfall ----
+
+    // Both are self-casts, which Aim takes for buffs sent with a target in reach: Yi meditated at full health (owner, 23 December 2026:
+    // "Yi (bot) uses his Meditate for no good reason"; Riot's players, 155 casts of 1.0.0.145-154: median 40% health), and Diana cast
+    // Moonfall where it caught no one ("Diana has to learn it is a crowd control"). Meditate is a heal, wanted under HealBelow, on a camp
+    // as in a fight. Moonfall is a pull and a slow: cast only to catch an enemy champion (which also stops a channel, Interrupt).
+
+    /// <summary>DianaVortex.lua reaches 450 centre to centre (its area test adds only the square root of the target's radius). The robot asks for 400:
+    /// it sees a champion a reaction late, and one walking covers some 50 in that time. A walking champion is also read this far ahead.</summary>
+    private const double MoonfallReach = 400.0, MoonfallLead = 0.25;
+
+    private static bool MoonfallCatches(Observation o)
+    {
+        var me = o.Self.Unit;
+        return o.Enemies.Any(e => !e.Dead && e.Kind == UnitKind.Hero && e.Visible && e.Targetable &&
+            Distance(e.Position, me.Position) <= MoonfallReach && Distance(Predict(e, MoonfallLead), me.Position) <= MoonfallReach);
+    }
+
     // ---- Tryndamere under Undying Rage ----
 
     private uint _ragePrey;
