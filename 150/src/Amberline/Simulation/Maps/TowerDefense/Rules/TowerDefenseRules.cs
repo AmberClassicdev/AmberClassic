@@ -5,14 +5,13 @@ using Amberline.Network.Protocol;
 namespace Amberline.Simulation.Maps.TowerDefense.Rules;
 
 /// <summary>
-/// Plays a <see cref="TdMatch"/> in the game: its orders become enemies on the lanes, gold and the lines at the right of the screen, and the
+/// Plays a <see cref="TdMatch"/> in the game: its orders become enemies on the lanes, gold and the status line of each player, and the
 /// deaths and leaks go back to it. AMBERLINE_TD_DIFFICULTY is easy, normal (the default), hard or extreme; AMBERLINE_TD_MODE is coop (the
 /// default) or duel; AMBERLINE_TD_WAVE starts at a later wave, to look at it.
 /// </summary>
 internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
 {
-    private const int WaveLine = 0;
-    private const int LivesLine = 1;
+    private const int WaveLine = 1;
     private const double BoxSeconds = 6.0;
     private const double HealSeconds = 1.0;
 
@@ -43,7 +42,7 @@ internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
     private readonly List<(int Id, TowerDefenseEnemy Enemy, bool Leaked)> _gone = [];
     private ITowerDefenseGame _game = null!;
     private TdMatch _match = null!;
-    private double _last, _nextHeal, _nextLines;
+    private double _last, _nextHeal;
     private double? _boxUntil;
     private int _warned = -1;
 
@@ -126,7 +125,7 @@ internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
     }
 
     /// <summary>
-    /// What a player types in the chat: "!wave" calls the next wave, "!give 2 100" gives player 2 a hundred gold, "!send runners" buys monsters for
+    /// What a player types in the chat: "!wave" (the status line's button too) calls the next wave, or goes on without an end after a victory, "!give 2 100" gives player 2 a hundred gold, "!send runners" buys monsters for
     /// the other side of a duel. A line that asks for something impossible is taken all the same, and changes nothing.
     /// </summary>
     private bool Hear(Entity champion, string line)
@@ -138,7 +137,7 @@ internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
         switch (words)
         {
             case ["!wave"]:
-                done = _match.TryCallWave();
+                done = _match.State == TdMatchState.Won ? _match.ContinueEndless() : _match.TryCallWave();
                 break;
             case ["!give", var to, var amount] when int.TryParse(to, out int seat) && int.TryParse(amount, out int gold):
                 done = seat >= 1 && seat <= _match.Players && _match.TryGive(player.Index, seat - 1, gold);
@@ -180,18 +179,27 @@ internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
             case TdBossPhaseOrder phase when _enemies.TryGetValue(phase.Enemy, out var boss):
                 boss.Unit.Speed = phase.Speed;
                 PhaseTraits.AddOrUpdate(boss, phase.Traits);
+                Log("td.boss-phase", ("kind", boss.Spawn.Kind), ("health", Math.Round(boss.Unit.Health / boss.Unit.MaxHealth, 2)), ("speed", phase.Speed), ("traits", phase.Traits.ToString()));
                 break;
             case TdWaveStarted { Field: 0 } wave:
                 _game.RaiseWaveStarted(wave.Wave);
                 Log("td.wave", ("wave", wave.Wave), ("gold", Math.Floor(Gold(0))), ("lives", _match.Lives(0)));
+                break;
+            case TdLivesChanged lives:
+                // A duel's field is its lane; a coop's lives are common to every lane.
+                for (int lane = 0; lane < _game.Map.Lanes.Count; lane++)
+                {
+                    if (_match.Mode == TdMode.Coop || lane == lives.Field)
+                        _game.ShowNexus(lane, (double)lives.Lives / _match.Difficulty.Lives);
+                }
+
                 break;
             case TdWaveEnded ended:
                 _game.RaiseWaveEnded(ended.Wave);
                 break;
             case TdMatchEnded end:
                 _game.RaiseGameEnded(end.Winner is not null);
-                ShowLives();
-                ShowBox(_match.Mode == TdMode.Duel ? $"Player {end.Winner + 1} wins" : end.Winner is null ? "Defeat" : "Victory", $"Wave {end.Wave}");
+                ShowBox(_match.Mode == TdMode.Duel ? $"Joueur {end.Winner + 1} gagne" : end.Winner is null ? "Perdu" : "Victoire", $"Vague {end.Wave}");
                 Log("td.end", ("wave", end.Wave), ("winner", end.Winner), ("lives", _match.Lives(0)));
                 break;
         }
@@ -246,24 +254,21 @@ internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
     }
 
     /// <summary>
-    /// The wave and the lives stay at the right of the screen; a change there makes the client announce it, so at most one a second. The countdown
-    /// is the box's (<see cref="ShowBox"/>), ten seconds before a wave.
+    /// Each player's status line, the wave at the right of the screen (once a wave: the client announces each change there), and ten seconds
+    /// before a wave the box that tells what comes.
     /// </summary>
     private void ShowState(double now)
     {
-        if (_match.State != TdMatchState.Playing)
-            return;
-        if (now >= _nextLines)
-        {
-            _nextLines = now + 1.0;
-            ShowLives();
+        foreach (var player in _game.Players)
+            _game.ShowStatus(player, Status(player.Index));
+        // That line takes only ASCII.
+        if (_match.Wave > 0)
             _game.ShowLine(WaveLine, WaveName);
-        }
 
         if (_match.SecondsToNextWave is <= 10 && _warned != _match.Wave)
         {
             _warned = _match.Wave;
-            ShowBox($"Wave {_match.Wave + 1} in 10 seconds", string.Join(", ", _match.NextWave.Select(group => group.Kind).Distinct().Select(NameOf)));
+            ShowBox($"Vague {_match.Wave + 1} dans 10 secondes", NextKinds);
         }
 
         if (_boxUntil is { } until && now >= until)
@@ -273,22 +278,37 @@ internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
         }
     }
 
-    private void ShowLives() => _game.ShowLine(LivesLine,
-        _match.Mode == TdMode.Duel ? $"Lives {_match.Lives(0)} - {_match.Lives(1)}" : $"Lives {_match.Lives(0)}");
+    private PanelStatus Status(int player)
+    {
+        int field = _match.FieldOf(player);
+        string lives = _match.Mode == TdMode.Duel ? $"Vies {_match.Lives(field)} (adversaire {_match.Lives(1 - field)})" : $"Vies {_match.Lives(field)}";
+        return _match.State switch
+        {
+            TdMatchState.Won => new PanelStatus($"Victoire, vague {_match.Wave}", lives, Button: "Continuer sans fin"),
+            TdMatchState.Over => new PanelStatus($"Fin, vague {_match.Wave}", lives),
+            _ => new PanelStatus(WaveName, lives, _match.SecondsToNextWave is null ? "" : NextKinds, _match.SecondsToNextWave,
+                _match.CanCallWave ? "Lancer" : ""),
+        };
+    }
 
-    private string WaveName => _match.Wave == 0 ? "Get ready" : _match.Endless ? $"Wave {_match.Wave}" : $"Wave {_match.Wave} / {_match.Difficulty.Waves}";
+    private string WaveName => _match.Wave == 0 ? "Préparation" : _match.Endless ? $"Vague {_match.Wave}" : $"Vague {_match.Wave} / {_match.Difficulty.Waves}";
 
+    /// <summary>A boss first, and three at most: the status line has 128 bytes.</summary>
+    private string NextKinds => string.Join(", ", _match.NextWave.Select(group => TdEnemyKinds.Get(group.Kind)).OrderByDescending(kind => kind.Is(TdTraits.Boss))
+        .Select(kind => NameOf(kind.Id)).Distinct().Take(3));
+
+    /// <summary>Without accents, for the box takes only ASCII.</summary>
     private static string NameOf(string kind) => kind switch
     {
-        TdEnemyKinds.Grunt => "grunts",
-        TdEnemyKinds.Runner => "fast",
-        TdEnemyKinds.Swarmling => "swarm",
-        TdEnemyKinds.Armored => "armored",
-        TdEnemyKinds.Warded => "magic resistant",
-        TdEnemyKinds.Phantom => "invisible",
-        TdEnemyKinds.Flyer => "flying",
-        TdEnemyKinds.Mender => "healers",
-        TdEnemyKinds.Carrier => "carriers",
+        TdEnemyKinds.Grunt => "soldats",
+        TdEnemyKinds.Runner => "rapides",
+        TdEnemyKinds.Swarmling => "essaim",
+        TdEnemyKinds.Armored => "en armure",
+        TdEnemyKinds.Warded => "anti-magie",
+        TdEnemyKinds.Phantom => "invisibles",
+        TdEnemyKinds.Flyer => "volants",
+        TdEnemyKinds.Mender => "soigneurs",
+        TdEnemyKinds.Carrier => "porteurs",
         _ => "BOSS",
     };
 
