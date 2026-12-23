@@ -12,10 +12,10 @@ namespace Amberline.Tests.Network.Neutral;
 
 // Batch 219 (coordinator follow-up) paid a camp's experience through the script's GiveExpToNearHeroesFromNeutral. Batch 771 (1.0.0.132): the
 // Summoner's Rift NeutralMinionDeath no longer calls it, and the kill path pays the monster's own reward (its record's ExpGivenOnDeath and what
-// its scripts added) over 400 units, the killer always included (V1.0.0.130). Each check runs a production match with three Order heroes
+// its scripts added) over 400 units (2000 for the Dragon and the Baron, their records' ExperienceRadius), the killer always included (V1.0.0.130). Each check runs a production match with three Order heroes
 // (near at 250 units from the monster, mid at 500, far at 1500) and one Chaos hero at 1500, then kills every member of the camp type with
 // one hit from the mid hero, outside the 400: the near hero and the killer share the reward (the map's two-recipient share), the far hero
-// gets only the team's global experience (Worm), and the killer the monster's gold (its record's and what BBIncPermanentGoldReward added).
+// gets only the team's global experience (Worm); the Dragon and the Baron reach the far hero too, three recipients. The killer gets the monster's gold (its record's and what BBIncPermanentGoldReward added).
 public static partial class ScriptedCampExperienceChecks
 {
     [Check("neutral.camp-experience.wraith")]
@@ -34,10 +34,37 @@ public static partial class ScriptedCampExperienceChecks
     public static void AncientGolemCampsPayTheirShare() => AssertCampShares("Ancient Golem", 1, 7);
 
     [Check("neutral.camp-experience.dragon")]
-    public static void DragonCampPaysItsShare() => AssertCampShares("Dragon", 6);
+    public static void DragonCampPaysItsShare() => AssertCampShares("Dragon", 2000.0, 6);
 
     [Check("neutral.camp-experience.baron")]
-    public static void BaronCampPaysItsShare() => AssertCampShares("Baron", 12);
+    public static void BaronCampPaysItsShare() => AssertCampShares("Baron", 2000.0, 12);
+
+    /// <summary>
+    /// The Dragon's and the Worm's records give <c>Data*ExperienceRadius</c> 2000 (the other monsters that carry the key 400), and the recorded
+    /// 1.0.0.132 games share their experience that far: a teammate at 1950 takes a share, one at 2050 none.
+    /// </summary>
+    [Check("neutral.camp-experience.p132-dragon-and-baron-range-2000")]
+    public static void DragonAndBaronExperienceReachesTwoThousandUnits()
+    {
+        var rules = MapProgressionRules.Load(GameData.Default.Paths);
+        foreach (var (label, camp) in new[] { ("Dragon", 6), ("Baron", 12) })
+        {
+            var runtime = StartCampMatch();
+            var heroes = OrderHeroes(runtime);
+            var monster = Spawned(runtime, label, camp).Single();
+            Place(heroes[0], monster, 350.0);
+            Place(heroes[1], monster, 1950.0);
+            Place(heroes[2], monster, 2050.0);
+            var before = heroes.Select(hero => hero.Experience).ToArray();
+            TestAssert.True(runtime.Combat.ApplyHit(heroes[0].NetId, monster.NetId, monster.Health + 1.0,
+                DamageType.True, DamageSourceKind.Spell), $"one hit kills the {label}");
+            var share = rules.SharedUnitExperience(monster.ExperienceReward, 2, 1.0);
+            var global = monster.GlobalExperienceReward;
+            TestAssert.Near((share + global) * (1.0 + Bonus(heroes[1])), heroes[1].Experience - before[1], 1e-6, $"{label}: a teammate at 1950 shares it");
+            TestAssert.Near((share + global) * (1.0 + Bonus(heroes[0])), heroes[0].Experience - before[0], 1e-6, $"{label}: the killer's share");
+            TestAssert.Near(global * (1.0 + Bonus(heroes[2])), heroes[2].Experience - before[2], 1e-6, $"{label}: a teammate at 2050 does not");
+        }
+    }
 
     /// <summary>
     /// Batch 771: the 132 Summoner's Rift script never calls GiveExpToNearHeroesFromNeutral, so a camp kill pays its experience with the
@@ -174,7 +201,9 @@ public static partial class ScriptedCampExperienceChecks
         }
     }
 
-    private static void AssertCampShares(string label, params int[] camps)
+    private static void AssertCampShares(string label, params int[] camps) => AssertCampShares(label, 400.0, camps);
+
+    private static void AssertCampShares(string label, double range, params int[] camps)
     {
         var runtime = StartCampMatch();
         var heroes = OrderHeroes(runtime);
@@ -195,14 +224,16 @@ public static partial class ScriptedCampExperienceChecks
             var goldBefore = all.Select(hero => hero.Gold).ToArray();
             TestAssert.True(runtime.Combat.ApplyHit(mid.NetId, monster.NetId, monster.Health + 1.0,
                 DamageType.True, DamageSourceKind.Spell), $"{label} member {monster.NeutralMember} dies to one hit");
-            // The near hero (inside 400) and the killer (outside it, paid anyway) share it: the map's two-recipient share each.
-            var share = rules.SharedUnitExperience(monster.ExperienceReward, 2, 1.0);
+            // The near hero (inside 400) and the killer (outside it, paid anyway) share it: the map's two-recipient share each. The Dragon's and
+            // the Baron's 2000 reaches the far hero too: three recipients.
+            var farShares = range >= 1500.0;
+            var share = rules.SharedUnitExperience(monster.ExperienceReward, farShares ? 3 : 2, 1.0);
             var global = monster.GlobalExperienceReward;
             double[] expectedExperience =
             [
                 (share + global) * (1.0 + Bonus(near)),
                 (share + global) * (1.0 + Bonus(mid)),
-                global * (1.0 + Bonus(far)),
+                (farShares ? share + global : global) * (1.0 + Bonus(far)),
                 0.0,
             ];
             double[] expectedGold =

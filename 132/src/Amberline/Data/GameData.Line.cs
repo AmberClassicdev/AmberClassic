@@ -24,4 +24,12 @@ public sealed partial class GameData
     /// waits one step from 167 units on (212 of 234 hits at 165 to 330 units, 3 of 171 under 165).
     /// </summary>
     static partial void LineMissileSpeed(ref double speed) => speed = Math.Clamp(speed, 0.0, 5000.0);
+
+    /// <summary>
+    /// How many times <c>Data*AttackSpeedPerLevel</c> counts at a level: one less than the level, where every other per-level value counts the level
+    /// itself. Recorded 1.0.0.132 games (136 games, 22 December 2026, the replicated mAttackSpeedMod): exactly 1.0 on 813 of the level 1 blocks, and at
+    /// levels 2 to 18 exactly 1 + gain x (level - 1) on 2 416 blocks against none for gain x level. The time between two attacks agrees: 18 377
+    /// intervals run 21 to 24 ms over the period of (level - 1) at every level, the server's step, and up to 59 ms over the other.
+    /// </summary>
+    private static int AttackSpeedLevels(int level) => level - 1;
 }

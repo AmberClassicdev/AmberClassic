@@ -19,31 +19,30 @@ namespace Amberline.Tests.Stats;
 /// </summary>
 public static class AttackSpeedChecks
 {
-    // The current maintained GameData convention is 1.0 + growth * level.
-    // Keep these values explicit until native level-stage evidence settles the
-    // historical level-one offset.
+    // 1.0 + growth x (level - 1): the recorded 1.0.0.132 games replicate exactly 1.0 at level 1 and 1 + growth x (level - 1) after it
+    // (GameData.AttackSpeedLevels), so a champion reaches seventeen gains at level 18.
     private static readonly HeroCase[] Roster =
     [
-        new("Annie", "Annie", 1.3600000143051147, 1.0136000001430512, 1.2448000025749206,
+        new("Annie", "Annie", 1.3600000143051147, 1.0, 1.231200002432,
             0.07999999821186066, -0.104205247),
-        new("Orianna", "Orianna", 3.5, 1.035, 1.63, -0.05, -0.124561404),
-        new("LeeSin", "LeeSin", 3.0, 1.03, 1.54, -0.04, -0.10468749701976776),
-        new("Nidalee", "Nidalee", 3.2200000286102295, 1.0322000002861023,
-            1.5796000051498413, -0.06719999760389328, -0.092292024),
+        new("Orianna", "Orianna", 3.5, 1.0, 1.595, -0.05, -0.124561404),
+        new("LeeSin", "LeeSin", 3.0, 1.0, 1.51, -0.04, -0.10468749701976776),
+        new("Nidalee", "Nidalee", 3.2200000286102295, 1.0,
+            1.547400004864, -0.06719999760389328, -0.092292024),
         new("Nidalee (Cougar)", "Nidalee_Cougar", 3.2200000286102295,
-            1.0322000002861023, 1.5796000051498413, -0.06719999760389328,
+            1.0, 1.547400004864, -0.06719999760389328,
             // Nidalee_Cougar ships its own cast offset; this is shorter than
             // human form's -0.092292024 and yields the native cougar windup.
             -0.132493568, true),
-        new("Yorick", "Yorick", 3.0, 1.03, 1.54, 0.0, -0.091666667),
-        new("Shaco", "Shaco", 3.0, 1.03, 1.54, -0.10000000149011612, -0.078496169),
-        new("Ezreal", "Ezreal", 2.8, 1.028, 1.504, -0.05999999865889549, -0.111613475),
+        new("Yorick", "Yorick", 3.0, 1.0, 1.51, 0.0, -0.091666667),
+        new("Shaco", "Shaco", 3.0, 1.0, 1.51, -0.10000000149011612, -0.078496169),
+        new("Ezreal", "Ezreal", 2.8, 1.0, 1.476, -0.05999999865889549, -0.111613475),
         // Vayne growth: byte 31 read as the client float32 (float)31 * 0.1f (batch 64).
-        new("Vayne", "Vayne", 3.1000001430511475, 1.031, 1.558, -0.05, -0.124561404),
-        new("Janna", "Janna", 2.609999895095825, 1.0260999989509583,
-            1.4697999811172484, 0.0, -0.05249999836087227),
-        new("Blitzcrank", "Blitzcrank", 1.1299999995, 1.0112999999523162,
-            1.2033999991416932, 0.0, -0.029999999329447747)
+        new("Vayne", "Vayne", 3.1000001430511475, 1.0, 1.527000024319, -0.05, -0.124561404),
+        new("Janna", "Janna", 2.609999895095825, 1.0,
+            1.443699982166, 0.0, -0.05249999836087227),
+        new("Blitzcrank", "Blitzcrank", 1.1299999995, 1.0,
+            1.192099999915, 0.0, -0.029999999329447747)
     ];
 
     [Check("stats.attack-speed.roster-level-matrix")]
