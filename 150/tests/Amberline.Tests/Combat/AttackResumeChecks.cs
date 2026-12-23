@@ -79,7 +79,7 @@ public static class AttackResumeChecks
     private static List<(double At, uint Target, double Speed)> Swings(WireCapture capture, Entity hero)
     {
         var result = new List<(double, uint, double)>();
-        var speed = double.NaN;
+        var speed = 1.0; // a level 1 champion's own; a block is captured only when it changes
         foreach (var (at, packet) in capture.Packets)
         {
             var span = packet.Plaintext.Span;
@@ -163,8 +163,9 @@ public static class AttackResumeChecks
                     TestAssert.False(span[0] is 0x39 or 0x0D or 0x1D or SpellPackets.CastSpellAnswerOpcode,
                         $"{context}: 0x{span[0]:X2} at {at:0.000} cuts the swing of {start:0.000} before its hit at {hit:0.000}");
                 }
+                // 0.01: the extraTime byte rounds the start down to its hundredths, so the server's own start is up to that much later.
                 if (champion != "Tristana")
-                    TestAssert.True(hit <= start + ClientSwing(champion, swings.Last(entry => entry.At == start).Speed).Windup + Step + 1e-6,
+                    TestAssert.True(hit <= start + ClientSwing(champion, swings.Last(entry => entry.At == start).Speed).Windup + Step + 0.01 + 1e-6,
                         $"{context}: the hit at {hit:0.000} is not at the cast frame of the swing of {start:0.000}");
             }
             if (label == "move" && phase == 3)

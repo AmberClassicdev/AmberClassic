@@ -196,14 +196,16 @@ public static partial class ScriptedCampExperienceChecks
             var goldBefore = all.Select(hero => hero.Gold).ToArray();
             TestAssert.True(runtime.Combat.ApplyHit(mid.NetId, monster.NetId, monster.Health + 1.0,
                 DamageType.True, DamageSourceKind.Spell), $"{label} member {monster.NeutralMember} dies to one hit");
-            // The near hero (inside 400) and the killer (outside it, paid anyway) share it: the map's two-recipient share each.
-            var share = rules.SharedUnitExperience(monster.ExperienceReward, 2, 1.0);
+            // The near hero (inside 400) and the killer (outside it, paid anyway) share it: the map's two-recipient share each. The Dragon and the
+            // Baron share over 2000 in 1.0.0.150 (CombatService.NeutralExperienceRadiusOf), so the far hero takes a third share.
+            var wide = label is "Dragon" or "Baron";
+            var share = rules.SharedUnitExperience(monster.ExperienceReward, wide ? 3 : 2, 1.0);
             var global = monster.GlobalExperienceReward;
             double[] expectedExperience =
             [
                 (share + global) * (1.0 + Bonus(near)),
                 (share + global) * (1.0 + Bonus(mid)),
-                global * (1.0 + Bonus(far)),
+                ((wide ? share : 0.0) + global) * (1.0 + Bonus(far)),
                 0.0,
             ];
             double[] expectedGold =

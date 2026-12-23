@@ -353,7 +353,14 @@ internal sealed partial class BbNativeHandlers
             IsWard = flags.IsWard,
             Health = data.BaseHp,
             MaxHealth = data.BaseHp,
-            HealthRegen = data.HpRegen,
+            // 1.0.0.150: the record's base, one level's gain and BaseFactorHPRegen of the current maximum health (0.0015 when the record has no such
+            // key, the client loader's default). Riot's 1.0.0.150/151 replays give exactly that for every spawned character they hold (the traps,
+            // Elise's spiderlings, the voidlings, Olaf's axe, Zyra's plants and seeds, the helper cubes, 0 for the wards and the box) but Yorick's ghouls,
+            // which replicate 0 where their records give 2. The health rises at 0.97 of it (1 616 intervals of spiderlings, 279 of voidlings).
+            HealthRegen = ghoul ? 0.0 : unitType == UnitType.Monster ? data.HpRegen + data.HpRegenPerLevel : data.HpRegen,
+            HealthRegenPerMaxHealth = ghoul || unitType != UnitType.Monster ? 0.0
+                : data.Raw.TryGetValue(InibinReader.KeyHash("Data*BaseFactorHPRegen"), out var factor) ? factor.AsClientFloat() : 0.0015,
+            RegeneratesAsSpawnedUnit = unitType == UnitType.Monster,
             // The unit is spawned with its record's pool filled from Data*BaseMP (the ward scripts tick BBIncPAR PAR_SHIELD -1 a second
             // against it). Every record has a pool: the loader reads PARType with the default "MP" (mana) and
             // BaseMP with the default 100.0, which GameData's BaseMp already applies (batch 320).

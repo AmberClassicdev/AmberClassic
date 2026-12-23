@@ -283,7 +283,12 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
         if (summoners is null) return;
         var early = _pending.Where(message => message is SpellCastReplicationMessage cast && summoners.Contains(cast.CasterNetId)).ToList();
         if (early.Count == 0) return;
-        _pending.RemoveAll(message => message is SpellCastReplicationMessage cast && summoners.Contains(cast.CasterNetId));
+        // The use answer of an item goes with its cast (ItemService): Riot's 1.0.0.150 server sent it directly after the cast answer for all 253 wards
+        // of the replays, before the ward's creation.
+        early = _pending.Where(message => early.Contains(message) || message is PacketReplicationMessage { Packet: var packet } &&
+            packet.Plaintext.Length >= 5 && packet.Plaintext.Span[0] == ItemsPackets.UseItemOpcode &&
+            summoners.Contains(BinaryPrimitives.ReadUInt32LittleEndian(packet.Plaintext.Span[1..]))).ToList();
+        _pending.RemoveAll(early.Contains);
         foreach (var message in early)
             foreach (var observer in active)
             {

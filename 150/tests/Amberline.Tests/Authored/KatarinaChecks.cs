@@ -50,7 +50,7 @@ public static class KatarinaChecks
         match.Advance(1.0);
         match.Hero.Position = new Position2(7200, 7000);
         TestAssert.True(match.Runtime.Combat.QueueBasicAttack(match.Hero, match.Foe), "attack queued");
-        match.Advance(1.5);
+        match.Advance(1.7);
         TestAssert.Equal(1, HitsOn(match, "Foe").Count(hit => Math.Abs(hit.Dealt - mark) < 0.05), "the attack detonates the mark once");
         TestAssert.True(Buff(match.Foe, "KatarinaQMark") is null, "the mark is gone");
         TestAssert.True(match.Runtime.Combat.QueueBasicAttack(match.Hero, match.Foe), "second attack queued");

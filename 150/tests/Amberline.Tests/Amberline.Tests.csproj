@@ -89,6 +89,9 @@
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Air\AirDisabledChampionChecks.cs" />
     <!-- 1.0.0.150 line: a cone widens a unit by half its selection radius (Cone.cs); copy with that width. -->
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbSpellNativeChecks.cs" />
+    <!-- 1.0.0.150: an item waits for the cast frame and a potion has a cast answer; the level 1 attack speed is 1.0. -->
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\CooldownSyncChecks.cs" />
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbTalonChecks.cs" />
     <ProjectReference Include="../../src/Amberline/Amberline.csproj" />
     <ProjectReference Include="../../src/Amberline.Tools/Amberline.Tools.csproj" />
     <ProjectReference Include="../../src/Amberline.Server/Amberline.Server.csproj" />

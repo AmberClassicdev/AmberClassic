@@ -183,13 +183,13 @@ internal sealed partial class BbHookRouter
     /// <c>CharOnNearbyDeath</c> of every living hero of this champion near a unit that died (Alistar's Trample cooldown, Trundle's heal from an enemy
     /// unit): Owner is that hero, Attacker the unit that got the kill, Target the unit that died. Reconstruction: "nearby" is the experience-sharing
     /// range of the dead unit (the same units that would share its experience, <see cref="CombatService.ExperienceShareRadius"/> for a unit, the Map1
-    /// <c>ai_ExpRadius2</c> for a champion, the neutral share radius for a monster), the only nearby-death range the server has; the hero itself is not
+    /// <c>ai_ExpRadius2</c> for a champion, the monster's own range for a monster, <see cref="CombatService.NeutralExperienceRadiusOf"/>), the only nearby-death range the server has; the hero itself is not
     /// near its own death.
     /// </summary>
     internal void RunNearbyDeath(Entity dead, uint killerNetId)
     {
         var radius = dead.UnitType == UnitType.Hero ? CombatService.ChampionExperienceShareRadius
-            : dead.Kind == EntityKind.Neutral ? CombatService.NeutralExperienceShareRadius : CombatService.ExperienceShareRadius;
+            : dead.Kind == EntityKind.Neutral ? CombatService.NeutralExperienceRadiusOf(_host.Spells.Data, dead) : CombatService.ExperienceShareRadius;
         var killer = _host.Spells.World.Get(killerNetId);
         foreach (var hero in _host.Spells.World.Heroes().Where(hero => Owns(hero) && hero.Alive && !ReferenceEquals(hero, dead) &&
                      DistanceSquared(hero.Position, dead.Position) <= radius * radius).ToArray())

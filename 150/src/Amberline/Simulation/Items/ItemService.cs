@@ -50,7 +50,6 @@ public sealed partial class ItemService
     private readonly IItemRuntimeTransport _transport;
     private readonly NavigationGrid _navigation;
     private readonly GameData _data;
-    private readonly ItemCooldowns _cooldowns;
     private double _time;
 
     public ItemService(
@@ -73,7 +72,6 @@ public sealed partial class ItemService
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
         _data = gameData ?? GameData.Default;
-        _cooldowns = new ItemCooldowns(_data, _catalog);
     }
 
     public double CurrentTime => _time;
@@ -116,6 +114,19 @@ public sealed partial class ItemService
     /// rule batch 801 gave a champion cast; item checks without a spell system leave it unset.
     /// </summary>
     public Action<Entity, int>? StopWindupForCast { get; set; }
+
+    /// <summary>
+    /// 1.0.0.150: ends the channel the hero runs when an item is used, unless the item's spell carries <c>SpellData*DoesntBreakChannels</c> (the health and
+    /// mana potions). Riot's 1.0.0.150/151 replays: Shurelya's Reverie, Oracle's Elixir and two Zhonya's Hourglasses ended their owner's channel in the
+    /// step of the use, ten potions of ten did not.
+    /// </summary>
+    public Action<Entity>? StopChannelForCast { get; set; }
+
+    /// <summary>
+    /// 1.0.0.150: the units a self area item lists in its cast answer (Shurelya's Reverie and Randuin's Omen list their owner and the units their flags
+    /// admit). Arguments are the hero and the item's spell record. Wired to <c>BbChampionModule.ListedInArea</c>.
+    /// </summary>
+    public Func<Entity, SpellData, IReadOnlyList<SpellCastTarget>>? ListedInArea { get; set; }
 
     /// <summary>
     /// Whether the item-slot cast of an inventory slot names a unit with the click rather than a point. The answer is
@@ -248,12 +259,13 @@ public sealed partial class ItemService
             !BuffLifecycle.CanAddNamedBuffs(target is not null && slot.ItemId == 3123 ? target : hero, capacityName))
             return ItemUseResult.Reject("buff_slots_full");
 
-        var cooldown = hero.CooldownsDisabled ? 0.0 : _cooldowns.Of(slot.ItemId);
+        var cooldown = AnnouncedCooldown(hero, slot.ItemId);
         SetCooldown(hero, inventorySlot, cooldown);
         var at = new Position3(aim.X, _navigation.HeightAt(aim), aim.Z);
         var launch = new Position3(hero.Position.X, _navigation.HeightAt(hero.Position), hero.Position.Z);
         SendCast(hero, request, spellName, cooldown, at, launch,
-            target is null ? null : new[] { new SpellCastTarget(target.NetId, at, 0) });
+            target is not null ? [new SpellCastTarget(target.NetId, at, 0)]
+                : targeting == BbTargetType.TTYPE_SelfAOE && spell is not null ? ListedInArea?.Invoke(hero, spell) : null);
         // 1.0.0.150: Riot's replays (150/151: IronStylus, Zhonya's, Shurelya's, Randuin's, DFG, Youmuu's, the Cutlass and the Ruined
         // King) send the use answer right after the cast answer, before anything the script does.
         SendUse(hero, inventorySlot, slot.Count, slot.Charges);
@@ -318,7 +330,7 @@ public sealed partial class ItemService
         if (DistanceSquared(target, hero.Position) > reach * reach)
             return ItemUseResult.Reject("range");
 
-        var cooldown = hero.CooldownsDisabled ? 0.0 : _cooldowns.Of(slot.ItemId);
+        var cooldown = AnnouncedCooldown(hero, slot.ItemId);
         InventoryResult? consumedResult = null;
         if (consumed)
         {
@@ -326,22 +338,21 @@ public sealed partial class ItemService
             if (!consumedResult.Ok) return ItemUseResult.Reject(consumedResult.Reason);
             hero.Inventory = consumedResult.Slots;
         }
-        else SetCooldown(hero, inventorySlot, cooldown);
+        // A used-up stack leaves no slot to cool down.
+        if (hero.Inventory[inventorySlot] is not null) SetCooldown(hero, inventorySlot, cooldown);
 
         // Spells/SightWard, VisionWard and WriggleLantern SelfExecute: BBSpawnMinion of the ward character
         // (IsWard, VisibilitySize 0, gold redirected to its owner), its three buffs (SharedWardBuff, the ward's own
         // 180 s invisibility row and the 2 s ItemPlacementMissile placement marker) and the placement missile of
         // extra slot 7. The ward is the script's own; nothing here builds one any more.
-        // The ward cast packet intentionally carries a zero target height; only the launch point is sampled from the
-        // navigation grid.
-        var castPosition = new Position3(target.X, 0.0, target.Z);
+        // 1.0.0.150: the answer carries the ground height of the point, then come the use answer and the script, as for every item. No cooldown packet
+        // of its own follows: Riot's server sent only the script's (Wriggle's Lantern).
+        var castPosition = new Position3(target.X, _navigation.HeightAt(target), target.Z);
         var launch = new Position3(hero.Position.X, _navigation.HeightAt(hero.Position), hero.Position.Z);
-        CastItemSpell?.Invoke(hero, spellName, inventorySlot, castPosition, castPosition, hero, slot.ItemId);
-
         SendCast(hero, request, spellName, cooldown, castPosition, launch);
-        _effects.SendCooldown(hero, request.Slot, cooldown);
         SendUse(hero, inventorySlot, consumedResult?.Count ?? slot.Count,
             hero.Inventory[inventorySlot]?.Charges ?? 0);
+        CastItemSpell?.Invoke(hero, spellName, inventorySlot, castPosition, castPosition, hero, slot.ItemId);
         return ItemUseResult.Success;
     }
 
@@ -374,22 +385,21 @@ public sealed partial class ItemService
         // MaxStack 5, stacked and continued); the five elixirs and Oracle's add their own named row. All of it is the
         // cast script's TargetExecute / SelfExecute now.
         var at = new Position3(hero.Position.X, _navigation.HeightAt(hero.Position), hero.Position.Z);
-        CastItemSpell?.Invoke(hero, spellName, inventorySlot, at, at, hero, id);
-
         // The consumable's spell inibin carries the use cooldown (1 s on the potions
         // and Oracle's items, 12 s on Elixir of Brilliance/Elusiveness), so a stack
         // cannot be drunk twice in the same instant. The cooldown belongs to the used
         // slot's spell instance only: unlike Zhonya's or Mourning's script, the potion
         // scripts never loop over the other slots holding the same item. A used-up
-        // stack leaves no slot to cool down.
-        if (hero.Inventory[inventorySlot] is not null)
-        {
-            var cooldown = hero.CooldownsDisabled ? 0.0 : _cooldowns.Of(id);
-            SetCooldown(hero, inventorySlot, cooldown);
-            if (_effects.IsReferenceReady(hero)) _effects.SendCooldown(hero, request.Slot, cooldown);
-        }
+        // stack leaves no slot to cool down; the answer names the cooldown all the same.
+        var cooldown = AnnouncedCooldown(hero, id);
+        if (hero.Inventory[inventorySlot] is not null) SetCooldown(hero, inventorySlot, cooldown);
+        // 1.0.0.150: a consumable has a cast answer like any item (Riot's 1.0.0.150 replays: 391 health potions, 28 mana potions, the elixirs and
+        // Oracle's), then its use answer, and its script runs last; no cooldown packet. Whether a potion breaks a stealth is not measured, so that
+        // rule stays what it was when a consumable had no cast answer.
+        SendCast(hero, request, spellName, cooldown, at, at, breaksStealth: false);
         SendUse(hero, inventorySlot, result.Count,
             hero.Inventory[inventorySlot]?.Charges ?? 0);
+        CastItemSpell?.Invoke(hero, spellName, inventorySlot, at, at, hero, id);
         return ItemUseResult.Success;
     }
 
@@ -422,20 +432,20 @@ public sealed partial class ItemService
 
     private void SendCast(Entity hero, ItemUseRequest request, string spellName,
         double cooldown, Position3 target, Position3 launch,
-        IReadOnlyList<SpellCastTarget>? targets = null)
+        IReadOnlyList<SpellCastTarget>? targets = null, bool breaksStealth = true)
     {
         // Batch 823: the client's cast handler force-stops the
         // spellbook's pending windup before it casts any answer of a slot up to 0x29, so this answer runs that windup's cast frame (its cost and
         // cooldown) and cuts the channel it opens, before the item's own cast. An item's spell has BelongsToAvatar clear, which puts its answer
         // in the champion's spellbook (AB 2524945), where the windup is; a summoner spell has it set.
-        // Here, where every item cast answer is sent: a consumable sends none (UseConsumable), so its client stops nothing. A ward's script
-        // has already run (UseWard). Reconstruction: the retail server's cast handler is not in the client; this is the order its answer imposes.
+        // Here, where every item cast answer is sent. Reconstruction: the retail server's cast handler is not in the client; this is the order its answer imposes.
         StopWindupForCast?.Invoke(hero, request.Slot);
+        if (SpellOf(spellName)?.RawFlag("SpellData*DoesntBreakChannels") != true) StopChannelForCast?.Invoke(hero);
         // Both stealth buffs honor the cast script's own CastingBreaksStealth flag (the rule their shipped
         // BuffOnSpellCast applies to a champion cast, Deceive.luaobj / VayneTumbleFade.luaobj); a cast that says
         // nothing and does not set DoesntTriggerSpellCasts breaks the stealth. An item's own active raises no
         // BuffOnSpellCast (batch 164), so this reader is the item path's runner of that rule.
-        if (CastingBreaksStealthOf?.Invoke(hero, spellName) ?? true)
+        if (breaksStealth && (CastingBreaksStealthOf?.Invoke(hero, spellName) ?? true))
             foreach (var fade in hero.Buffs.Where(buff => buff.Name is "VayneTumbleFade" or "Deceive").ToArray())
                 _buffs.RemoveBuff(hero, fade.Slot);
         if (!_effects.IsReferenceReady(hero)) return;
@@ -443,6 +453,18 @@ public sealed partial class ItemService
             SpellPackets.BuffNameHash(spellName), hero.NetId, 1, hero.NetId, 0,
             target, target, targets ?? Array.Empty<SpellCastTarget>(), Float(cooldown), 0.0f,
             request.Slot, launch));
+    }
+
+    /// <summary>
+    /// 1.0.0.150: the cooldown an item's cast answer names and its slot takes before the script runs: the spell record's own, times one plus the hero's
+    /// <c>PercentCooldownMod</c>. Riot's 1.0.0.150 replays: 503 of the 504 readable answers. A script's cooldown then replaces it, unreduced.
+    /// </summary>
+    private double AnnouncedCooldown(Entity hero, int itemId)
+    {
+        if (hero.CooldownsDisabled) return 0.0;
+        var item = _catalog.Get(itemId)!;
+        var level = Math.Clamp(item.SpellLevel, 1, SpellData.MaxSpellLevel);
+        return Math.Max(0.0, _data.Spell(item.SpellName, level).Cooldowns[level - 1] * (1.0 + hero.CooldownMod));
     }
 
     /// <summary>

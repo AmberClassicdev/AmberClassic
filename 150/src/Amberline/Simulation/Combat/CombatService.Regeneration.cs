@@ -108,14 +108,14 @@ public sealed partial class CombatService
     {
         foreach (var minion in _world.Entities.Values.Where(entity =>
                      (entity.UnitType == UnitType.Minion || entity.Kind is EntityKind.Inhibitor or EntityKind.Nexus ||
-                      CanRegenerateTibbers(entity)) &&
+                      CanRegenerateTibbers(entity) || CanRegenerateSpawnedUnit(entity)) &&
                      entity.Alive &&
                      // SetBuildingHealthRegenEnabled switches a building's own regeneration off
                      // (EndOfGame.txt proto 0.0 pc 0026-0044 does it to both HQs).
                      entity.BuildingHealthRegenEnabled &&
-                     entity.HealthRegen > 0.0 && entity.Health < entity.MaxHealth))
+                     entity.HealthRegenRate > 0.0 && entity.Health < entity.MaxHealth))
         {
-            minion.Health = Math.Min(minion.MaxHealth, minion.Health + minion.HealthRegen * dt *
+            minion.Health = Math.Min(minion.MaxHealth, minion.Health + minion.HealthRegenRate * dt *
                 (minion.PetState is { Kind: Pets.CloneKind.Tibbers } ? HealingMultiplier(minion) : 1.0));
             if (!_transport.IsWireReady(minion)) continue;
             if (!_lastMinionRegenSend.TryGetValue(minion.NetId, out var last) || _time - last >= GoldSendInterval ||
@@ -130,6 +130,13 @@ public sealed partial class CombatService
     private bool CanRegenerateTibbers(Entity entity) =>
         entity.Kind == EntityKind.Pet && entity.PetState is { Kind: Pets.CloneKind.Tibbers } &&
         entity.HealthRegen > 0.0 && HealingMultiplier(entity) > 0.0;
+
+    // 1.0.0.150: a script's unit regenerates too (Entity.RegeneratesAsSpawnedUnit). A unit whose healing is off altogether gets none, as a champion;
+    // a capture point's guardian has its tree's own rule.
+    private static bool CanRegenerateSpawnedUnit(Entity entity) =>
+        entity.RegeneratesAsSpawnedUnit && !entity.ParIsCaptureMeter &&
+        1.0 + entity.Buffs.Where(buff => buff.Payload.Has(BuffPayloadField.HealingReceivedMult))
+            .Sum(buff => buff.Payload.HealingReceivedMult) > 0.0;
 
     private double HealingMultiplier(Entity hero)
     {

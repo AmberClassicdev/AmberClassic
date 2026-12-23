@@ -44,6 +44,18 @@ public sealed partial class Entity
     /// </summary>
     public List<Position2>? ScriptLaneRoute { get; set; }
 
+    /// <summary>1.0.0.150: a unit of <c>BBSpawnMinion</c> regenerates like the other characters (<see cref="HealthRegenRate"/>).</summary>
+    public bool RegeneratesAsSpawnedUnit { get; set; }
+
+    /// <summary>The share of its maximum health a spawned unit regenerates per second (its record's <c>Data*BaseFactorHPRegen</c>).</summary>
+    public double HealthRegenPerMaxHealth { get; set; }
+
+    /// <summary>
+    /// The health per second the unit regenerates and replicates (mHPRegenRate): <see cref="HealthRegen"/> plus
+    /// <see cref="HealthRegenPerMaxHealth"/> of its current maximum health.
+    /// </summary>
+    public double HealthRegenRate => HealthRegen + HealthRegenPerMaxHealth * MaxHealth;
+
     /// <summary>Stable wave position used for deterministic fan/formation order.</summary>
     public int WaveSlot { get; set; }
 
