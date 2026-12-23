@@ -19,7 +19,7 @@ The 50% applies to the monsters of Summoner's Rift, Dragon and Baron included (t
 ---
 **Bots, on Summoner's Rift, Autumn and Winter**
 ```diff
-- With one lane open, they went for the nexus turrets at even numbers while the side lanes still had all their turrets
+- With one lane open, they went for the nexus turrets with even numbers while the side lanes still had all their turrets
 + Without an extra player alive or Baron, they take the turrets of the other lanes first. The inhibitor itself is still taken at once
 ```
 Test games between two teams of bots of the same level, average length. Summoner's Rift:
