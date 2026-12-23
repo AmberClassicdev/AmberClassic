@@ -68,6 +68,13 @@ public interface ITowerDefenseGame
     /// <summary>The lines at the right of the screen (wave, lives…). A key keeps its line; an empty title removes it.</summary>
     void ShowLine(int key, string title, string detail = "");
 
+    /// <summary>
+    /// Shows one to three cards to one player and hands back the slot clicked. One question per player and owner (pass the module, usually
+    /// <c>this</c>): asking again replaces it. Questions of other owners wait their turn. The game does not stop meanwhile.
+    /// </summary>
+    void Ask(TowerDefensePlayer player, object owner, string title, IReadOnlyList<PanelCard> cards, Action<int> picked);
+    void Withdraw(TowerDefensePlayer player, object owner);
+
     /// <summary>Called by the rules module only; every module hears it.</summary>
     void RaiseWaveStarted(int wave);
     void RaiseWaveEnded(int wave);
@@ -90,9 +97,9 @@ public interface ITowerDefenseGame
 public sealed record TowerDefenseEngine(WorldState World, BbUnitCharacterModule Units, MovementSystem Movement, CombatService Combat,
     Action<PlaintextPacket> Send, ISessionLogSink? Log)
 {
-    /// <summary>One line for the card panel of a champion's own client (150/tools/towerdefense/hud), 128 bytes of UTF-8 at most.</summary>
+    /// <summary>One line for the card panel of a champion's own client (150/tools/towerdefense/hud), 128 bytes of UTF-8 at most. Modules use <see cref="ITowerDefenseGame.Ask"/>.</summary>
     public Action<Entity, string>? PanelLine { get; init; }
-    /// <summary>The panel's answers ("!td …") by champion: true when a module took the line, which then stays out of the chat.</summary>
+    /// <summary>Other "!…" lines typed by a champion's player: true when a module took the line, which then stays out of the chat.</summary>
     public event Func<Entity, string, bool>? PanelHeard;
     internal bool Hear(Entity champion, string line) =>
         PanelHeard?.GetInvocationList().Cast<Func<Entity, string, bool>>().Any(heard => heard(champion, line)) ?? false;
