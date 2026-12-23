@@ -20,7 +20,7 @@ public static class TowerStat
         TrapSplash, TrapSlow, TrapStun, Pets, PetDamage, Detect, WholeMap, Scorch, PetCarry, TrapBounty, TrapBurn, KillBlast,
     };
 
-    /// <summary>An upgrade multiplies these by one plus its value.</summary>
+    /// <summary>A fusion's bonus multiplies these by one plus its value.</summary>
     public static bool Multiplies(string stat) => stat is Damage or Speed;
     /// <summary>An upgrade gives these a new value: "every n attacks", "every n seconds".</summary>
     public static bool Replaces(string stat) => stat is StunEvery or PushEvery or TrapEvery;
@@ -29,23 +29,35 @@ public static class TowerStat
 public sealed class TowerStats
 {
     private readonly Dictionary<string, double> _values;
+    private readonly double _baseSpeed;
 
-    public TowerStats(IReadOnlyDictionary<string, double> values) => _values = new Dictionary<string, double>(values);
+    public TowerStats(IReadOnlyDictionary<string, double> values)
+    {
+        _values = new Dictionary<string, double>(values);
+        _baseSpeed = this[TowerStat.Speed];
+    }
 
     public double this[string stat] => _values.GetValueOrDefault(stat);
     public double Or(string stat, double absent) => _values.TryGetValue(stat, out var value) ? value : absent;
 
+    /// <summary>
+    /// An upgrade adds its values. Attack speed grows by a part of the tower's first speed, so that a cheap upgrade beside a finished branch
+    /// adds what it costs and does not multiply everything the branch gave.
+    /// </summary>
     public void Apply(IReadOnlyDictionary<string, double> upgrade)
     {
         foreach (var (stat, value) in upgrade)
-            _values[stat] = TowerStat.Replaces(stat) ? value
-                : TowerStat.Multiplies(stat) ? _values.GetValueOrDefault(stat) * (1.0 + value)
-                : _values.GetValueOrDefault(stat) + value;
+            _values[stat] = TowerStat.Replaces(stat) ? value : this[stat] + (stat == TowerStat.Speed ? _baseSpeed * value : value);
     }
 
-    /// <summary>A fusion's bonus: like an upgrade, but it never makes an effect rarer than the branches already made it.</summary>
-    public void Strengthen(IReadOnlyDictionary<string, double> bonus) => Apply(bonus.ToDictionary(change => change.Key,
-        change => TowerStat.Replaces(change.Key) && this[change.Key] is > 0 and var already ? Math.Min(already, change.Value) : change.Value));
+    /// <summary>A fusion's bonus: a part more of all the damage and attack speed, and it never makes an effect rarer than the branches already made it.</summary>
+    public void Strengthen(IReadOnlyDictionary<string, double> bonus)
+    {
+        foreach (var (stat, value) in bonus)
+            _values[stat] = TowerStat.Multiplies(stat) ? this[stat] * (1.0 + value)
+                : TowerStat.Replaces(stat) ? this[stat] is > 0 and var already ? Math.Min(already, value) : value
+                : this[stat] + value;
+    }
 }
 
 public sealed record TowerLevel(string Name, int Cost, IReadOnlyDictionary<string, double> Changes);
