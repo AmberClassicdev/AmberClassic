@@ -48,4 +48,52 @@ public static partial class BrainChecks
         alone.Minions.Add(minion);
         TestAssert.True(SelfCast(alone, "DianaVortex", 4, minion) is null, "minions only: kept");
     }
+
+    private static List<BrainAction> Toggled(Observation o)
+    {
+        var acts = new List<BrainAction>();
+        Call(new UtilityBrain(0, NoHand), "Toggle", o, acts);
+        return acts;
+    }
+
+    [Check("brain.utility-150-blood-scent-stays-on")]
+    public static void BloodScentStaysOn()
+    {
+        bool Presses(bool on)
+        {
+            var o = Rift(hp: 0.9, at: 1000);
+            o.Self.Spells[2] = new SpellView { Slot = 2, Name = "BloodScent", Rank = 1, Ready = true, Targeting = 0, Flags = 0x10000 };
+            if (on) o.Self.Buffs.Add("BloodScent_internal");
+            return Toggled(o).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 2 });
+        }
+        TestAssert.True(Presses(false), "off: switched on");
+        TestAssert.False(Presses(true), "on: left on, with nothing around");
+    }
+
+    [Check("brain.utility-150-locus-left-when-no-champion")]
+    public static void LocusLeftWhenNoChampion()
+    {
+        bool Leaves(double? champion)
+        {
+            var o = Rift(hp: 0.9, at: 1000);
+            o.Self.Spells[1] = new SpellView { Slot = 1, Name = "XerathLocusOfPowerToggle", Rank = 1, Ready = true, Targeting = 0, Flags = 0x10000 };
+            if (champion is double x) o.Enemies.Add(Hero(88, x, 600));
+            return Toggled(o).Any(a => a is { Kind: BrainActionKind.Cast, Slot: 1 });
+        }
+        TestAssert.True(Leaves(null), "no champion in sight: out of the Locus");
+        TestAssert.True(Leaves(3000), "a champion 2000 away: out");
+        TestAssert.False(Leaves(2200), "a champion 1200 away: stays");
+    }
+
+    [Check("brain.utility-150-spins-run-their-course")]
+    public static void SpinsRunTheirCourse()
+    {
+        foreach (var name in new[] { "GarenBladestormLeave", "MonkeyKingSpinToWinLeave" })
+        {
+            var o = Rift(hp: 0.9, at: 1000);
+            var s = o.Self.Spells[2];
+            s.Name = name; s.Rank = 1; s.Ready = true; s.Targeting = 0;
+            TestAssert.False((bool)Call(new UtilityBrain(0, NoHand), "RecastNow", o, s, false)!, name + " is not pressed");
+        }
+    }
 }
