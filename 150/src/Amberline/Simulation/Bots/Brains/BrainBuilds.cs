@@ -95,8 +95,10 @@ public static class BrainBuilds
     /// The build: the client's recommended items for the champion when it ships them (the 1.0.0.132 shop's own), else the first
     /// six of its class's candidates the shop sells.
     /// </summary>
-    public static IReadOnlyList<int> Build(ChampionClass c, IBrainShop shop)
+    public static IReadOnlyList<int> Build(ChampionClass c, IBrainShop shop, string? champion = null)
     {
+        // An assassin's short list is not filled with a front liner's item (Talon's ended with a Spirit Visage).
+        var assassin = champion is not null && Assassins.Contains(champion);
         // The places a short list leaves are filled with the list's own kind of damage, not the class's: Evelynn's list is attack
         // damage and was completed with Rabadon's Deathcap, Shaco's Twisted Treeline list is ability power and got a Black Cleaver.
         int ability = shop.Recommended.Count(AbilityItems.Contains), attack = shop.Recommended.Count(AttackItems.Contains);
@@ -106,7 +108,7 @@ public static class BrainBuilds
         // A short recommendation (the Crystal Scar's lists name four or five finished items) is filled up from its class's candidates.
         // One pair of boots: a class candidate's boots only when the list names none (Akali's Mercury's Treads and the mage list's
         // Sorcerer's Shoes took two of the six places, one of them dropped later, a bag of five).
-        Cap(shop.Recommended.Concat(Candidates(c).Where(item => shop.Cost(item) is not null &&
+        Cap(shop.Recommended.Concat(Candidates(c).Where(item => shop.Cost(item) is not null && !(assassin && FrontLinerItems.Contains(item)) &&
             !(IsBoots(item, shop) && shop.Recommended.Any(named => IsBoots(named, shop))))).Distinct(), shop);
     }
 
@@ -198,6 +200,7 @@ public static class BrainBuilds
     private static readonly HashSet<string> Assassins = new(StringComparer.OrdinalIgnoreCase)
         { "Khazix", "Shaco", "Talon", "MasterYi", "Tryndamere" };
     private const int MawOfMalmortius = 3156;
+    private static readonly HashSet<int> FrontLinerItems = [3065, 3143, 3102, 3083];
     /// <summary>The most items the enemy team adds to a build.</summary>
     private const int Answers = 2;
 

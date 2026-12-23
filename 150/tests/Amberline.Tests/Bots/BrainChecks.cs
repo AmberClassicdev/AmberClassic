@@ -2015,6 +2015,12 @@ public static partial class BrainChecks
             var filled = BrainBuilds.Build(ChampionClass.Mage, mixed);
             TestAssert.True(filled.Contains(3071) && !filled.Contains(3089), $"an attack damage list is not filled with ability power ({string.Join(",", filled)})");
         }
+        {
+            var short5 = new FakeShop { Recommended = [3031] };
+            short5.Items[3031] = (3800, []); short5.Items[3065] = (1550, []); short5.Items[3071] = (2865, []);
+            var filled = BrainBuilds.Build(ChampionClass.Fighter, short5, "Talon");
+            TestAssert.True(filled.Contains(3071) && !filled.Contains(3065), $"an assassin's list is not filled with a front liner's item ({string.Join(",", filled)})");
+        }
         TestAssert.Equal(3020, BrainBuilds.Next(build, [0, 0, 0, 0, 0, 0, 0], 600, shop), "boots whole");
         TestAssert.Equal(1001, BrainBuilds.Next(build, [0, 0, 0, 0, 0, 0, 0], 400, shop), "short of them: Boots of Speed");
         TestAssert.Equal(1026, BrainBuilds.Next(build, [3020, 0, 0, 0, 0, 0, 0], 1000, shop), "the costliest component it can pay");
