@@ -54,6 +54,9 @@ public sealed record HeadlessMatchOptions(
     /// <summary>The seats that drop and reconnect through the production reconnect path (one plan per seat); empty for the ordinary match.</summary>
     public IReadOnlyList<ReconnectPlan> Reconnects { get; init; } = [];
 
+    /// <summary>The brains get the summoner spells the platform gives its bots (<c>--platform-spells</c>), not the shipped bot files'.</summary>
+    public bool PlatformSpells { get; init; }
+
     /// <summary>Test seam: runs at the start of every simulation step (to end or crash a match on demand).</summary>
     internal Action<MatchRuntime>? OnStep { get; init; }
 
@@ -244,12 +247,12 @@ public static class HeadlessMatch
         "             [--spectator-stream <dir> (records the spectator stream; chunk key in AMBERLINE_SPECTATOR_KEY)]\n" +
         "             [--wire150 <file> (writes every packet sent, as the 1.0.0.150 client reads it)]\n" +
         "             [--inject150 <file> (client packets in the 150 layout: '<seconds> <seat> <channel> <hex>', {hero} = the seat's hero)]\n" +
-        "       match duel|tune ... (bots against bots, to compare or tune their settings: SelfPlay)\n" +
+        "       match simulate|duel|tune ... (bots against bots, to watch, compare or tune them: SelfPlay)\n" +
         "exit: 0 natural end, 1 usage error, 2 minute cap reached, 3 crash";
 
     public static int RunCli(string[] args)
     {
-        if (args is ["duel" or "tune", ..]) return SelfPlay.RunCli(args);
+        if (args is ["duel" or "tune" or "simulate", ..]) return SelfPlay.RunCli(args);
         HeadlessMatchOptions options;
         try { options = Parse(args); }
         catch (ArgumentException exception)
@@ -360,6 +363,7 @@ public static class HeadlessMatch
         string? brain = null;
         List<int>? brainSeats = null;
         List<int> personSeats = [];
+        var platformSpells = false;
         string? asks = null;
         var brainWire = false;
         string? orderProfile = null, chaosProfile = null, tuningFile = null;
@@ -409,6 +413,7 @@ public static class HeadlessMatch
                     plans.Add(new PlanBuilder(int.TryParse(Value(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var seatNumber) && seatNumber is >= 0 and <= 9
                         ? seatNumber : throw new ArgumentException("--reconnect-seat must be a seat from 0 to 9")));
                     break;
+                case "--platform-spells": platformSpells = true; break;
                 case "--reconnect-prime": Plan(args[index]).Prime = true; break;
                 case "--reconnect-at": Plan(args[index]).At = Seconds(Value(), "--reconnect-at", 1.0, 36000.0); break;
                 case "--drop-seconds": Plan(args[index]).Drop = Seconds(Value(), "--drop-seconds", 0.0, 600.0); break;
@@ -490,6 +495,7 @@ public static class HeadlessMatch
             Brain = brain,
             BrainSeats = brainSeats,
             PersonSeats = personSeats,
+            PlatformSpells = platformSpells,
             Asks = asks,
             BrainWire = brainWire,
             OrderProfile = orderProfile,
@@ -1031,6 +1037,9 @@ public static class HeadlessMatch
                 (seat, unit) => seat.View.Visible.Contains(unit.NetId))
             {
                 Height = point => navigation.HeightAt(point),
+                Referee = true,
+                SeesPoint = (team, point) => VisibilityRules.ProvidersReveal(Runtime.Dependencies.VisionEnvironment,
+                    VisibilityRules.EnumerateTeamProviders(Runtime.World, team, Runtime.Delivery.Balls, Runtime.Dependencies.AdditionalProviders), point),
                 // As ProductionMatchComposition: without the map the brains play every map as Summoner's Rift.
                 Map = options.MapId,
                 People = options.PersonSeats.Select(index => participants[index]).ToList(),
@@ -1188,6 +1197,7 @@ public static class HeadlessMatch
                 var (first, second) = loadout?.SummonerSpell1 is { } a && loadout.SummonerSpell2 is { } b
                     ? SummonerLoadout.ValidatePair(a, b)
                     : (SummonerLoadout.DefaultFirst, SummonerLoadout.DefaultSecond);
+                if (options.PlatformSpells) (first, second) = BrainSpells(champion, (int)options.Seed);
                 // Batch 580: the tutorial's player casts Heal from summoner slot 0 in its Heal lesson (Tutorial_Replenish's
                 // RegisterOnSpellAvatarCastCallback(0)); the platform's tutorial game seats it with Heal and Ghost (PlatformGames.Tutorial).
                 if (roster.Length == TutorialRoster.Count && index == 0) (first, second) = ("SummonerHeal", "SummonerHaste");
@@ -1198,6 +1208,26 @@ public static class HeadlessMatch
                     (ulong)index + 1, (uint)index, GameData.Default.BotName(champion), champion,
                     index < OrderSeats(roster.Length) ? Team.Order : Team.Chaos, first, second, 0, 30, runes, masteries);
             }).ToArray();
+        }
+
+        /// <summary>The pair the platform gives a bot of this champion (PlatformGames.BotSpells, which this tool does not reference), drawn by the
+        /// seed and the champion, so both sides of a mirror match have the same: with the shipped bot files only the jungler had Flash.</summary>
+        private static (string, string) BrainSpells(string champion, int seed)
+        {
+            string[] supports = ["Blitzcrank", "Braum", "Janna", "Karma", "Lulu", "Nami", "Sona", "Soraka", "Taric", "Thresh", "Zilean"];
+            string[] marksmen = ["Ashe", "Caitlyn", "Corki", "Draven", "Ezreal", "Graves", "Jinx", "KogMaw", "Lucian", "MissFortune", "Quinn", "Sivir", "Tristana", "Twitch", "Urgot", "Varus", "Vayne"];
+            string[] mages = ["Ahri", "Akali", "Anivia", "Annie", "Azir", "Brand", "Cassiopeia", "Diana", "Elise", "Evelynn", "FiddleSticks", "Fizz", "Gragas", "Heimerdinger", "Karthus", "Kassadin", "Katarina", "Kayle", "Kennen", "Leblanc", "Lissandra", "Lux", "Malzahar", "Mordekaiser", "Morgana", "Nidalee", "Orianna", "Rumble", "Ryze", "Swain", "Syndra", "Teemo", "TwistedFate", "Velkoz", "Viktor", "Vladimir", "Xerath", "Ziggs", "Zyra", "Veigar"];
+            string[] fighters = ["Aatrox", "Alistar", "Amumu", "Chogath", "Darius", "DrMundo", "Fiora", "Galio", "Gangplank", "Garen", "Gnar", "Hecarim", "Irelia", "JarvanIV", "Jax", "Jayce", "Khazix", "LeeSin", "Leona", "Malphite", "Maokai", "MasterYi", "MonkeyKing", "Nasus", "Nautilus", "Nocturne", "Nunu", "Olaf", "Poppy", "Rammus", "Renekton", "Rengar", "Riven", "Sejuani", "Shaco", "Shen", "Shyvana", "Singed", "Sion", "Skarner", "Talon", "Trundle", "Udyr", "Vi", "Warwick", "XinZhao", "Yasuo", "Yorick", "Zac", "Zed", "Pantheon", "Tryndamere", "Volibear"];
+            bool In(string[] of) => of.Contains(champion, StringComparer.OrdinalIgnoreCase);
+            (string, string)[] pairs = In(supports) ? [("SummonerFlash", "SummonerExhaust"), ("SummonerFlash", "SummonerHeal"), ("SummonerFlash", "SummonerDot"), ("SummonerFlash", "SummonerExhaust")]
+                : In(marksmen) ? [("SummonerFlash", "SummonerHeal"), ("SummonerFlash", "SummonerHeal"), ("SummonerFlash", "SummonerBoost"), ("SummonerFlash", "SummonerHaste")]
+                : In(mages) ? [("SummonerFlash", "SummonerDot"), ("SummonerFlash", "SummonerHeal"), ("SummonerFlash", "SummonerExhaust"), ("SummonerFlash", "SummonerHaste")]
+                : In(fighters) ? [("SummonerFlash", "SummonerDot"), ("SummonerFlash", "SummonerHaste"), ("SummonerHaste", "SummonerDot"), ("SummonerFlash", "SummonerExhaust")]
+                : [("SummonerFlash", "SummonerDot"), ("SummonerFlash", "SummonerHeal"), ("SummonerFlash", "SummonerHaste")];
+            var h = unchecked((uint)seed * 2654435761u);
+            foreach (var c in champion.ToLowerInvariant()) h = unchecked((h ^ c) * 16777619u);
+            h ^= h >> 15;
+            return SummonerLoadout.ValidatePair(pairs[h % (uint)pairs.Length].Item1, pairs[h % (uint)pairs.Length].Item2);
         }
 
         /// <summary>The rune and mastery page the platform gives a bot of this class (PlatformGames.BotRunes, which this tool does not

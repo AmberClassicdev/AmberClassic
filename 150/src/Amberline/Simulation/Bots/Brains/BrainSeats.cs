@@ -582,7 +582,11 @@ public sealed class BrainSeats
         _seats.Values.Select(seat => seat.Stats.Row(seat.Participant, seat.LaneId, seat.Jungler,
             seat.Brain is UtilityBrain u ? u.Tuning.Name : seat.Brain.GetType().Name) with { Learned = LearnedOf(seat) }).ToList(),
         People.Where(person => person.Hero is not null).Select(person => new BrainPersonRow(person.Name, person.ChampionName, person.Team.ToString(),
-            person.Hero!.LaneMinionsKilled, person.Hero.NeutralMinionsKilled)).ToList()) { Positions = _positions.ToList(), Camps = CampRows() };
+            person.Hero!.LaneMinionsKilled, person.Hero.NeutralMinionsKilled)).ToList())
+        {
+            Positions = _positions.ToList(), Camps = CampRows(), Fair = Referee ? _fair.Row() : null,
+            Plans = _minds.Values.SelectMany(mind => mind.PlansSoFar(_combat.CurrentTime)).OrderBy(plan => plan.From).ToList(),
+        };
 
     // 1.0.0.150 (owner, 21 December 2026: "the Twisted Treeline junglers struggle, the ARAM bots don't take the heals"): how long each camp
     // (the health relics are camps too) stood waiting and how often it was taken, sampled with the positions.
@@ -675,6 +679,17 @@ public sealed class BrainSeats
         _campBackNow.Clear();
     }
 
+    /// <summary>1.0.0.150 (owner, 23 December 2026: "no cheating on sight"): whether a team sees a point, for the shots in flight; null: every shot is known.</summary>
+    public Func<Team, Position2, bool>? SeesPoint { get; init; }
+
+    /// <summary>An enemy shot at <paramref name="at"/> as this bot may know it: from the fog it is not shown (<see cref="BotTuning.FairEyes"/>), or shown and counted.</summary>
+    private bool Shows(Observation o, Team team, Position2 at, bool fair)
+    {
+        if (SeesPoint is null || (!fair && !Referee) || SeesPoint(team, at)) return true;
+        if (!fair) o.ShotsUnseen++;
+        return !fair;
+    }
+
     private bool Sees(SessionParticipant seat, Entity unit)
     {
         if (SightNow is null) return _sees(seat, unit);
@@ -693,6 +708,7 @@ public sealed class BrainSeats
         TrackPositions(now);
         FlushReplies(now, all: false);
         ForgetSight();
+        if (Referee) _fair.Look(now, _world, _seats.Values.Select(seat => seat.Participant), Sees);
         foreach (var seat in _seats.Values)
         {
             if (now + 1e-9 < seat.NextDecision || seat.Participant.Hero is not { } hero) continue;
@@ -704,6 +720,7 @@ public sealed class BrainSeats
             if (BotTrace.On) { TraceChannel(seat, observation.Self, now); TraceRage(seat, observation, now); }
             _acts.Clear();
             seat.Brain.Decide(observation, _acts);
+            if (Referee) _fair.Decided(now, seat.Participant, hero, observation, _acts, Sees);
             seat.Stats.Decisions++;
             seat.Stats.Count(seat.Brain.Task, period);
             seat.Stats.Trace(now, seat.Brain.Task, hero);
@@ -766,6 +783,11 @@ public sealed class BrainSeats
             }
         }
     }
+
+    /// <summary>1.0.0.150: a referee counts what the brains know and do against what a person could (<see cref="FairPlay"/>): the simulation's, not a live match's.</summary>
+    public bool Referee { get; init; }
+
+    private readonly FairPlay _fair = new();
 
     private readonly Dictionary<Seat, (double Since, string Task)> _channels = new();
 
@@ -849,8 +871,10 @@ public sealed class BrainSeats
             Walkable = Walkable,
             Walks = Walks,
             Mind = MindOf(hero.Team),
+            Source = id => _world.Get(id),
         };
         o.Results.AddRange(seat.Results);
+        var fair = seat.Brain is UtilityBrain { Tuning.FairEyes: true };
         foreach (var projectile in _spells.SharedProjectiles)
         {
             var shot = projectile.Snapshot;
@@ -869,7 +893,7 @@ public sealed class BrainSeats
             {
                 // A line missile (BbLineMissile): its own width and distance left once it flies.
                 if (!shot.Launched || shot.RangeLeft <= 0.0 || shot.Speed <= 0.0 || shot.Speed >= 10000.0) continue;
-                if (MinimalBrain.Distance(shot.Position, hero.Position) > 2000.0) continue;
+                if (MinimalBrain.Distance(shot.Position, hero.Position) > 2000.0 || !Shows(o, hero.Team, shot.Position, fair)) continue;
                 o.Shots.Add(new ShotView(shot.MissileNetId, shot.Position, shot.Direction, shot.Speed, shot.Width, shot.RangeLeft));
                 continue;
             }
@@ -886,6 +910,7 @@ public sealed class BrainSeats
                     if (data.MissileSpeed is > 0.0 and < 10000.0) flight = MinimalBrain.Distance(from, hero.Position) / data.MissileSpeed;
                 }
                 catch (Exception ex) when (ex is KeyNotFoundException or InvalidOperationException or ArgumentException) { }
+                if (!Shows(o, hero.Team, shot.Launched ? shot.Position : new Position2(caster.Position.X, caster.Position.Z), fair)) continue;
                 o.Incoming.Add(new IncomingSpell(caster.NetId, (shot.Launched ? 0.0 : Math.Max(0.0, shot.CastWindupRemaining)) + flight));
                 continue;
             }
@@ -911,7 +936,7 @@ public sealed class BrainSeats
                 var range = data.CastRangeAt(Math.Max(1, shot.Rank));
                 var from = shot.Launched ? shot.Position : origin;
                 var left = shot.Launched ? range - MinimalBrain.Distance(origin, shot.Position) : range;
-                if (left <= 0.0 || MinimalBrain.Distance(from, hero.Position) > 2000.0) continue;
+                if (left <= 0.0 || MinimalBrain.Distance(from, hero.Position) > 2000.0 || !Shows(o, hero.Team, from, fair)) continue;
                 // One id per cast (a windup has no missile yet): the cast record's identity, so a recast is judged anew.
                 var id = shot.MissileNetId != 0 ? shot.MissileNetId
                     : unchecked((uint)System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode((object?)shot.CastInfo ?? projectile) | 0x80000000u);
@@ -1872,6 +1897,12 @@ public sealed record BrainReport(int Map, double Time, bool Final, string Tuning
 {
     /// <summary>Amber Classic: every hero's place every 2 s (the last 30 minutes), for the operator's review.</summary>
     public IReadOnlyList<BrainPositions>? Positions { get; init; }
+
+    /// <summary>1.0.0.150 (owner, 23 December 2026): what each team set out to do together, and what came of it (<see cref="TeamMind.PlansSoFar"/>).</summary>
+    public IReadOnlyList<BrainPlanRow>? Plans { get; init; }
+
+    /// <summary>1.0.0.150 (owner, 23 December 2026): whether the bots knew or did anything a person could not (<see cref="FairPlay"/>).</summary>
+    public BrainFairRow? Fair { get; init; }
 
     /// <summary>1.0.0.150: every camp, health relics included: how often it came up, how often it was taken, how long it stood untaken.</summary>
     public IReadOnlyList<BrainCampRow>? Camps { get; init; }

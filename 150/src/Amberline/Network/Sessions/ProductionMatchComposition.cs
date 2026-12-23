@@ -1053,6 +1053,7 @@ internal static class ProductionMatchComposition
                     var providers = VisibilityRules.BuildTeamProviders(world, team, delivery.Balls, holder.TeamSightAdditions);
                     return sightNow.Of(team, providers, point => holder.ItemVision.RevealsStealthAt(team, point));
                 },
+                SeesPoint = (team, point) => VisibilityRules.ProvidersReveal(environment, TeamVision(team), point),
                 // NOT SUNDIAL (Amber Classic, owner, 18 December 2026): what past games taught the bots about their attacks.
                 Memory = new Amberline.Simulation.Bots.Brains.BotMemory(Amberline.Simulation.Bots.Brains.BotMemory.Find(logFolder)),
                 Height = point => navigation.HeightAt(point),

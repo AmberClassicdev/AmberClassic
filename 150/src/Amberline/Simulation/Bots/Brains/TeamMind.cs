@@ -89,6 +89,7 @@ public sealed partial class TeamMind(Team team, WalkGrid? walk, BotTuning? tunin
         _mapAt = o.Time + 1.0;
         ReadMap(o, ours);
         HeedAsks(o, ours);
+        RecordPlan(o, ours);
         TellPlan(o, ours);
         if (BotTrace.On && (int)o.Time % 2 == 0) Trace(o, ours);
     }
