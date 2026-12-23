@@ -1,10 +1,11 @@
 ﻿# Tower defense personnel : prépare une copie du client à côté de ce fichier, puis lance le serveur local et le jeu.
 # Le client d'origine est seulement lu. Tout est dans ce dossier : le supprimer suffit à désinstaller.
-param([string]$Carte, [string]$Difficulte, [string]$Champion, [string]$Source, [string]$Projets, [switch]$PreparerSeulement)
+param([string]$Partie, [string]$Carte, [string]$Difficulte, [string]$Champion, [string]$Invite, [string]$Adresse, [string]$Source, [string]$Projets, [switch]$PreparerSeulement)
 $ErrorActionPreference = 'Stop'
 $ici = $PSScriptRoot
 $client = Join-Path $ici 'client'
 $serveur = Join-Path $ici 'serveur'
+$jeuExe = Join-Path $client 'Tower Defense.exe'
 $empreinte = '0F830C6438F24270FDFAEA9702D20E6692FC7AFEE94BA048AD264A2C2E3BA1F0'
 $port = 5487
 
@@ -23,6 +24,15 @@ function Choisir([string]$titre, [object[]]$choix, [int]$defaut) {
 function EstLeClient([string]$dossier) {
     $exe = Join-Path $dossier 'League of Legends.exe'
     (Test-Path -LiteralPath $exe) -and (Test-Path -LiteralPath (Join-Path $dossier 'DATA')) -and ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -eq $empreinte)
+}
+
+# Le client refuse la boutique à plus de 1250 d'un marchand : le jeu se lance avec une copie de l'exécutable où quatre octets changent
+# (champions/shop_range.py). L'original reste à côté, car le serveur le lit et vérifie son empreinte.
+function PreparerLExecutable {
+    $octets = [System.IO.File]::ReadAllBytes((Join-Path $client 'League of Legends.exe'))
+    if ([System.BitConverter]::ToString($octets, 0x7BA024, 4) -ne '20-BC-BE-49') { throw 'La copie du client ne correspond pas. Supprime le dossier « client » et relance.' }
+    [byte[]](0xA5, 0xD4, 0x68, 0x53) | ForEach-Object { $k = 0x7BA024 } { $octets[$k++] = $_ }
+    [System.IO.File]::WriteAllBytes($jeuExe, $octets)
 }
 
 function ALesProjets([string]$dossier) {
@@ -63,10 +73,19 @@ if (-not (Test-Path -LiteralPath (Join-Path $client 'pret.txt'))) { Preparer }
 
 $cartes = @(@{ Cle = 'spirales'; Nom = 'Spirales' }, @{ Cle = 'vallees'; Nom = 'Deux vallées' }, @{ Cle = 'carrefours'; Nom = 'Carrefours' })
 $niveaux = @(@{ Cle = 'easy'; Nom = 'Facile' }, @{ Cle = 'normal'; Nom = 'Normal' }, @{ Cle = 'hard'; Nom = 'Difficile' }, @{ Cle = 'extreme'; Nom = 'Extrême' })
+$parties = @(@{ Cle = 'seul'; Nom = 'Seul' }, @{ Cle = 'coop'; Nom = 'À deux, ensemble : ce PC accueille la partie' },
+    @{ Cle = 'duel'; Nom = 'À deux, 1 contre 1 : ce PC accueille la partie' }, @{ Cle = 'rejoindre'; Nom = 'Rejoindre la partie d''un autre PC' })
 if (-not $PreparerSeulement) {
+    if (-not $Partie) { $Partie = Choisir 'Partie' $parties 1 }
+    if ($Partie -notin $parties.Cle) { throw "Partie inconnue : $Partie" }
+    if ($Partie -eq 'rejoindre') {
+        while (-not $Adresse) { $Adresse = (Read-Host 'Adresse IP du PC qui accueille').Trim() }
+        Write-Host 'Prends la même carte que le PC qui accueille.'
+    }
     if (-not $Carte) { $Carte = Choisir 'Carte' $cartes 1 }
-    if (-not $Difficulte) { $Difficulte = Choisir 'Difficulté' $niveaux 2 }
-    if (-not $Champion) { $Champion = Read-Host 'Champion, nom anglais sans espace (Entrée = Lux)'; if (-not $Champion) { $Champion = 'Lux' } }
+    if ($Partie -ne 'rejoindre' -and -not $Difficulte) { $Difficulte = Choisir 'Difficulté' $niveaux 2 }
+    if ($Partie -ne 'rejoindre' -and -not $Champion) { $Champion = Read-Host 'Champion, nom anglais sans espace (Entrée = Lux)'; if (-not $Champion) { $Champion = 'Lux' } }
+    if ($Partie -in 'coop', 'duel' -and -not $Invite) { $Invite = Read-Host "Champion de l'autre joueur (Entrée = Ashe)"; if (-not $Invite) { $Invite = 'Ashe' } }
 }
 if (-not $Carte) { $Carte = 'spirales' }
 $carteDe = Join-Path $ici "cartes\$Carte\Map3"
@@ -76,16 +95,34 @@ if (Test-Path -LiteralPath $carteVers) { Remove-Item -LiteralPath $carteVers -Re
 Copier $carteDe $carteVers
 Copier (Join-Path $ici 'ajouts\DATA') (Join-Path $client 'DATA')
 Copy-Item -LiteralPath (Join-Path $ici 'HudChat.gfx') -Destination (Join-Path $client 'DATA\Menu\HudChat.gfx') -Force
+if (-not (Test-Path -LiteralPath $jeuExe)) { PreparerLExecutable }
 if ($PreparerSeulement) { Write-Host 'Prêt.'; return }
 
+function LancerLeJeu([string]$hote, [int]$joueur) {
+    Write-Host 'Lancement du jeu. Laisse cette fenêtre ouverte pendant la partie.'
+    $jeu = Start-Process -FilePath $jeuExe -WorkingDirectory $client -PassThru `
+        -ArgumentList ('8394 "" "" "{0} {1} MTIzNDU2Nzg5MDEyMzQ1Ng== {2}"' -f $hote, $port, $joueur)
+    $jeu.WaitForExit()
+}
+
+if ($Partie -eq 'rejoindre') { LancerLeJeu $Adresse 2; return }
+
 $env:AMBERLINE_TD = '1'
+$env:AMBERLINE_TD_MODE = if ($Partie -eq 'duel') { 'duel' } else { 'coop' }
 $env:AMBERLINE_TD_DIFFICULTY = $Difficulte
 $env:GAME_DATA_ROOT = $client
 $journaux = Join-Path $ici 'journaux'
 New-Item -ItemType Directory -Path $journaux -Force | Out-Null
+$options = @('--map-id', '3', '--port', $port, '--log-dir', ('"{0}"' -f $journaux))
+if ($Partie -eq 'seul') { $options += '--solo', '--bind', '127.0.0.1', '--order-champion', $Champion }
+else {
+    $joueurs = Join-Path $journaux 'joueurs.json'
+    $texte = ConvertTo-Json @(@{ Name = 'Joueur 1'; Champion = $Champion; Team = 'Order' }, @{ Name = 'Joueur 2'; Champion = $Invite; Team = 'Order' })
+    [System.IO.File]::WriteAllText($joueurs, $texte)
+    $options += '--bind', '0.0.0.0', '--roster', ('"{0}"' -f $joueurs)
+}
 $processus = Start-Process -FilePath (Join-Path $serveur 'Amberline.Server.exe') -WorkingDirectory $serveur -PassThru -WindowStyle Hidden `
-    -RedirectStandardOutput (Join-Path $journaux 'serveur.log') -RedirectStandardError (Join-Path $journaux 'serveur-erreurs.log') `
-    -ArgumentList '--solo', '--bind', '127.0.0.1', '--port', $port, '--map-id', '3', '--order-champion', $Champion, '--log-dir', ('"{0}"' -f $journaux)
+    -RedirectStandardOutput (Join-Path $journaux 'serveur.log') -RedirectStandardError (Join-Path $journaux 'serveur-erreurs.log') -ArgumentList $options
 $null = $processus.Handle
 try {
     Write-Host 'Démarrage du serveur...'
@@ -94,10 +131,12 @@ try {
         Get-Content -LiteralPath (Join-Path $journaux 'serveur.log'), (Join-Path $journaux 'serveur-erreurs.log') -Tail 8 | Write-Host
         throw "Le serveur s'est arrêté. Le détail est dans $journaux."
     }
-    Write-Host 'Lancement du jeu. Laisse cette fenêtre ouverte pendant la partie.'
-    $jeu = Start-Process -FilePath (Join-Path $client 'League of Legends.exe') -WorkingDirectory $client -PassThru `
-        -ArgumentList ('8394 "" "" "127.0.0.1 {0} MTIzNDU2Nzg5MDEyMzQ1Ng== 1"' -f $port)
-    $jeu.WaitForExit()
+    if ($Partie -ne 'seul') {
+        $adresses = [System.Net.Dns]::GetHostAddresses([System.Net.Dns]::GetHostName()) | Where-Object { $_.AddressFamily -eq 'InterNetwork' }
+        Write-Host ("L'autre PC choisit « Rejoindre », la même carte, et une de ces adresses : {0}" -f ($adresses -join ', '))
+        Write-Host "Si Windows demande l'accès au réseau pour Amberline.Server, accepte. Port UDP : $port."
+    }
+    LancerLeJeu '127.0.0.1' 1
 } finally {
     if (-not $processus.HasExited) { $processus.Kill() }
 }
