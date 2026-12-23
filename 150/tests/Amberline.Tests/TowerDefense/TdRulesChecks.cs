@@ -1,0 +1,286 @@
+using Amberline.Simulation.Maps.TowerDefense.Rules;
+
+namespace Amberline.Tests;
+
+/// <summary>The Tower Defense rules (TowerDefense/Rules), without the engine.</summary>
+public static class TdRulesChecks
+{
+    private static TdMatch Started(TdMode mode = TdMode.Coop, int players = 1, TdDifficulty? difficulty = null)
+    {
+        var match = new TdMatch(mode, difficulty ?? TdDifficulty.Normal, players);
+        match.Tick(TdBalance.PreparationSeconds);
+        return match;
+    }
+
+    private static TdSpawnOrder[] Spawns(TdMatch match) => match.TakeOrders().OfType<TdSpawnOrder>().ToArray();
+
+    /// <summary>Plays with every enemy killed as it appears, up to the given wave's start.</summary>
+    private static void KillUntilWave(TdMatch match, int wave)
+    {
+        while (match.State == TdMatchState.Playing && match.Wave < wave)
+        {
+            match.Tick(0.5);
+            foreach (var spawn in Spawns(match))
+                match.EnemyKilled(spawn.Enemy);
+        }
+    }
+
+    [Check("td.rules.waves-share-their-health-and-purse")]
+    public static void WavesShareTheirBudget()
+    {
+        foreach (var difficulty in TdDifficulty.All)
+        foreach (int players in new[] { 1, 3, 5 })
+        {
+            for (int wave = 1; wave <= difficulty.Waves + 15; wave++)
+            {
+                string name = $"{difficulty.Id} wave {wave} for {players}";
+                var plan = TdWaves.Plan(wave, difficulty, players);
+                double health = TdBalance.WaveHealth(wave, difficulty, players);
+                TestAssert.Near(health, plan.Sum(spawn => spawn.Health), health * 1e-9, name + " health");
+                TestAssert.Near(TdBalance.Purse(wave) * (1 - TdBalance.WaveBonusShare), plan.Sum(spawn => spawn.Bounty), 1e-6, name + " gold");
+                TestAssert.True(plan[^1].At < TdBalance.SecondsUntilNext(wave) - 10, name + " ends too late");
+                TestAssert.Equal(TdBalance.IsBossWave(wave) ? 1 : 0, plan.Count(spawn => spawn.Kind.Is(TdTraits.Boss)), name + " bosses");
+            }
+
+            TestAssert.Equal(TdEnemyKinds.BossTitan, TdWaves.BossOf(difficulty.Waves, difficulty));
+        }
+    }
+
+    [Check("td.rules.gold-before-a-wave-is-the-sum-of-the-purses")]
+    public static void GoldBeforeIsTheSum()
+    {
+        double sum = TdBalance.StartingGold;
+        for (int wave = 1; wave <= 80; wave++)
+        {
+            TestAssert.Near(sum, TdBalance.GoldBefore(wave), 1e-6, $"wave {wave}");
+            sum += TdBalance.Purse(wave);
+        }
+    }
+
+    [Check("td.rules.coop-victory-then-endless")]
+    public static void VictoryThenEndless()
+    {
+        var match = Started(players: 2, difficulty: TdDifficulty.Easy);
+        KillUntilWave(match, 21);
+        TestAssert.Equal(TdMatchState.Won, match.State);
+        TestAssert.Equal(20, match.Wave);
+        TestAssert.Equal(100, match.Lives(0));
+        TestAssert.False(match.TryGive(0, 1, 1), "nothing moves on a finished match");
+        TestAssert.True(match.ContinueEndless());
+        KillUntilWave(match, 32);
+        TestAssert.Equal(32, match.Wave);
+        TestAssert.Equal(TdMatchState.Playing, match.State);
+    }
+
+    [Check("td.rules.gold-kill-interest-gift")]
+    public static void Gold()
+    {
+        var purses = new TdPurses(2);
+        var match = new TdMatch(TdMode.Coop, TdDifficulty.Normal, 2, gold: purses);
+        TestAssert.Near(650, match.Gold(0), 1e-6);
+        purses.Change(0, -600, TdGoldReason.Send);
+        TestAssert.False(match.TryGive(0, 1, 51), "more than it has");
+        TestAssert.True(match.TryGive(1, 0, 150));
+        TestAssert.False(match.TryGive(0, 0, 1));
+        TestAssert.Near(200, match.Gold(0), 1e-6);
+        TestAssert.Near(500, match.Gold(1), 1e-6);
+        // Wave 1: purse 110, bonus 33, interest 5 % of 200 = 10 for one and capped at 22 for the other.
+        match.Tick(TdBalance.PreparationSeconds);
+        TestAssert.Near(200 + 10 + 33, match.Gold(0), 1e-6);
+        TestAssert.Near(500 + 22 + 33, match.Gold(1), 1e-6);
+        // The wave's enemies pay the other 77 to both.
+        for (int step = 0; step < 60; step++)
+        {
+            match.Tick(0.5);
+            foreach (var spawn in Spawns(match))
+                TestAssert.True(match.EnemyKilled(spawn.Enemy));
+        }
+
+        TestAssert.Equal(1, match.Wave);
+        TestAssert.Near(243 + 77, match.Gold(0), 1e-6);
+        TestAssert.Near(555 + 77, match.Gold(1), 1e-6);
+    }
+
+    [Check("td.rules.two-lanes-share-a-wave")]
+    public static void TwoLanes()
+    {
+        foreach (int wave in new[] { 1, 7, 10, 20, 40 })
+        {
+            var one = TdWaves.Plan(wave, TdDifficulty.Normal, 4);
+            var two = TdWaves.Plan(wave, TdDifficulty.Normal, 4, 2);
+            double health = one.Sum(spawn => spawn.Health);
+            TestAssert.Near(health, two.Sum(spawn => spawn.Health), health * 1e-9, $"wave {wave}");
+            TestAssert.Near(0.5, two.Where(spawn => spawn.Lane == 1).Sum(spawn => spawn.Health) / health, 0.06, $"wave {wave}'s right lane");
+            TestAssert.Equal(one.Where(spawn => spawn.Kind.Is(TdTraits.Boss)).Sum(spawn => spawn.Lives),
+                two.Where(spawn => spawn.Kind.Is(TdTraits.Boss)).Sum(spawn => spawn.Lives));
+        }
+
+        var alone = new TdMatch(TdMode.Coop, TdDifficulty.Normal, 1, lanes: 2);
+        alone.Tick(TdBalance.PreparationSeconds + 30);
+        TestAssert.True(Spawns(alone).All(spawn => spawn.Lane == 0), "one player has one lane");
+    }
+
+    [Check("td.rules.waves-end-once-in-order")]
+    public static void WavesEndInOrder()
+    {
+        // Wave 1 stays alive while 2 and 3 are killed at once; then its last enemy falls.
+        var match = new TdMatch(TdMode.Coop, TdDifficulty.Normal, 1);
+        var held = new List<int>();
+        var ended = new List<int>();
+        void Step()
+        {
+            match.Tick(0.5);
+            foreach (var order in match.TakeOrders())
+            {
+                if (order is TdWaveEnded end)
+                    ended.Add(end.Wave);
+                else if (order is TdSpawnOrder spawn && match.Wave == 1)
+                    held.Add(spawn.Enemy);
+                else if (order is TdSpawnOrder other)
+                    match.EnemyKilled(other.Enemy);
+            }
+        }
+
+        while (match.Time < TdBalance.PreparationSeconds + 2 * TdBalance.WaveSeconds + 30)
+            Step();
+        TestAssert.Equal(3, match.Wave);
+        TestAssert.Equal(0, ended.Count);
+        foreach (int enemy in held)
+            match.EnemyKilled(enemy);
+        Step();
+        TestAssert.Equal<IEnumerable<int>>(new[] { 1, 2, 3 }, ended);
+        KillUntilWave(match, 4);
+        TestAssert.Equal(4, match.Wave);
+    }
+
+    [Check("td.rules.early-call")]
+    public static void EarlyCall()
+    {
+        var match = new TdMatch(TdMode.Coop, TdDifficulty.Normal, 1);
+        TestAssert.True(match.TryCallWave());
+        TestAssert.Equal(1, match.Wave);
+        // floor(110 x 0.15) = 16, then the interest on 666 capped at 22, and the bonus 33.
+        TestAssert.Near(650 + 16 + 22 + 33, match.Gold(0), 1e-6);
+        TestAssert.False(match.TryCallWave(), "the wave has not fully appeared");
+        match.Tick(20);
+        TestAssert.True(match.TryCallWave());
+        TestAssert.Equal(2, match.Wave);
+        TestAssert.False(Started(TdMode.Duel, 2).TryCallWave(), "a duel's fields share the clock");
+    }
+
+    [Check("td.rules.carrier-leaks-and-releases")]
+    public static void Carrier()
+    {
+        var match = Started();
+        KillUntilWave(match, 17);
+        int seen = 0;
+        while (seen < 2)
+        {
+            match.Tick(0.5);
+            foreach (var spawn in Spawns(match))
+            {
+                if (spawn.Kind.Id != TdEnemyKinds.Carrier)
+                {
+                    match.EnemyKilled(spawn.Enemy);
+                }
+                else if (seen++ == 0)
+                {
+                    TestAssert.True(match.EnemyKilled(spawn.Enemy));
+                    TestAssert.False(match.EnemyKilled(spawn.Enemy), "a death told twice pays once");
+                    var cargo = Spawns(match);
+                    TestAssert.Equal(5, cargo.Length);
+                    TestAssert.True(cargo.All(each => each.Parent == spawn.Enemy && each.Kind.Id == TdEnemyKinds.Swarmling));
+                    TestAssert.Near(spawn.Health * 1.5, cargo.Sum(each => each.Health), 5, "the cargo's health is 0.6 for the carrier's 0.4");
+                    foreach (var each in cargo)
+                        match.EnemyKilled(each.Enemy);
+                }
+                else
+                {
+                    int before = match.Lives(0);
+                    match.EnemyLeaked(spawn.Enemy);
+                    TestAssert.Equal(before - 7, match.Lives(0), "a carrier and the five it holds");
+                }
+            }
+        }
+    }
+
+    [Check("td.rules.boss-phases")]
+    public static void BossPhases()
+    {
+        var match = Started();
+        KillUntilWave(match, 19);
+        TdSpawnOrder? boss = null;
+        while (boss is null)
+        {
+            match.Tick(0.5);
+            foreach (var spawn in Spawns(match))
+            {
+                if (spawn.Kind.Is(TdTraits.Boss))
+                    boss = spawn;
+                else
+                    match.EnemyKilled(spawn.Enemy);
+            }
+        }
+
+        TestAssert.Equal(TdEnemyKinds.BossBroodmother, boss.Kind.Id);
+        match.EnemyHealth(boss.Enemy, 0.8);
+        TestAssert.Equal(0, match.TakeOrders().Count);
+        // One great hit passes two phases; each happens once.
+        match.EnemyHealth(boss.Enemy, 0.45);
+        match.EnemyHealth(boss.Enemy, 0.45);
+        var orders = match.TakeOrders();
+        TestAssert.Equal(2, orders.OfType<TdBossPhaseOrder>().Count());
+        TestAssert.Equal(14, orders.OfType<TdSpawnOrder>().Count(spawn => spawn.Parent == boss.Enemy));
+    }
+
+    [Check("td.rules.extreme-has-one-life")]
+    public static void ExtremeEndsOnALeak()
+    {
+        var match = Started(difficulty: TdDifficulty.Extreme);
+        match.EnemyLeaked(Spawns(match)[0].Enemy);
+        TestAssert.Equal(TdMatchState.Over, match.State);
+        TestAssert.Equal<int?>(null, match.TakeOrders().OfType<TdMatchEnded>().Single().Winner);
+    }
+
+    [Check("td.rules.duel-sends-and-winner")]
+    public static void Duel()
+    {
+        TestAssert.Throws<ArgumentOutOfRangeException>(() => _ = new TdMatch(TdMode.Duel, TdDifficulty.Normal, 1));
+        var match = Started(TdMode.Duel, 2);
+        TestAssert.False(match.TrySend(0, "send_grunts"), "opens on wave 2");
+        KillUntilWave(match, 2);
+        Spawns(match);
+        // Wave 2: purse 120, so 24 rounded to 25, and 10 % of it as income.
+        double gold = match.Gold(0);
+        for (int bought = 0; bought < 3; bought++)
+            TestAssert.True(match.TrySend(0, "send_grunts"));
+        TestAssert.False(match.TrySend(0, "send_grunts"), "three per wave");
+        TestAssert.Near(gold - 75, match.Gold(0), 1e-6);
+        TestAssert.Equal(6, match.Income(0));
+        match.Tick(10);
+        var sent = Spawns(match).Where(spawn => spawn.Sent).ToArray();
+        TestAssert.Equal(15, sent.Length);
+        TestAssert.True(sent.All(spawn => spawn.Field == 1), "they walk the other field");
+        // Leaks until a field falls: the other wins.
+        while (match.State == TdMatchState.Playing)
+        {
+            foreach (var spawn in sent)
+            {
+                if (spawn.Field == 1)
+                    match.EnemyLeaked(spawn.Enemy);
+                else
+                    match.EnemyKilled(spawn.Enemy);
+            }
+
+            match.Tick(0.5);
+            var orders = match.TakeOrders();
+            if (orders.OfType<TdMatchEnded>().SingleOrDefault() is { } end)
+                TestAssert.Equal<int?>(0, end.Winner);
+            sent = orders.OfType<TdSpawnOrder>().ToArray();
+        }
+
+        TestAssert.Equal(TdMatchState.Over, match.State);
+        TestAssert.Equal(0, match.Lives(1));
+        TestAssert.Equal(75, match.Lives(0));
+    }
+}
