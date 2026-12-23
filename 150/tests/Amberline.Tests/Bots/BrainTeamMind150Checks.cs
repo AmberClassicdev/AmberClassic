@@ -276,7 +276,8 @@ public static partial class BrainChecks
         for (var i = 0; i < 12; i++)
         {
             var m = Minion((uint)(20 + i), Team.Order, 7000 + 20 * i);
-            (m.Lane, m.Position, m.AttackDamage, m.AttackPeriod) = (2, new Position2(m.Position.X, 0), 60, 1.0);
+            // On its own lane, 2000 below the middle.
+            (m.Lane, m.Position, m.AttackDamage, m.AttackPeriod) = (2, new Position2(m.Position.X, -2000), 60, 1.0);
             o.Minions.Add(m);
         }
         foreach (var s in o.Structures.Where(s => s.RoleLane == 2)) (s.Health, s.MaxHealth) = (300, 2000);
