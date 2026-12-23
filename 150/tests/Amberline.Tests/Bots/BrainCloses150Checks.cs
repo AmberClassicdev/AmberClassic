@@ -67,6 +67,8 @@ public static partial class BrainChecks
         static Observation Even(int dead, double health = 360)
         {
             var o = AtTheDoor(UnitKind.Turret, defenders: 0);
+            // The side lanes are open too (BotTuning.Widens).
+            foreach (var s in o.Structures.Where(s => s.RoleLane >= 0)) s.Dead = true;
             o.DeadEnemies.Clear();
             for (var i = 0; i < 5; i++)
             {

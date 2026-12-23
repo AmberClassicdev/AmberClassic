@@ -543,6 +543,7 @@ public sealed partial class TeamMind
             finish |= blows;
             // The nexus ends the game: it is struck to the end, whoever comes, if it falls before those who strike it do.
             var end = s.Kind == UnitKind.Nexus && s.Targetable && (_racing || done - arrive < 0.6 * Outlasts(units.Select(u => Strength(u)), [.. all, .. ghosts]));
+            if (heroes > 0 && !finish && !end && Later(o, s, lanes)) continue;
             var alone = going.Count < (Laning ? 1 : 2) && Lead < 2 && heroes > 0 && !finish && !end;
             // Between two waves a siege begun waits out of the turret's reach: its shots are no loss, nor a reason to go elsewhere. Counted whole
             // against them each time a wave died, they turned a team of five from a turret to the next lane and back three times in fifteen seconds.
@@ -641,6 +642,15 @@ public sealed partial class TeamMind
     /// <summary>The one who holds a side lane's waves keeps to them, unless the siege is by him or the enemy is short of heroes.</summary>
     private bool Aside(UnitView u, double eta, int lane, bool open) => _steady && !open && Lead <= 0 && eta > 6.0 && OrdersOf(u.Id) is { Kind: Errand.Lane, Why: "side" } side &&
         side.Lane != lane;
+
+    /// <summary>
+    /// The nexus's turrets wait for a man more or Baron while a turret of another lane stands: five defend them, and a team that went in on even terms came
+    /// out of it with nothing 96 times of 100. In 42 Riot games two or three of those six turrets were down when the first inhibitor fell; here, mostly none.
+    /// The inhibitor itself does not wait: its strong minions are what opens the rest. With it kept back too, the team lost ten games of 16.
+    /// </summary>
+    private bool Later(Observation o, UnitView s, List<LaneNow> lanes) => _tuning.Widens && _steady && Lead <= 0 && s.RoleLane < 0 &&
+        !Empowered(o.Self.Buffs) && !o.Allies.Any(a => !a.Dead && Empowered(a.Buffs)) &&
+        lanes.Any(l => l.Next is { Kind: UnitKind.Turret, RoleLane: >= 0 });
 
     /// <summary>The structure gone for is the nexus, and it falls first whoever comes.</summary>
     private bool _ending;

@@ -109,6 +109,12 @@ public sealed record BotTuning
     public bool Breaches { get; init; } = true;
     /// <summary>1.0.0.150 (owner, 22 December 2026: "even 37 minutes is long"): on the Rift a won fight is used, by Baron, by the base, by all who live (TeamMind.Rout).</summary>
     public bool Closes { get; init; } = true;
+    /// <summary>
+    /// 1.0.0.150 (23 December 2026): no man up, a team that has opened the base takes the other lanes' turrets before it goes for the nexus's
+    /// (TeamMind.Later). It opened the middle at 16 minutes, mostly with all six turrets of the side lanes standing, and went in 100 times in 16 games for
+    /// about four turrets. With this the 16 games last 27.5 minutes instead of 32.2.
+    /// </summary>
+    public bool Widens { get; init; } = true;
     /// <summary>1.0.0.150 (23 December 2026): the same for a team of three on the Twisted Treeline, where it has its own numbers (TeamMind.Treeline.cs).</summary>
     public bool TreelineWins { get; init; } = true;
     /// <summary>
