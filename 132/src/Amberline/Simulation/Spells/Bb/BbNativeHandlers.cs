@@ -1017,6 +1017,16 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
             call.Table("FOWTeamOverrideVarTable", create: false)[name] is not double team || (BbTeam)(int)team == BbTeam.TEAM_UNKNOWN;
     }
 
+    /// <summary>
+    /// Effects at a point that Riot's 1.0.0.132 server sends to every client, also one whose team sees neither the point nor the caster (264 replays):
+    /// LuxMaliceCannon_beammiddle, the sound halfway along Final Spark's beam, came with 417 of 417 casts, 230 of them recorded by an enemy.
+    /// Its create names no unit, no team (<c>FOWTeam</c> is <c>TEAM_UNKNOWN</c>), no sight radius, and <c>SendIfOnScreenOrDiscard</c> is false. That shape is
+    /// not used as the rule: the only other create that has it, Leona_ZenithBlade_tar, always stood in sight of the recording client, so the replays do
+    /// not settle it. With <c>SendIfOnScreenOrDiscard</c> true it is not sent to everyone: CassDeathDust is missing after 46 of 120 deaths the client saw,
+    /// LeBlanc_MirrorImagePoof before 99 of 208 reappearances. The effect goes out with an infinite sight radius (VisibilityRules.ProvidersRevealEffect).
+    /// </summary>
+    private static readonly HashSet<string> SentToEveryone = new(StringComparer.OrdinalIgnoreCase) { "LuxMaliceCannon_beammiddle.troy" };
+
     private void SpellEffectCreate(BbCall call)
     {
         if (call.Value("EffectName") is not string effect) return;
@@ -1144,7 +1154,8 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
                     PositionOf(targetOperand) ?? targetObject!.Position) : null,
                 flags: wireFlags, targetBoneName: call.Value("TargetBoneName") as string, unbound: fallback,
                 fowTeam: EffectTeam(call, "FOWTeam", "FOWTeamOverrideVar") ?? placemarker?.Team,
-                fowRadius: call.Value("FOWVisibilityRadius") is double fowRadius ? fowRadius : 0.0) : 0u;
+                fowRadius: SentToEveryone.Contains(effect) ? double.PositiveInfinity :
+                    call.Value("FOWVisibilityRadius") is double fowRadius ? fowRadius : 0.0) : 0u;
             // Batch 398 (Reconstruction): an unbound placemarker effect the script never removes ends with its cube. The client's bound emitter ends with its
             // unit, and this effect is sent unbound, so BbBuffRuntime.OnUnitDeath kills it when the cube's corpse goes (batch 404).
             // Batch 419 (Reconstruction, batch 418 evidence): a cube that is already dead has had its OnUnitDeath, so its effect ends with its corpse from here.

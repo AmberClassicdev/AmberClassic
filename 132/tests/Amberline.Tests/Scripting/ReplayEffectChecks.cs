@@ -254,6 +254,32 @@ public static class ReplayEffectChecks
         TestAssert.True(CastPackets("XinZhao", 1, 2.0).Any(packet => EffectNamed(packet, "xenZiou_battle_cry_weapon_01")), "Xin Zhao's Battle Cry keeps its weapon effect");
     }
 
+    // LuxMaliceCannon creates its sound 1650 units down the beam, on no unit and for no team. Replays: 417 for 417 Final Sparks, each side's games alike
+    // (92 of 92 recorded by Lux, 95 of 95 by an ally, 230 of 230 by an enemy), also for an enemy who is not sent the cast.
+    [Check("scripting.replay-fx-final-spark-sends-its-middle-sound-to-everyone")]
+    public static void FinalSparkSendsItsMiddleSoundToEveryone()
+    {
+        using var match = new Match("Lux", foeChampion: "Orianna");
+        match.Runtime.Waves!.AutomaticSpawningEnabled = false;
+        match.Learn(1);
+        match.Refill();
+        match.Hero.Position = new Position2(5000, 5000);
+        match.Ally.Position = new Position2(1500, 1500);
+        match.Foe.Position = new Position2(12500, 12500);
+        match.FarFoe.Position = new Position2(12800, 12800);
+        var lux = Observe(match, Team.Order, match.Hero);
+        var ally = Observe(match, Team.Order, match.Ally, id: 9002);
+        var enemy = Observe(match, Team.Chaos, match.Foe, id: 9003);
+        match.Advance(0.5);
+        TestAssert.True(match.Cast(3, at: match.Hero.Position + new Position2(1000, 0)), "Final Spark is cast: " + match.CanCast(3).Reason);
+        match.Advance(2.0);
+        foreach (var (client, wire) in new[] { ("Lux's", lux), ("the ally's", ally), ("the far enemy's", enemy) })
+            TestAssert.Equal(1, wire.Packets.Count(item => EffectNamed(item.Packet, "LuxMaliceCannon_beammiddle")), $"{client} client gets the middle sound once");
+        TestAssert.False(enemy.Packets.Any(item => item.Packet.Plaintext.Span[0] == SpellPackets.CastSpellAnswerOpcode && BinaryPrimitives.ReadUInt32LittleEndian(item.Packet.Plaintext.Span[1..]) == match.Hero.NetId),
+            "fixture: the far enemy does not see Lux cast");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
+    }
+
     // KarmaSpiritBond (an ally) passes the team it stored; KarmaSpiritBondC (an enemy) passes a name it never set, with a sight of 10, so its sound goes to
     // nobody. Replays (5 games with Karma): 144 sounds, all on allies, 0 on 46 enemies. The bond's other effects are sent both ways.
     [Check("scripting.replay-fx-an-effect-with-a-sight-and-no-team-is-not-sent")]

@@ -150,6 +150,8 @@ public static class VisibilityRules
         Position2 point,
         double radius)
     {
+        // An infinite radius is an effect every team sees (BbNativeHandlers.SentToEveryone).
+        if (double.IsPositiveInfinity(radius)) return true;
         if (ProvidersReveal(environment, providers, point)) return true;
         if (radius <= 0.0) return false;
         for (var k = 0; k < 8; k++)
