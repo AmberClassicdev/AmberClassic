@@ -28,7 +28,8 @@ It compares settings, not builds: both sides run the same code. To compare new l
 
 `simulate` plays whole matches and says, for each side: who won, how long they took, how much the games differ, how the team plays together (aims reached,
 players there at the same time) and whether anything was used that a player could not know. `old` is the bots as they were before the rework (the same build,
-without what the Rift adds). The fair play part does not check gold or paths. `--keep` writes every game in numbers, to learn from.
+without what the Rift adds). The fair play part does not check gold or paths. `--keep` writes every game in numbers, to learn from. `judge/` learns from them who is
+going to win.
 
 `loop.ps1` plays a list of series unattended on a Windows machine, in one folder; its header says how.
 
