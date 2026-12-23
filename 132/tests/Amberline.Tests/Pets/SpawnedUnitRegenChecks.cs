@@ -51,6 +51,39 @@ public static class SpawnedUnitRegenChecks
         Heals(match, clone, clone.HealthRegen);
     }
 
+    /// <summary>The rate each spawned character replicates at the maximum health it was recorded with; a factor stored as a boolean 0 is 0.</summary>
+    [Check("pets.p132-spawned-unit-rates-are-the-recorded-ones")]
+    public static void TheRecordsGiveTheRecordedRates()
+    {
+        foreach (var (name, health, rate) in new[]
+                 {
+                     ("SightWard", 3.0, 0.0), ("VisionWard", 3.0, 0.0), ("WriggleLantern", 3.0, 0.0), ("JarvanIVStandard", 3.0, 0.0),
+                     ("ShacoBox", 150.0, 0.0), ("TeemoMushroom", 100.0, 0.45), ("CaitlynTrap", 100.0, 0.65), ("JarvanIVWall", 150.0, 0.725),
+                     ("OlafAxe", 540.0, 1.31), ("MalzaharVoidling", 200.0, 0.8), ("AnnieTibbers", 1200.0, 2.3), ("SwainBeam", 385.0, 1.48),
+                     ("FizzShark", 445.0, 1.54), ("MonkeyKingFlying", 435.0, 1.15), ("MonkeyKing", 1695.0, 1.15), ("Leblanc", 1440.0, 1.01),
+                     ("Shaco", 1197.0, 1.6),
+                 })
+        {
+            var unit = new Entity(1, EntityKind.Pet, UnitType.Monster, Team.Order, default) { MaxHealth = health };
+            Simulation.Pets.SpawnedUnitRecord.ApplyHealthRegen(unit, GameData.Default.Champion(name));
+            TestAssert.Near(rate, unit.HealthRegen, 1e-4, name);
+        }
+    }
+
+    /// <summary>A ward takes three hits whenever they come: in the recorded games a wounded one is still at 2 or 1 health minutes later.</summary>
+    [Check("pets.p132-wounded-ward-does-not-heal")]
+    public static void AWoundedWardDoesNotHeal()
+    {
+        using var match = Arena("Morgana");
+        match.Hero.Inventory = [new InventorySlot(2044), null, null, null, null, null];
+        TestAssert.True(SpawnedUnitPoolChecks.UseItem(match, 1, new Position2(7200, 7000)), "the ward is placed");
+        var ward = Spawned(match, "SightWard");
+        match.Advance(1.0);
+        ward.Health = 2.0;
+        match.Advance(60.0);
+        TestAssert.Equal(2.0, ward.Health, "a minute later");
+    }
+
     internal static Match Arena(string champion)
     {
         var match = new Match(champion);

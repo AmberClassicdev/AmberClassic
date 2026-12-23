@@ -76,7 +76,7 @@ public static class SpawnedUnitPoolChecks
     }
 
     /// <summary>The seat's use of its first item slot on the ground, as its client asks for it (0xA3).</summary>
-    private static bool UseItem(Match match, int seat, Position2 at)
+    internal static bool UseItem(Match match, int seat, Position2 at)
     {
         var request = new byte[34];
         request[0] = 0xA3;
