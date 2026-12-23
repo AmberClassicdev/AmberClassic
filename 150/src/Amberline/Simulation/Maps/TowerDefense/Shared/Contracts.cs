@@ -1,0 +1,98 @@
+using Amberline.Core;
+using Amberline.Network.Protocol;
+using Amberline.Simulation.Combat;
+using Amberline.Simulation.Movement;
+using Amberline.Simulation.Spells.Bb;
+
+namespace Amberline.Simulation.Maps.TowerDefense;
+
+/// <summary>One human (or bot) seat. <see cref="Champion"/> stays the same entity for the whole game, deaths included.</summary>
+public sealed class TowerDefensePlayer(int index, int lane, Entity champion)
+{
+    public int Index { get; } = index;
+    /// <summary>The lane this player starts on: an index of <see cref="TowerDefenseMap.Lanes"/>.</summary>
+    public int Lane { get; } = lane;
+    public Entity Champion { get; } = champion;
+}
+
+/// <summary>What the rules ask the engine to put on a lane.</summary>
+/// <param name="Kind">The rules' own name for this enemy ("runner", "boss-10"…), carried through to every event.</param>
+/// <param name="Skin">The character shown, a folder of DATA/Characters.</param>
+public sealed record TowerDefenseSpawn(string Kind, string Skin, int Lane, double Health, double Speed)
+{
+    public double Armor { get; init; }
+    public double MagicResist { get; init; }
+    /// <summary>Lives lost if it reaches the nexus.</summary>
+    public int Lives { get; init; } = 1;
+    /// <summary>Gold for its death. Who receives it is the rules' choice.</summary>
+    public double Bounty { get; init; }
+    /// <summary>Where it appears, as a distance along the lane: 0 at the gate, more for an enemy born from another's death.</summary>
+    public double From { get; init; }
+}
+
+/// <summary>A living enemy.</summary>
+public sealed class TowerDefenseEnemy(Entity unit, TowerDefenseSpawn spawn)
+{
+    public Entity Unit { get; } = unit;
+    public TowerDefenseSpawn Spawn { get; } = spawn;
+    /// <summary>Distance walked along its lane, updated every step.</summary>
+    public double Progress { get; internal set; } = spawn.From;
+}
+
+/// <summary>Who dealt a hit, after pets are given to their owner.</summary>
+public enum TowerDefenseSource { Champion, Tower, Other }
+
+/// <summary>
+/// The running game, given to every module. Everything happens on the simulation thread. Gold is the champion's own gold, the one the
+/// client shows: it is read and changed here only.
+/// </summary>
+public interface ITowerDefenseGame
+{
+    double Now { get; }
+    TowerDefenseMap Map { get; }
+    IReadOnlyList<TowerDefensePlayer> Players { get; }
+    /// <summary>The living enemies, the most advanced first (share of its lane walked).</summary>
+    IReadOnlyList<TowerDefenseEnemy> Enemies { get; }
+    /// <summary>The tower units on the ground; the towers module adds and removes them.</summary>
+    ICollection<Entity> Towers { get; }
+
+    TowerDefenseEnemy? Spawn(TowerDefenseSpawn spawn);
+    TowerDefenseEnemy? EnemyOf(Entity unit);
+    TowerDefensePlayer? PlayerOf(Entity unit);
+
+    double Gold(TowerDefensePlayer player);
+    bool TrySpend(TowerDefensePlayer player, double amount);
+    /// <summary>Adds gold; with <paramref name="from"/>, the client shows the "+n" above that unit.</summary>
+    void Give(TowerDefensePlayer player, double amount, Entity? from = null);
+
+    /// <summary>The lines at the right of the screen (wave, lives…). A key keeps its line; an empty title removes it.</summary>
+    void ShowLine(int key, string title, string detail = "");
+
+    /// <summary>Called by the rules module only; every module hears it.</summary>
+    void RaiseWaveStarted(int wave);
+    void RaiseWaveEnded(int wave);
+    void RaiseGameEnded(bool won);
+
+    event Action<int>? WaveStarted;
+    event Action<int>? WaveEnded;
+    event Action<bool>? GameEnded;
+    /// <summary>The enemy and its credited killer (a champion, a tower, or null).</summary>
+    event Action<TowerDefenseEnemy, Entity?>? EnemyKilled;
+    /// <summary>It reached the nexus; it is already gone.</summary>
+    event Action<TowerDefenseEnemy>? EnemyLeaked;
+    /// <summary>The enemy, the unit that hit it (pets give their owner), the amount after armor, and what that unit is.</summary>
+    event Action<TowerDefenseEnemy, Entity, double, TowerDefenseSource>? EnemyDamaged;
+
+    TowerDefenseEngine Engine { get; }
+}
+
+/// <summary>The real engine's services, for what the game itself does not offer.</summary>
+public sealed record TowerDefenseEngine(WorldState World, BbUnitCharacterModule Units, MovementSystem Movement, CombatService Combat,
+    Action<PlaintextPacket> Send, ISessionLogSink? Log);
+
+/// <summary>One part of the mode. Start runs once, when the champions are in the world; Tick at every step after it (30 a second).</summary>
+public interface ITowerDefenseModule
+{
+    void Start(ITowerDefenseGame game);
+    void Tick(double now);
+}

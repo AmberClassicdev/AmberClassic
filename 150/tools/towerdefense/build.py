@@ -155,8 +155,7 @@ class Build:
 
     def decorate(self, rng):
         """Lisière de rochers, de buissons et de torches ; braseros et panneaux aux deux bouts des chemins."""
-        done = []
-        gz, gx = np.gradient(ndimage.gaussian_filter(self.play, 6))
+        done, self.posts = [], []
         for r, q in rng.permutation(np.argwhere((self.play > -75) & (self.play < -35))):
             x, z = X0 + q * STEP, Z0 + r * STEP
             if self.dpath[r, q] < 290 or any((x - a) ** 2 + (z - b) ** 2 < c * c for a, b, c in done):
@@ -171,6 +170,7 @@ class Build:
                 side = np.array([-d[1], d[0]])
                 for k, number in zip((-1, 1), numbers):
                     self.placed.append((self.props[number], 0, *(at + side * k * 265)))
+                    self.posts.append((*(at + side * k * 265), 90))
 
     # ---- sol peint
     def ground(self, size, x0, z0, span):
@@ -456,14 +456,46 @@ def main():
     style = b.plan["style"]
     replace(os.path.join(textures, "td_wild.dds"), dds(np.clip(b.tex(style["wild"])[:, :, :3] * style.get("wild_gain", .5), 0, 255).astype(np.uint8)))
     replace(os.path.join(target, "sun.ini"), SUN.encode())
-    with open(os.path.join(target, "TowerDefense.txt"), "w") as f:          # un chemin par ligne, un point tous les 200
-        for pts, _ in b.paths:
-            f.write(";".join(f"{x:.0f},{z:.0f}" for x, z in np.r_[pts[::10], pts[-1:]]) + "\n")
+    rules_file(b, os.path.join(target, "TowerDefense.txt"))
     minimap(b.top(1400), os.path.join(target, "INFO"))
     for stem, (x, z) in b.plan["objects"].items():
         move_object(scene, stem, x, z)
     for name in ("Particles.dat", "Light.dat"):
         replace(os.path.join(target, name), b"")
+
+
+def simplify(p, tolerance=8.0):
+    """Moins de points pour le même tracé (Douglas-Peucker)."""
+    d = p[-1] - p[0]
+    off = np.abs((p[:, 0] - p[0, 0]) * d[1] - (p[:, 1] - p[0, 1]) * d[0]) / max(np.linalg.norm(d), 1e-6)
+    if np.linalg.norm(d) < 1:
+        off = np.linalg.norm(p - p[0], axis=1)
+    k = int(off.argmax())
+    if off[k] <= tolerance:
+        return p[[0, -1]]
+    return np.r_[simplify(p[:k + 1], tolerance)[:-1], simplify(p[k:], tolerance)]
+
+
+def rules_file(b, path):
+    """Ce que le serveur lit (TowerDefenseMap.cs) : chemins, départs, nexus et zones de pose."""
+    o, cell = b.plan["objects"], 50
+    n = int(SPAN / cell)
+    zones = np.full((n, n), ".")
+    at = ((np.arange(n) + .5) * cell / STEP).astype(int)
+    play, dpath = b.play[np.ix_(at, at)], b.dpath[np.ix_(at, at)]
+    free = play > 30
+    for x, z, r in [(*o["HQ_T1"], 420), (*o["HQ_T2"], 420), (*o["OrderShop01"], 260), (*o["ChaosShop01"], 260)] + b.posts:
+        gx, gz = np.meshgrid(X0 + (np.arange(n) + .5) * cell, Z0 + (np.arange(n) + .5) * cell)
+        free &= np.hypot(gx - x, gz - z) > r
+    zones[free] = "b"
+    zones[dpath < 190] = "p"
+    with open(path, "w") as f:
+        for (pts, _), side in zip(b.paths, ("1", "2")):
+            f.write("path|" + ";".join(f"{x:.0f},{z:.0f}" for x, z in simplify(np.r_[pts, [b.plan["paths"][int(side) - 1][-1]]])) + "\n")
+            f.write("hero|%d,%d\nnexus|%d,%d\n" % (*o["__Spawn_T" + side], *o["HQ_T" + side]))
+        f.write(f"zones|{X0:.0f},{Z0:.0f},{cell},{n},{n}\n")
+        f.write("\n".join("".join(r) for r in zones) + "\n")
+    print("points par chemin :", [len(simplify(p)) for p, _ in b.paths], "cases de pose :", int((zones == "b").sum()))
 
 
 def minimap(img, folder):
