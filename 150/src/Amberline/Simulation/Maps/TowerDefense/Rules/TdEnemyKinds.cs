@@ -32,6 +32,12 @@ public sealed record TdBossPhase(double AtHealth, string? Summon = null, int Sum
 public sealed record TdEnemyKind(string Id, double Weight, double Speed, int Lives, double Armor = 0, double MagicResist = 0,
     TdTraits Traits = TdTraits.None)
 {
+    /// <summary>
+    /// On its part of a wave's health: what the same towers stop of this kind, against ordinary enemies. Below 1 for those that few towers see
+    /// or that walk alone in front of blasts made for a crowd.
+    /// </summary>
+    public double HealthFactor { get; init; } = 1.0;
+
     /// <summary>The kind and number a <see cref="TdTraits.Carrier"/> releases.</summary>
     public string? Cargo { get; init; }
 
@@ -67,31 +73,38 @@ public static class TdEnemyKinds
     /// <summary>The part of a carrier's health and gold that is the carrier's own; its cargo shares the rest.</summary>
     public const double CarrierOwnShare = 0.4;
 
+    /// <summary>The bosses' <see cref="TdEnemyKind.HealthFactor"/>.</summary>
+    private const double BossHealthFactor = 0.5;
+
     private static readonly Dictionary<string, TdEnemyKind> Kinds = new TdEnemyKind[]
     {
         new(Grunt, 1.0, 300, 1),
         new(Runner, 0.6, 480, 1),
-        new(Swarmling, 0.35, 340, 1),
+        new(Swarmling, 0.35, 340, 1) { HealthFactor = 1.3 },
         new(Armored, 1.8, 240, 2, Armor: 120),
-        new(Warded, 1.6, 270, 2, MagicResist: 120),
-        new(Phantom, 1.0, 320, 1, Traits: TdTraits.Cloaked),
+        new(Warded, 1.6, 270, 2, MagicResist: 120) { HealthFactor = 0.7 },
+        new(Phantom, 1.0, 320, 1, Traits: TdTraits.Cloaked) { HealthFactor = 0.5 },
         new(Flyer, 1.1, 340, 1, Traits: TdTraits.Flying),
         new(Mender, 1.4, 270, 2, MagicResist: 30, Traits: TdTraits.Healer) { HealPerSecond = 0.02, HealRadius = 450 },
         new(Carrier, 3.0, 240, 2, Armor: 30, Traits: TdTraits.Carrier) { Cargo = Swarmling, CargoCount = 5 },
         new(BossJuggernaut, 10, 190, 20, Armor: 80, MagicResist: 20, Traits: TdTraits.Boss)
         {
+            HealthFactor = BossHealthFactor,
             Phases = [new(0.4, SpeedFactor: 1.5)],
         },
         new(BossBroodmother, 10, 200, 20, Armor: 30, MagicResist: 50, Traits: TdTraits.Boss)
         {
+            HealthFactor = BossHealthFactor,
             Phases = [new(0.75, Swarmling, 6), new(0.5, Swarmling, 8), new(0.25, Runner, 6)],
         },
         new(BossShade, 10, 230, 20, Armor: 30, MagicResist: 60, Traits: TdTraits.Boss)
         {
+            HealthFactor = 0.4,
             Phases = [new(0.6, AddsTraits: TdTraits.Cloaked), new(0.3, Phantom, 4, SpeedFactor: 1.25, AddsTraits: TdTraits.Cloaked)],
         },
         new(BossTitan, 10, 180, 40, Armor: 50, MagicResist: 50, Traits: TdTraits.Boss)
         {
+            HealthFactor = BossHealthFactor,
             Phases = [new(0.75, Armored, 4), new(0.5, Mender, 3, SpeedFactor: 1.2), new(0.25, Carrier, 2, SpeedFactor: 1.4)],
         },
     }.ToDictionary(kind => kind.Id, StringComparer.Ordinal);
