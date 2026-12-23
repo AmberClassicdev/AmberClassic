@@ -1,7 +1,9 @@
 using Amberline.Core;
+using Amberline.Data;
 using Amberline.Network.Protocol;
 using Amberline.Network.Replication;
 using Amberline.Simulation.Combat;
+using Amberline.Scripting.BuildingBlocks.Runtime;
 
 namespace Amberline.Simulation.Maps.TowerDefense;
 
@@ -21,9 +23,11 @@ internal sealed class TowerDefenseMode : ITowerDefenseGame
     private readonly Dictionary<uint, TowerDefenseEnemy> _byUnit = [];
     private readonly Dictionary<uint, double> _stopped = [];
     private readonly HashSet<Entity> _towers = [];
-    private readonly Dictionary<int, (string Title, string Detail)> _lines = [];
+    private readonly Dictionary<int, (uint Quest, string Title, string Detail)> _lines = [];
+    private uint _quest = 900;
     private readonly CardDesk _cards;
     private readonly double _start;
+    private readonly HashSet<TowerDefensePlayer> _dead = [];
     private List<TowerDefensePlayer> _players = [];
     private bool _started;
 
@@ -63,6 +67,12 @@ internal sealed class TowerDefenseMode : ITowerDefenseGame
         Now = now;
         if (!Engine.Units.IsBound || now < _start) return;
         if (!_started) Start();
+        foreach (var player in _players)
+        {
+            // The engine revives everybody at the left side's fountain: each champion goes back to its own lane.
+            if (player.Champion.Alive && _dead.Remove(player)) Place(player);
+            else if (!player.Champion.Alive) _dead.Add(player);
+        }
         Walk();
         foreach (var module in _modules) module.Tick(now);
     }
@@ -74,8 +84,18 @@ internal sealed class TowerDefenseMode : ITowerDefenseGame
             .Select((hero, index) => new TowerDefensePlayer(index, index % Map.Lanes.Count, hero)).ToList();
         // The whole map stays in sight: a tower defense hides nothing.
         Engine.World.AddTimedVisionBubble(Team.Order, new Position2(6477, 6424), 20000, 25000, revealStealth: true);
+        foreach (var player in _players) Place(player);
         foreach (var module in _modules) module.Start(this);
         Engine.Log?.Write("GAMEPLAY", "INFO", "td.start", new Dictionary<string, object?> { ["players"] = _players.Count, ["lanes"] = Map.Lanes.Count });
+    }
+
+    private void Place(TowerDefensePlayer player)
+    {
+        var at = Map.Lanes[player.Lane].Hero;
+        var away = player.Champion.Position - at;
+        if (away.X * away.X + away.Z * away.Z < 500 * 500) return;
+        Engine.Units.RunLevelBlock("BBTeleportToPosition", new BbTable { ["OwnerVar"] = "Champion", ["CastPositionName"] = "Lane" },
+            new BbTable { ["Champion"] = player.Champion, ["Lane"] = new BbTable { ["x"] = at.X, ["y"] = 0.0, ["z"] = at.Z } }, player.Champion);
     }
 
     /// <summary>Moves the enemies' progress on, sends stopped ones back on their way and takes out those that got through.</summary>
@@ -111,6 +131,12 @@ internal sealed class TowerDefenseMode : ITowerDefenseGame
     public TowerDefenseEnemy? Spawn(TowerDefenseSpawn spawn)
     {
         var lane = Map.Lanes[spawn.Lane];
+        // A name without a character record would stop the match.
+        if (!GameData.Default.HasCharacterData(spawn.Skin))
+        {
+            Engine.Log?.Write("GAMEPLAY", "ERROR", "td.unknown-skin", new Dictionary<string, object?> { ["skin"] = spawn.Skin, ["kind"] = spawn.Kind });
+            return null;
+        }
         if (Engine.Units.SpawnEncounterUnit(spawn.Skin, lane.At(spawn.From), Team.Chaos) is not { } unit) return null;
         unit.MaxHealth = unit.Health = spawn.Health;
         unit.Speed = spawn.Speed;
@@ -180,16 +206,15 @@ internal sealed class TowerDefenseMode : ITowerDefenseGame
 
     public void ShowLine(int key, string title, string detail = "")
     {
-        var known = _lines.TryGetValue(key, out var shown);
-        if (known && shown == (title, detail)) return;
-        if (title.Length == 0)
+        if (_lines.TryGetValue(key, out var shown))
         {
-            if (!known) return;
+            if (shown.Title == title && shown.Detail == detail) return;
+            // The client keeps a quest's first text: a changed line is a new quest in the old one's place.
+            Engine.Send(DominionPackets.QuestUpdate(shown.Quest, DominionPackets.PrimaryQuest, DominionPackets.QuestHide, false));
             _lines.Remove(key);
-            Engine.Send(DominionPackets.QuestUpdate(checked((uint)(900 + key)), DominionPackets.PrimaryQuest, DominionPackets.QuestHide, false));
-            return;
         }
-        _lines[key] = (title, detail);
-        Engine.Send(DominionPackets.QuestUpdate(checked((uint)(900 + key)), DominionPackets.PrimaryQuest, DominionPackets.QuestAdd, false, title, detail, ""));
+        if (title.Length == 0) return;
+        _lines[key] = (++_quest, title, detail);
+        Engine.Send(DominionPackets.QuestUpdate(_quest, DominionPackets.PrimaryQuest, DominionPackets.QuestAdd, false, title, detail, ""));
     }
 }
