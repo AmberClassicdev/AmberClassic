@@ -74,6 +74,9 @@ public interface ITowerDefenseGame
     /// </summary>
     void ShowStatus(TowerDefensePlayer player, PanelStatus? status);
 
+    /// <summary>The share of its lives (0 to 1) a lane's nexus shows as its health bar. A bar only: at 0 it keeps one point, the end is the rules'.</summary>
+    void ShowNexus(int lane, double share);
+
     /// <summary>
     /// Shows one to three cards to one player and hands back the slot clicked. One question per player and owner (pass the module, usually
     /// <c>this</c>): asking again replaces it. Questions of other owners wait their turn. The game does not stop meanwhile.

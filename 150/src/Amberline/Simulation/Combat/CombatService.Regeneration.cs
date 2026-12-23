@@ -99,6 +99,13 @@ public sealed partial class CombatService
         }
     }
 
+    /// <summary>Sets a building's health without a hit and tells the clients (the tower defense mode's nexus bars).</summary>
+    internal void ShowHealth(Entity unit, double health)
+    {
+        unit.Health = health;
+        if (_transport.IsWireReady(unit)) _transport.SendHealth(unit, health);
+    }
+
     // Retail data for the buildings: LEVELS/Map1/Scene/CFG/ObjectCFG.cfg stores mBaseStaticHPRegen 20 for HQ_T1/HQ_T2 and 15
     // for the six Barracks_* sections (and mMaxHP 5500 for the HQs; an inhibitor's maximum comes from Constants.var bar_MaxHP
     // 4000, the client's Barracks/Dampener only read the regeneration). It is the same field the characters use (a per-second

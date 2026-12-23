@@ -85,6 +85,7 @@ internal sealed class TowerDefenseMode : ITowerDefenseGame
         // The whole map stays in sight: a tower defense hides nothing.
         Engine.World.AddTimedVisionBubble(Team.Order, new Position2(6477, 6424), 20000, 25000, revealStealth: true);
         foreach (var player in _players) Place(player);
+        for (var lane = 0; lane < Map.Lanes.Count; lane++) ShowNexus(lane, 1);
         foreach (var module in _modules) module.Start(this);
         Engine.Log?.Write("GAMEPLAY", "INFO", "td.start", new Dictionary<string, object?> { ["players"] = _players.Count, ["lanes"] = Map.Lanes.Count });
     }
@@ -203,6 +204,20 @@ internal sealed class TowerDefenseMode : ITowerDefenseGame
         _cards.Ask(player.Champion, owner, title, cards, picked, button);
 
     public void Withdraw(TowerDefensePlayer player, object owner) => _cards.Withdraw(player.Champion, owner);
+
+    public void ShowNexus(int lane, double share)
+    {
+        var at = Map.Lanes[lane].Nexus;
+        var nexus = Engine.World.Entities.Values.Where(unit => unit.Kind == EntityKind.Nexus)
+            .MinBy(unit => (unit.Position.X - at.X) * (unit.Position.X - at.X) + (unit.Position.Z - at.Z) * (unit.Position.Z - at.Z));
+        if (nexus is null) return;
+        // The client draws the bar over the map file's mMaxHP, whatever the tutorial's own value the server read.
+        nexus.MaxHealth = NexusBar;
+        nexus.BuildingHealthRegenEnabled = false;
+        Engine.Combat.ShowHealth(nexus, Math.Max(1, NexusBar * Math.Clamp(share, 0, 1)));
+    }
+
+    private const double NexusBar = 5500;      // LEVELS/Map3 ObjectCFG, HQ_T1 and HQ_T2
 
     private readonly Dictionary<TowerDefensePlayer, (PanelStatus? Status, double At)> _status = [];
 
