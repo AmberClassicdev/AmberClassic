@@ -1614,7 +1614,7 @@ public sealed partial class UtilityBrain : IBrain
         // The build first; then the visit's potions while the game is young and a slot is free.
         if (o.Shop is { } shop)
         {
-            _build ??= SupportBuild(o, JunglerBuild(o, BrainBuilds.Build(o.Self.Class, shop), shop), shop);
+            _build ??= SupportBuild(o, JunglerBuild(o, BrainBuilds.Build(o.Self.Class, shop, o.Self.Champion), shop), shop);
             var next = BrainBuilds.Next(BuildNow(o, shop), owned, o.Self.Gold, shop);
             if (next != 0 && !(_itemRefused.TryGetValue(next, out var when) && o.Time - when < 30.0))
             {
@@ -1737,7 +1737,7 @@ public sealed partial class UtilityBrain : IBrain
         var purchase = false;
         if (o.Shop is { } shop && o.Self.Gold >= 1300.0 && !o.Self.Buffs.Contains("ExaltedWithBaronNashor"))
         {
-            _build ??= BrainBuilds.Build(o.Self.Class, shop);
+            _build ??= BrainBuilds.Build(o.Self.Class, shop, o.Self.Champion);
             purchase = BrainBuilds.Next(BuildNow(o, shop), o.Self.Items, o.Self.Gold, shop) != 0;
         }
         // Amber Classic (owner, 18 December 2026: "a bot out of mana should go back sometimes; without mana some champions are useless"):
