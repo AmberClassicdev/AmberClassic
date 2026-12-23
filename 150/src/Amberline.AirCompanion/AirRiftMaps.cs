@@ -9,6 +9,8 @@ namespace Amberline.AirCompanion;
 /// <item>to every assets/locale/resources-&lt;locale&gt;.swf, the name of maps 2 and 6 and, as their description, the one the bundle has for map 1;</item>
 /// <item>to assets/swfs/AirGeneratedContent.swf, map 6 as AIR 1.52 had it (SummonersRiftXmas, ten players).</item>
 /// </list>
+/// NOT RETAIL either (owner's request of 23 December 2026): the old Twisted Treeline (4) has a tile next to the new one (10), and Riot's two names differ by
+/// a "!" at most, so the same bundles' name of map 4 says that it is the old one (<see cref="WithOldTreeline"/>). Everything AIR shows reads that name.
 /// A file that already has them, or that is not laid out as the 1.70 one, is left as it is. It never stops a start.
 /// </summary>
 internal static class AirRiftMaps
@@ -33,6 +35,27 @@ internal static class AirRiftMaps
         ("tr_TR", " (Sonbahar)", " (Kış)"),
         ("zh_CN", "（秋季）", "（冬季）"),
         ("zh_TW", "（秋季）", "（冬季）"),
+    ];
+
+    /// <summary>
+    /// The name of map 4, {0} being the bundle's own. All are Reconstruction: no client text exists. The tile gives the name 284 pixels and champion select
+    /// 271, at 20 pixels of ApplicationFont2; Riot's Greek name with a word after it is wider, so the Greek one is written whole, without its article.
+    /// </summary>
+    internal static readonly (string Locale, string Name)[] OldTreelineNames =
+    [
+        ("de_DE", "{0} (alt)"),
+        ("el_GR", "Παλιό Δάσος της Σύγχυσης"),
+        ("en_GB", "{0} (Old)"),
+        ("en_US", "{0} (Old)"),
+        ("es_ES", "{0} (viejo)"),
+        ("fr_FR", "{0} (ancienne)"),
+        ("ko_KR", "{0} (구버전)"),
+        ("pl_PL", "{0} (Stara)"),
+        ("pt_BR", "{0} (Antigo)"),
+        ("ro_RO", "{0} (Vechi)"),
+        ("tr_TR", "{0} (Eski)"),
+        ("zh_CN", "{0}（旧版）"),
+        ("zh_TW", "{0}（舊版）"),
     ];
 
     private const string NameKey = "map_displayname_", DescriptionKey = "map_description_";
@@ -64,9 +87,18 @@ internal static class AirRiftMaps
             else other++;
         }
         foreach (var (locale, autumn, winter) in Names)
-            Patch(Path.Combine(airRoot, "assets", "locale", $"resources-{locale}.swf"), file => WithNames(file, autumn, winter));
+        {
+            var oldTreeline = OldTreelineNames.Single(entry => entry.Locale == locale).Name;
+            // Two steps, each with its own state: a bundle an earlier player tool changed has the first already.
+            Patch(Path.Combine(airRoot, "assets", "locale", $"resources-{locale}.swf"), stock =>
+            {
+                var (named, first) = WithNames(stock, autumn, winter);
+                var (renamed, second) = WithOldTreeline(named ?? stock, oldTreeline);
+                return (renamed ?? named, first == "changed" || second == "changed" ? "changed" : first == "other" ? first : second);
+            });
+        }
         Patch(Path.Combine(airRoot, "assets", "swfs", "AirGeneratedContent.swf"), WithWinterMap);
-        return $"autumn and winter maps: {changed} files changed, {ready} ready, {other} left as they are";
+        return $"autumn, winter and old Treeline maps: {changed} files changed, {ready} ready, {other} left as they are";
     }
 
     /// <summary>A resources bundle with the names and descriptions of maps 2 and 6: its map bundle's getContent returns one object literal, whose pairs
@@ -80,15 +112,12 @@ internal static class AirRiftMaps
         foreach (var body in abc.Bodies)
         {
             var code = abc.Abc[..body.CodeEnd];
-            var at = body.CodeStart;
-            if (body.Exceptions || body.CodeEnd - at < 2 || code[at] != GetLocal0 || code[at + 1] != PushScope) continue;
-            at += 2;
-            var pushed = new List<int>();
-            while (at < code.Length && code[at] == PushString) { at++; pushed.Add(SwfAbc.ReadU30(code, ref at)); }
-            int ValueOf(int key) { for (var i = 0; i + 1 < pushed.Count; i += 2) if (pushed[i] == key) return pushed[i + 1]; return -1; }
+            if (Pushed(code, body) is not { } pushed) continue;
+            int ValueOf(int key) { for (var i = 0; i + 1 < pushed.Count; i += 2) if (pushed[i].Text == key) return pushed[i + 1].Text; return -1; }
             var (rift, text) = (ValueOf(name), ValueOf(description));
             if (rift < 1 || text < 1) continue;
-            var literal = at;
+            var literal = pushed[^1].End;
+            var at = literal;
             if (at >= code.Length || code[at++] != NewObject || SwfAbc.ReadU30(code, ref at) * 2 != pushed.Count) return (null, "other");
             var first = abc.Strings.Count;
             string[] added = [NameKey + 2, abc.Strings[rift] + autumn, DescriptionKey + 2, NameKey + 6, abc.Strings[rift] + winter, DescriptionKey + 6];
@@ -103,6 +132,48 @@ internal static class AirRiftMaps
             return (Checked(abc.With(added, body, literal, at - literal, [.. insert], stack: 8), added), "changed");
         }
         return (null, "other");
+    }
+
+    /// <summary>A resources bundle whose name of map 4 is <paramref name="format"/>, {0} being the name it has: the pair's value becomes another string, so a
+    /// text that shares the old one keeps it.</summary>
+    internal static (byte[]? File, string State) WithOldTreeline(byte[] swf, string format)
+    {
+        if (SwfAbc.Holding(swf, NameKey + 4) is not { } abc) return (null, "other");
+        var name = abc.IndexOf(NameKey + 4);
+        foreach (var body in abc.Bodies)
+        {
+            var code = abc.Abc[..body.CodeEnd];
+            if (Pushed(code, body) is not { } pushed) continue;
+            var pair = 0;
+            while (pair + 1 < pushed.Count && pushed[pair].Text != name) pair += 2;
+            if (pair + 1 >= pushed.Count) continue;
+            var at = pushed[^1].End;
+            if (at >= code.Length || code[at++] != NewObject || SwfAbc.ReadU30(code, ref at) * 2 != pushed.Count) return (null, "other");
+            var (text, start, end) = pushed[pair + 1];
+            var own = abc.Strings[text];
+            var around = format.Split("{0}");
+            if (around.Length == 1 ? own == format : own.StartsWith(around[0], StringComparison.Ordinal) && own.EndsWith(around[1], StringComparison.Ordinal))
+                return (null, "ready");
+            string[] added = [format.Replace("{0}", own, StringComparison.Ordinal)];
+            return (Checked(abc.With(added, body, start, end - start, [PushString, .. SwfAbc.U30(abc.Strings.Count)], stack: 0), added), "changed");
+        }
+        return (null, "other");
+    }
+
+    /// <summary>The strings a bundle's getContent pushes from its start, each with where its instruction starts and ends; null for another method.</summary>
+    private static List<(int Text, int Start, int End)>? Pushed(ReadOnlySpan<byte> code, SwfAbc.Body body)
+    {
+        var at = body.CodeStart;
+        if (body.Exceptions || body.CodeEnd - at < 2 || code[at] != GetLocal0 || code[at + 1] != PushScope) return null;
+        at += 2;
+        var pushed = new List<(int, int, int)>();
+        while (at < code.Length && code[at] == PushString)
+        {
+            var start = at++;
+            var text = SwfAbc.ReadU30(code, ref at);
+            pushed.Add((text, start, at));
+        }
+        return pushed.Count == 0 ? null : pushed;
     }
 
     /// <summary>AirGeneratedContent.swf with map 6 added after the last map of MapGeneratedData.fillMapData, by the same instructions.</summary>
