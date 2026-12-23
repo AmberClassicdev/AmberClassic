@@ -1041,11 +1041,11 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
     /// A create that names the same particle for its own team and for the other one shows it to both, whatever its team filter says. Of the 18 such
     /// calls in the 1.0.0.132 scripts, 7 have a filter. Replays, seen from the caster's enemies: Viktor_idle in 7 games of 7, Viktorb_red in 6 of
     /// 7, VolibearW_tar 52 effects in 6 games of 6, OdinCaptureBeam on 486 of 487 capture channels (own team: 588 of 588), one effect each time.
-    /// Viktorb_yellow and Viktorb_blue are in no replay, for either team, so they keep the filter.
+    /// The glows of his two other augments are in none of our 1.0.0.132 games (no Viktor there bought them). In the 1.0.0.131 games, the patch
+    /// before, that his enemies recorded, they got Viktorb_yellow in 13 of 14 with Augment: Power and Viktorb_blue in 11 of 11 with Augment: Gravity.
     /// </summary>
     private static bool NamesOneEffectForBothTeams(BbCall call, string effect) =>
-        call.Value("EffectNameForOtherTeam") is string other && SameParticle(other, effect) &&
-        !SameParticle(effect, "Viktorb_yellow") && !SameParticle(effect, "Viktorb_blue");
+        call.Value("EffectNameForOtherTeam") is string other && SameParticle(other, effect);
 
     private void SpellEffectCreate(BbCall call)
     {
