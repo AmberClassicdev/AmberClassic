@@ -225,7 +225,7 @@
    static function tdButtonFace(b, hot)
    {
       b.clear();
-      Riot.Hud.Main.tdBox(b,0,0,180,24,hot ? 2371649 : 1053720,94,6968125,hot ? 2 : 1);
+      Riot.Hud.Main.tdBox(b,0,0,260,24,hot ? 2371649 : 1053720,94,6968125,hot ? 2 : 1);
    }
    static function tdPick(slot)
    {
@@ -280,11 +280,11 @@
       if(Riot.Hud.Main.tdButton != null)
       {
          var b = panel.createEmptyMovieClip("button",20);
-         b._x = -90;
+         b._x = -130;
          b._y = 142;
          b.slot = Riot.Hud.Main.tdButton.slot;
          Riot.Hud.Main.tdButtonFace(b,false);
-         Riot.Hud.Main.tdText(b,Riot.Hud.Main.tdButton.label,0,2,180,20,13,14211288,"center");
+         Riot.Hud.Main.tdText(b,Riot.Hud.Main.tdButton.label,0,2,260,20,13,14211288,"center");
          b.onRollOver = function()
          {
             Riot.Hud.Main.tdButtonFace(this,true);
