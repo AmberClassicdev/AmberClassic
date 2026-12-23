@@ -307,7 +307,7 @@ internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
         string lives = _match.Mode == TdMode.Duel ? $"Vies {_match.Lives(field)} (adversaire {_match.Lives(1 - field)})" : $"Vies {_match.Lives(field)}";
         return _match.State switch
         {
-            TdMatchState.Won => new PanelStatus($"Victoire, vague {_match.Wave}", lives, Button: "Continuer sans fin"),
+            TdMatchState.Won => new PanelStatus($"Victoire, vague {_match.Wave}", lives, Button: "Sans fin"),
             TdMatchState.Over => new PanelStatus(_end is { } end ? Result(end, player) : $"Fin, vague {_match.Wave}", lives),
             _ => new PanelStatus(WaveName, lives, _match.SecondsToNextWave is null ? "" : NextKinds, _match.SecondsToNextWave,
                 _match.CanCallWave ? "Lancer" : _menu?.Offers(player) == true ? "Envoyer" : ""),
