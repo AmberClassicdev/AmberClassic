@@ -1,9 +1,9 @@
 -- NOT RETAIL, Reconstruction (1.0.0.150 ARAM, Proving Grounds): the 1.0.0.150 client ships CharScriptARAMOrderTurretInhib with its preload table only
 -- (turretbonushealth, turretchampiondelta, turretassistmanager, turretdamagemanager: no turretbonus). Its blocks are the 1.0.0.132 Summoner's Rift lane turret's (CharScriptOrderTurretNormal:
--- TurretBonusHealth 250 a champion, BubbleSize 800, the champion delta, assist and damage managers, dodge piercing, 20% armor penetration)
+-- TurretBonusHealth 250 a champion, BubbleSize 800, the champion delta, assist and damage managers, dodge piercing, 30% armor penetration (Patches/CharScriptOrderTurretNormal.lua))
 -- without the TurretBonus growth, which the 150 preload table leaves out.
 UpdateSelfBuffStatsBuildingBlocks = {
-  { Function = BBIncStat, Params = { Stat = IncPercentArmorPenetrationMod, TargetVar = "Owner", Delta = 0.2 } },
+  { Function = BBIncStat, Params = { Stat = IncPercentArmorPenetrationMod, TargetVar = "Owner", Delta = 0.3 } },
 }
 CharOnActivateBuildingBlocks = {
   {
