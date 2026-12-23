@@ -12,6 +12,9 @@ namespace Amberline.Simulation.Combat;
 /// </summary>
 public sealed partial class CombatService : IEndOfGameEngine
 {
+    /// <summary>The heal factors of a hero apply to its health regeneration too (the 1.0.0.132 line leaves them out, as its recorded games do).</summary>
+    private static double RegenerationFactor(double healing) => healing;
+
     // Reconstruction: the server removes a dead non-hero unit after this long and sends it as the NpcDie duration; retail's
     // corpse lifetime is not recovered (the client plays the death animation and drops the unit itself).
     public const double CorpseReapSeconds = 8.0;

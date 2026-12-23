@@ -640,12 +640,18 @@ public sealed class BbChampionModule : IChampionSpellModule
     /// (Resolute Smite, Miasma, Lucent Singularity: <see cref="CastLocation"/>) list them too: 2 872 recorded units, none farther than CastRadius. The
     /// list builds no further missile: the 1.0.0.132 client's DoCast_ClientAndServer loops over the targets for CastType 1 only, and for CastType 3
     /// makes one obj_SpellLineMissile and sets the target count of its copy to 0 unless the spell has LineMissileTrackUnits, which these three lack.
+    /// <para>
+    /// The turrets the flags admit (<c>AffectTurrets</c>, or no kind at all: the client's record fix-up 0x822fb0 gives such a spell minions, heroes and
+    /// turrets) are listed as well: of the live turrets inside the area of nine such spells 1 060 of 1 069 were listed, and one of 141 just outside it. The
+    /// scripts still hit none (<see cref="BbSpellTargeting.AreaGate"/>). No recorded list holds an inhibitor or a nexus, so those stay out.
+    /// </para>
     /// </summary>
     internal static IReadOnlyList<SpellCastTarget> ListedInArea(SpellSystem system, Entity hero, Position2 centre, double radius, HashSet<string> flags)
     {
         if (!flags.Any(flag => flag.StartsWith("Affect", StringComparison.Ordinal)))
-            flags = [.. flags, "AffectEnemies", "AffectFriends", "AffectNeutral", "AffectMinions", "AffectHeroes"];
-        return SpellSystem.CastTargetsOf(BbSpellTargeting.Area(system, hero, centre, radius, flags));
+            flags = [.. flags, "AffectEnemies", "AffectFriends", "AffectNeutral", "AffectMinions", "AffectHeroes", "AffectTurrets"];
+        return SpellSystem.CastTargetsOf(BbSpellTargeting.Area(system, hero, centre, radius, flags, structures: true)
+            .Where(unit => unit.UnitType != UnitType.Structure));
     }
 
     /// <summary>The <c>isForceCastingOrChannelling</c> bit of <see cref="SpellCastInfo.Flags"/> (0x04).</summary>
@@ -1320,7 +1326,13 @@ public sealed class BbChampionModule : IChampionSpellModule
         {
             if (length > 1e-9)
                 system.Effects.SendFaceDirection(hero, new Position3(direction.X / length, 0.0, direction.Z / length));
-            system.Effects.SendCast(hero, castInfo);
+            // The packet lists the turrets of the cone too (ListedInArea has the counts). Volley, Buckshot and Rake listed 428 of them, up to 65
+            // beyond a side plane and none farther, the half of a turret's SelectionRadius that Cone widens by.
+            system.Effects.SendCast(hero, castInfo with
+            {
+                Targets = Cone.Units(system, cast.Data, origin, direction, hero, turrets: true)
+                    .Select(unit => new SpellCastTarget(unit.NetId, new Position3(unit.Position.X, 0.0, unit.Position.Z), 0)).ToArray(),
+            });
         }
         // SelfExecute runs at the cast frame, when the windup ends, before the units of the cone are taken (RunSelfExecute).
         // The units hit are the ones found here, at the start of the cast, wherever they are when the windup ends (Cone.StillHit), and the ones

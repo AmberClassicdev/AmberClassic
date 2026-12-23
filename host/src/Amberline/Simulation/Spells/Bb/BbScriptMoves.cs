@@ -85,6 +85,14 @@ internal sealed class BbScriptMoves
     /// </summary>
     public bool UpdateHookMovesOnHolderPass { get; init; }
 
+    /// <summary>
+    /// The 1.0.0.132 line sets it; the 1.0.0.126 line is unchanged. NOT RETAIL (a defect of this server): a lane minion decides again when its
+    /// displacement's status ends, which can be inside the move (<c>MinionAiSystem.ControlOwnsMovement</c>), so it may already carry its lane route
+    /// when the move ends. The stop drops the route: it is saved first, as under every other control. Unsaved, the minion took its lane for
+    /// finished and stood in the middle of it.
+    /// </summary>
+    public bool LaneRouteOutlivesMove { get; init; }
+
     /// <summary>The displacements this engine is following (a check reads it).</summary>
     public IReadOnlyList<BbScriptMove> Active => _moves;
 
@@ -439,7 +447,10 @@ internal sealed class BbScriptMoves
         {
             unit.ForcedMove = null;
             if (unit.Alive && spells.Effects.IsReferenceReady(unit))
+            {
+                if (LaneRouteOutlivesMove) unit.RetainLaneRouteForControl();
                 spells.Effects.SendWaypoints(unit, spells.Movement.InstallStop(unit), spells.World.Clock.SyncId());
+            }
         }
         if (entry.Buff is { } buff) _host.Router.RunMoveHooks(buff, success, terrain, endHook: !death);
         else if (entry.HeldBefore is { } held)

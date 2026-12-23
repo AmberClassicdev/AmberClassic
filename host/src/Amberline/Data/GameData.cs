@@ -776,14 +776,19 @@ public sealed partial class GameData
         if (name is "Deceive" or "JackInTheBox" or "TwoShivPoison" or "HallucinateFull" or "ShacoBoxSpell")
             totalTime = Math.Max(castTime, DesignerTotalTime(data));
 
+        var missileSpeed = Number(data, "SpellData*MissileSpeed", 500.0);
+        LineMissileSpeed(ref missileSpeed);
         var spell = new SpellData(
             name, cooldowns.Take(maxRank).ToArray(), mana, effects,
             Math.Max(1.0, Number(data, "SpellData*CastRange", 400.0)), Number(data, "SpellData*CastRadius"),
-            Number(data, "SpellData*MissileSpeed", 500.0), Number(data, "SpellData*Coefficient"),
+            missileSpeed, Number(data, "SpellData*Coefficient"),
             Number(data, "SpellData*Coefficient2"), maxRank, castTime, totalTime, data);
         _spells.Add(cacheKey, spell);
         return spell;
     }
+
+    /// <summary>The release line's bound on a loaded missile speed; a line that has none leaves it out (GameData.Line.cs).</summary>
+    static partial void LineMissileSpeed(ref double speed);
 
     /// <param name="liveNames">
     /// The spell each slot holds now (<c>Entity.ActiveSpellNames</c>: <c>BBSetSpell</c>, a pushed character): the cost the stat block shows is the

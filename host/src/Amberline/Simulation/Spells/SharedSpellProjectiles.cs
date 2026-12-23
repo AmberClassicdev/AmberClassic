@@ -1,5 +1,6 @@
 using Amberline.Core;
 using Amberline.Network.Protocol;
+using Amberline.Network.Replication;
 
 namespace Amberline.Simulation.Spells;
 
@@ -12,6 +13,9 @@ public interface ISharedSpellProjectile
 {
     SharedProjectileSnapshot Snapshot { get; }
     bool Tick(SpellSystem spells, double dt);
+
+    /// <summary>The spell's <c>SpellData*MissilePerceptionBubbleRadius</c>, 0 for a flight whose missile lights nothing (SpellSystem.MissileSight).</summary>
+    double PerceptionRadius => 0.0;
 }
 
 /// <summary>
@@ -58,6 +62,26 @@ public sealed partial class SpellSystem
 
     /// <summary>Ordered, match-local projectiles awaiting the shared spell phase.</summary>
     public IReadOnlyList<ISharedSpellProjectile> SharedProjectiles => _sharedProjectiles;
+
+    /// <summary>
+    /// The sight of the missiles <paramref name="team"/> has in the air. A 1.0.0.132 client gives a missile with a
+    /// <c>MissilePerceptionBubbleRadius</c> a bubble of that radius for its caster's team, with the IsUnit flag (so terrain and brush mask it, as
+    /// a unit's), and moves it with the missile (obj_SpellMissile::InitializePerceptionBubble 0x862e90, Update 0x8626e0). The client makes it
+    /// itself, so nothing is sent; the server owes the units inside. Three spells ship the key: AsheSpiritOfTheHawk and
+    /// CaitlynAceintheHoleMissile (1500), AsheSpiritOfTheHawkCast (1400, which flies no missile). Recorded games (265, 22 December 2026): enemies
+    /// appear around an ally's hawk (233 flights) or bullet (107) up to 1500 and no farther, and around no enemy's (168 and 109).
+    /// </summary>
+    public IEnumerable<VisionProvider> MissileSight(Team team)
+    {
+        // While the queue is being advanced its flights are in the processing list.
+        foreach (var projectile in _processingSharedProjectiles ? _processingProjectiles : (IReadOnlyList<ISharedSpellProjectile>)_sharedProjectiles)
+        {
+            if (projectile.PerceptionRadius <= 0.0 || _retiredProcessingProjectiles.Contains(projectile)) continue;
+            var shot = projectile.Snapshot;
+            if (shot.Launched && World.Get(shot.CasterNetId) is { } caster && caster.Team == team)
+                yield return new VisionProvider(shot.Position, projectile.PerceptionRadius);
+        }
+    }
 
     /// <summary>Queues a projectile without advancing it during its insertion phase.</summary>
     public void EnqueueSharedProjectile(ISharedSpellProjectile projectile)

@@ -20,11 +20,6 @@ public static class BbScriptOverrides
         new("NocturneDuskbringer", "DamageByLevel", null,
             [48.75, 86.25, 123.75, 161.25, 198.75], [60, 105, 150, 195, 240],
             "Nocturne/Patch_history V1.0.0.118: \"Base damage reduced to 60 / 105 / 150 / 195 / 240 from 60 / 110 / 160 / 210 / 260.\""),
-        // Reconstruction: SelfExecute writes SpellCooldown 12 to 8 and OnBuffDeactivate sets the slot's cooldown from it
-        // (BBSetSlotSpellCooldownTime); the inibin's Cooldown is 11/10/9/8/7, as the wiki has it from V1.0.0.123.
-        new("LeonaShieldOfDaybreak", "SrcValueByLevel", "SpellCooldown",
-            [12, 11, 10, 9, 8], [11, 10, 9, 8, 7],
-            "Leona/Patch_history V1.0.0.123: \"Cooldown reduced to 11 / 10 / 9 / 8 / 7 seconds from 12 / 11 / 10 / 9 / 8.\""),
         // Reconstruction (batch 352): a scalar row. OnBuffDeactivate adds CassiopeiaNoxiousBlastPoison for 3.25 s, and its BuffOnUpdateActions
         // ticks at once and every second (BBExecutePeriodically, ExecuteImmediately), so 3.25 s are four ticks at 0, 1, 2 and 3 s. The tooltip
         // ("over @Effect3Amount@ seconds", the three seconds of the haste), the per-tick table (25/38.33/51.66/65/78.33, a third of the tooltip's

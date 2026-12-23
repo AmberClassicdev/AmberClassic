@@ -127,7 +127,7 @@ public static class HeroStatsChecks
             new BuffPayload { MoveSpeedFlat = 10.0, MoveSpeedPercent = 0.20 },
             new BuffPayload { MoveSpeedMult = 0.15 },
             new BuffPayload { MoveSpeedMult = 0.10 },
-            new BuffPayload { MoveSpeedPercent = -0.40 },
+            new BuffPayload { MoveSpeedMult = -0.40 },
             new BuffPayload { MoveSpeedMult = -0.20 },
         };
         var raw = MovementSpeedCalculator.Calculate(100.0, 0.0, 0.0, 0.0,
@@ -141,7 +141,7 @@ public static class HeroStatsChecks
             payloads.Reverse(), applyHeroSoftCaps: false), 1e-12,
             "slow order does not change the strongest-first result");
         TestAssert.Near(0.558, MovementSpeedCalculator.Calculate(1.0, 0.0, 0.0, 0.0,
-            new[] { new BuffPayload { MoveSpeedPercent = -0.40 },
+            new[] { new BuffPayload { MoveSpeedMult = -0.40 },
                     new BuffPayload { MoveSpeedMult = -0.20 } }, false), 1e-12,
             "40 percent plus 20 percent slow leaves 0.60 times 0.93 speed");
     }

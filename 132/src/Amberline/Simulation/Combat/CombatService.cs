@@ -12,6 +12,14 @@ namespace Amberline.Simulation.Combat;
 /// </summary>
 public sealed partial class CombatService : IEndOfGameEngine
 {
+    /// <summary>
+    /// What the heal factors of a hero (Grievous Wound's 0.5, Spirit Visage's 1.15) leave of its health regeneration: all of it. Regeneration is not
+    /// a heal, and the scripts that mean to change it do so on the stat, which the client is sent. The recorded 1.0.0.132 games, health gained per
+    /// half second over the replicated regeneration: 0.5 under a Grievous Wound (7 932 of 9 706 steps), as without one. Reconstruction: a holder
+    /// that cannot be healed at all (a factor of 0) does not regenerate either.
+    /// </summary>
+    private static double RegenerationFactor(double healing) => healing > 0.0 ? 1.0 : 0.0;
+
     // Reconstruction: the server removes a dead non-hero unit after this long and sends it as the NpcDie duration; retail's
     // corpse lifetime is not recovered (the client plays the death animation and drops the unit itself).
     public const double CorpseReapSeconds = 8.0;

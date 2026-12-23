@@ -26,7 +26,7 @@ internal sealed class BbSpellHost : IBbHost
         Spells = system ?? throw new ArgumentNullException(nameof(system));
         _natives = new BbNativeHandlers(this);
         // The recorded 1.0.0.132 games: Impale's update-hook BBMove goes out once per holder update pass (BbScriptMoves.UpdateHookMovesOnHolderPass).
-        Moves = new BbScriptMoves(this) { UpdateHookMovesOnHolderPass = true };
+        Moves = new BbScriptMoves(this) { UpdateHookMovesOnHolderPass = true, LaneRouteOutlivesMove = true };
         Channels = new BbScriptChannels(this);
         // Batch 743: an effect id handed out again after the missile range wrapped is a new effect, which a superseded stack, a placemarker's
         // end or a retired instance must still be able to kill (the batch 726 retirement skips a killed id).

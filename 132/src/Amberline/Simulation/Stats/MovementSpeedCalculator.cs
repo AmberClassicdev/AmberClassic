@@ -18,7 +18,7 @@ public static class MovementSpeedCalculator
             !double.IsFinite(additivePercent) || !double.IsFinite(multiplicativePercent))
             throw new ArgumentOutOfRangeException(nameof(baseSpeed));
 
-        var positiveAdditive = additivePercent;
+        var additive = additivePercent;
         var positiveMultiplicative = Math.Max(0.0, 1.0 + multiplicativePercent);
         var slows = new List<double>();
         var floor = 0.0;
@@ -27,20 +27,24 @@ public static class MovementSpeedCalculator
             ArgumentNullException.ThrowIfNull(payload);
             floor = Math.Max(floor, payload.MoveSpeedFloor);
             flatBonus += payload.MoveSpeedFlat;
-            if (payload.MoveSpeedPercent >= 0.0)
-                positiveAdditive += payload.MoveSpeedPercent;
+            // IncPercentMovementSpeedMod is one sum, bonuses and slows alike, and only IncPercentMultiplicativeMovementSpeedMod slows stack at 35 %
+            // behind the strongest. The recorded 1.0.0.132 games, replicated speeds: Volibear's Majestic Roar, whose script writes the additive stat
+            // alone, leaves a hero 0.703, 0.706 and 0.709 of its speed (1 - 0.3 / 1.01, 1.02, 1.03: the bonus of its runes and masteries), where the
+            // multiplicative Slow leaves 0.70 whatever the bonus. Put on a hero another slow already holds, it still takes its full amount (0.70 to
+            // 0.706 beside Sejuani's frost, Ashe's arrow, Kog'Maw's ooze, Slow), where a stacked slow would leave more.
+            // It is the one slow this concerns. In the shipped 1.0.0.132 scripts every other negative amount on this stat stands in UpdateBuffs, which
+            // never runs, beside the same amount on the multiplicative stat, or in OrianaGhostEnemy and SlowAura, which no champion's spell puts.
+            // Batch 407: the shipped Slow writes its amount on both stats (UpdateBuffs, never run, holds the additive one); it is one slow.
+            var twice = payload.MoveSpeedPercent < 0.0 && payload.MoveSpeedPercent == payload.MoveSpeedMult;
+            if (!twice) additive += payload.MoveSpeedPercent;
 
             if (payload.MoveSpeedMult >= 0.0)
-                positiveMultiplicative *= Math.Max(0.0, 1.0 + payload.MoveSpeedMult);
-
-            // Batch 407 (Reconstruction): the two negative stages of one buff are one slow. The shipped Slow sets MoveSpeedMod on both
-            // IncPercentMovementSpeedMod and IncPercentMultiplicativeMovementSpeedMod; counting both as slows took one 25 percent Slow to
-            // 68.4 percent speed. The larger of the buff's own slows enters the stacked list once.
-            var slow = Math.Max(-Math.Min(payload.MoveSpeedPercent, 0.0), -Math.Min(payload.MoveSpeedMult, 0.0));
-            if (slow > 0.0) slows.Add(slow);
+                positiveMultiplicative *= 1.0 + payload.MoveSpeedMult;
+            else
+                slows.Add(-payload.MoveSpeedMult);
         }
 
-        var speed = (baseSpeed + flatBonus) * (1.0 + positiveAdditive) *
+        var speed = (baseSpeed + flatBonus) * Math.Max(0.0, 1.0 + additive) *
                     positiveMultiplicative;
         slows.Sort((left, right) => right.CompareTo(left));
         for (var index = 0; index < slows.Count; index++)

@@ -246,13 +246,15 @@ public sealed class BrainSeats
     /// <summary>What past games learned about the bots' attacks (bots-memory.json); none to keep nothing.</summary>
     public BotMemory? Memory { get; init; }
 
-    /// <summary>This game's learning into the memory, merged into its file (every report: each minute and at the end).</summary>
-    private void SaveMemory()
+    /// <summary>This game's learning into the memory, merged into its file (every report: each minute away from the match's thread, and at the end,
+    /// where it is written before the match goes on).</summary>
+    private void SaveMemory(bool final)
     {
         if (Memory is null) return;
         foreach (var learner in _hits.Values)
             if (learner.Samples >= 3) Memory.Learn(learner.Key, learner.Factor, learner.Samples);
-        Memory.Save();
+        if (final) Memory.Save();
+        else Memory.SaveInBackground();
     }
 
     /// <summary>
@@ -522,13 +524,13 @@ public sealed class BrainSeats
         {
             if (_finalReport) return;
             _finalReport = true;
-            SaveMemory();
+            SaveMemory(final: true);
             Reporting?.Invoke(Report(final: true));
             return;
         }
         if (_combat.CurrentTime < _nextReport) return;
         _nextReport = _combat.CurrentTime + ReportSeconds;
-        SaveMemory();
+        SaveMemory(final: false);
         Reporting?.Invoke(Report(final: false));
     }
 
