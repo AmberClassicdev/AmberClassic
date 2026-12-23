@@ -288,6 +288,91 @@ public static class OldChampionsStoZChecks
         TestAssert.True(lasted is >= 3.0 - 0.02 and <= 3.0 + 0.267 + 0.02, $"the haste lasts 3 s and ends on Viktor's next pass ({lasted:0.000})");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
     }
+
+    /// <summary>
+    /// The same with the item bought in the shop, as a player has it. Items/3196.luaobj puts ViktorAugmentQ on him, so the buff is the item module's
+    /// and the missile his champion module's: from 19 to 23 December 2026 the launch never reached the buff and the item gave no movement speed.
+    /// A basic attack, Gravity Field, Death Ray and Chaos Storm give none (1.0.0.136, "Fixed a bug where Viktor could gain the movement speed from
+    /// Power Transfer without actually casting the spell"), and the bonus is there again after a death.
+    /// </summary>
+    [Check("authored150.viktor-augment-power-bought-in-the-shop-gives-its-haste")]
+    public static void AugmentPowerBoughtInTheShop()
+    {
+        using var match = Arena("Viktor");
+        match.Learn(1);
+        match.Hero.SpellRanks[3] = 1;
+        match.Advance(0.5);
+        var capture = Observe(match, Team.Order, match.Hero);
+        TestAssert.Equal(3200, match.Hero.Inventory[0]!.ItemId, "Viktor starts with the Hex Core");
+        match.Hero.Position = MapDefinitions.ShopPosition(Team.Order);
+        match.Hero.Gold = 1000;
+        var order = new byte[9];
+        order[0] = 0x88;
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(order.AsSpan(1), match.Hero.NetId);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(order.AsSpan(5), 3196u);
+        TestAssert.True(match.Runtime.Dependencies.Shop.Dispatch(match.Runtime.Session.Participants[0], match.Hero, order), "Augment: Power is bought");
+        TestAssert.Equal(3196, match.Hero.Inventory[0]!.ItemId, "it takes the Hex Core's place");
+        bool Hasted() => match.Hero.Buffs.Any(buff => buff.Name == "Haste");
+
+        void PowerTransfer(string when)
+        {
+            match.Hero.Position = new Position2(7000, 7000);
+            match.Foe.Position = new Position2(7400, 7000);
+            match.Foe.Health = match.Foe.MaxHealth;
+            match.Refill();
+            match.Advance(0.5);
+            var speed = match.Hero.Speed;
+            TestAssert.False(Hasted(), $"no haste before the cast ({when})");
+            TestAssert.True(match.Cast(0, match.Foe), $"Power Transfer is cast ({when})");
+            double? from = null, to = null;
+            for (var step = 0; step < 180 && to is null; step++)
+            {
+                match.Advance(Step);
+                if (from is null && Hasted())
+                {
+                    from = match.Now;
+                    TestAssert.Near(speed * 1.3, match.Hero.Speed, 1.0, $"30% movement speed ({when})");
+                }
+                if (from is not null && !Hasted()) to = match.Now;
+            }
+            TestAssert.True(from is not null && to is not null, $"the haste comes and goes ({when}): {from} {to}");
+            TestAssert.True(to!.Value - from!.Value is >= 3.0 - 0.04 and <= 3.0 + 0.267 + 0.04, $"it lasts 3 s ({when}): {to.Value - from.Value:0.000}");
+            TestAssert.Near(speed, match.Hero.Speed, 1.0, $"the speed is his own again ({when})");
+        }
+
+        PowerTransfer("bought");
+        var name = new byte[4];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(name, Amberline.Network.Protocol.SpellPackets.BuffNameHash("Haste"));
+        TestAssert.True(capture.Packets.Any(entry => entry.Packet.Plaintext.Span.IndexOf(name) >= 0), "the client is told of the Haste buff");
+
+        void NoHaste(string what, Action act)
+        {
+            match.Refill();
+            act();
+            for (var step = 0; step < 60; step++)
+            {
+                match.Advance(Step);
+                TestAssert.False(Hasted(), $"{what} gives no movement speed");
+            }
+        }
+        NoHaste("a basic attack", () => match.Runtime.Combat.QueueBasicAttack(match.Hero, match.Foe));
+        NoHaste("Gravity Field", () => TestAssert.True(match.Cast(1, at: match.Foe.Position), "W is cast"));
+        NoHaste("Death Ray", () => TestAssert.True(match.Runtime.Spells.HandleCastRequest(match.Hero,
+            new SpellCastRequest(2, false, new Position3(7200, 0, 7000), new Position3(7900, 0, 7000), 0), match.Now), "E is cast"));
+        NoHaste("Chaos Storm", () => TestAssert.True(match.Cast(3, at: match.Foe.Position), "R is cast"));
+
+        match.Hero.Health = 1.0;
+        match.Runtime.Combat.Kill(match.Hero, match.Foe.NetId);
+        TestAssert.False(match.Hero.Alive, "Viktor is dead");
+        match.Runtime.Combat.ScheduleRespawn(match.Hero);
+        match.Advance(5.0);
+        TestAssert.True(match.Runtime.Combat.RespawnImmediately(match.Hero), "he respawns");
+        TestAssert.True(match.Hero.Alive, "he is back");
+        match.Advance(3.5);
+        PowerTransfer("after a death");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed");
+    }
+
     /// <summary>Gravity Field stays when Viktor dies (1.0.0.136, "Fixed a bug where it disappeared when Viktor died"): it still slows the foe.</summary>
     [Check("authored150.viktor-gravity-field-outlives-viktor")]
     public static void GravityFieldOutlivesViktor()

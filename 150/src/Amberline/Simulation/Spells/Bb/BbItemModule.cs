@@ -945,6 +945,18 @@ public sealed class BbItemModule
     }
 
     /// <summary>
+    /// <c>BuffOnLaunchMissile</c> of the buffs this module's scripts put on the caster, when a missile of another module's spell leaves it. A module's
+    /// router only holds the buffs its own scripts added, and a champion's missile runs its champion's router (<see cref="BbMissileFlight.Launch"/>).
+    /// The one user is 1.0.0.150's Augment: Power: Items/3196.luaobj adds <c>ViktorAugmentQ</c>, whose hook gives the movement speed when
+    /// <c>ViktorPowerTransfer</c>'s missile leaves (150/scripts/Patches/ViktorAugmentQ.lua). A missile of this module ran the hook already.
+    /// </summary>
+    internal void OnMissileLaunched(BbMissileFlight flight, BbSpellHost launcher, Entity? target)
+    {
+        if (_router is null || ReferenceEquals(launcher, _host)) return;
+        _router.RunLaunchMissile(flight, target);
+    }
+
+    /// <summary>
     /// <c>ItemOnBeingDodged</c> and <c>ItemOnMiss</c> of every copy the attacker wears, for a swing that was avoided.
     /// Owner and Attacker are the attacker, Target the unit the swing was aimed at, <c>HitResult</c> the outcome.
     /// Reconstruction: the two hooks split the outcome the way their names say — a dodge runs
