@@ -1017,6 +1017,11 @@ internal static class ProductionMatchComposition
                 if (Amberline.Simulation.Maps.TreelineAnnouncements.UnitDied(unit, killer) is { } announcement) delivery.Enqueue(announcement, global: true);
             };
         }
+        // NOT RETAIL, personal project: the tower defense prototype, off unless AMBERLINE_TD=1.
+        var towerDefense = Amberline.Simulation.Maps.TowerDefense.TowerDefensePrototype.Enabled
+            ? new Amberline.Simulation.Maps.TowerDefense.TowerDefensePrototype(world, unitScripts, movement, combat,
+                packet => delivery.Enqueue(packet, global: true), sessionLog) : null;
+        if (towerDefense is not null) ((Amberline.Simulation.Ai.IEndOfGameEngine)combat).SetBarracksSpawnEnabled(false);
         var simulation = new ProductionSimulationDriver(world, delivery, movement, combat,
             spells, buffs, neutral, scheduler, items, minions, waves, tibbers,
             pets, boxes, shopModel, passives, heroOrders, bots, fidelityTrace,
@@ -1025,7 +1030,7 @@ internal static class ProductionMatchComposition
             ApplyDeferredOrders = () => { gameplay.PlayDueEmotes(); gameplay.ApplyQueuedWindupOrders(); gameplay.StartDueCaptures(); spells.EndStep(); },
             PlaytestDiagnostics = playtest,
             Quests = quests,
-            MapScript = training is not null ? training.Tick : treeline is not null ? treeline.Tick : null,
+            MapScript = towerDefense is not null ? towerDefense.Tick : training is not null ? training.Tick : treeline is not null ? treeline.Tick : null,
         };
         // NOT RETAIL (Sundial port): AMBERLINE_BOT_BRAIN=utility (or minimal) puts the Sundial brain on Summoner's Rift's bot seats in
         // place of Bot.luaobj. Each seat's acts go through the session's own gate as a client's would (DispatchSeatGameplay, the
