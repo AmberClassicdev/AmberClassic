@@ -1503,7 +1503,8 @@ public sealed class BrainSeats
                 continue;
             var from = MinimalBrain.Distance(attacker.Position, minion.Position);
             var shot = attacker.AttackRange > 300.0 && attacker.MissileSpeed > 0.0 ? from / attacker.MissileSpeed : 0.0;
-            var swing = attacker.AttackDamage * 100.0 / (100.0 + Math.Max(0.0, minion.Armor));
+            var swing = attacker.AttackDamage * 100.0 / (100.0 +
+                (attacker.UnitType == UnitType.Turret ? 1.0 - attacker.ArmorPenetrationPercent : 1.0) * Math.Max(0.0, minion.Armor));
             var period = Math.Max(0.4, attacker.AttackPeriod);
             for (var at = Math.Max(0.0, attacker.AttackCooldown) + Math.Max(0.0, attacker.AttackWindup) + shot; at <= ForecastSeconds; at += period)
                 minion.Incoming.Add((at, swing));

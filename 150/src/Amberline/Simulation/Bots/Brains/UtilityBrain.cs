@@ -3050,7 +3050,7 @@ public sealed partial class UtilityBrain : IBrain
             if (o.Enemies.Any(x => !x.Dead && x.Id != e.Id && Distance(x.Position, me.Position) < 1100.0)) continue;
             if (Distance(e.Position, me.Position) <= e.AttackRange + e.Radius + me.Radius + 100.0 &&
                 e.AttackDamage * 100.0 / (100.0 + Math.Max(0.0, me.Armor)) >= me.Health) continue;
-            var shot = turret.AttackDamage * 100.0 / (100.0 + Math.Max(0.0, e.Armor));
+            var shot = TurretShot(turret, e.Armor);
             if (Burst(o, e, autos: 1.0) + shot >= e.Health) return e;
         }
         return null;
@@ -3266,7 +3266,7 @@ public sealed partial class UtilityBrain : IBrain
             if (Distance(m.Position, e.Position) < 700.0) taken += MinionHitsASecond * m.AttackDamage * armour * window;
         }
         if (TurretCovering(o, standAt, 0.0) is { Team: var team } turret && team != me.Team && !turret.Guardian)
-            taken += turret.AttackDamage * armour * window / 0.83;
+            taken += TurretShot(turret, me.Armor) * window / 0.83;
         var bait = false;
         if (d > strike && e.Path.Count > 0 && Distance(e.Path[^1], me.Position) > d + 150.0)
         {
