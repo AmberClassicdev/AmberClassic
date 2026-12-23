@@ -1,0 +1,248 @@
+using System.Globalization;
+using Amberline.Core;
+using Amberline.Data;
+using Amberline.Network.Protocol;
+using Amberline.Network.Sessions;
+using Amberline.Simulation;
+using Amberline.Simulation.Bots.Brains;
+using Amberline.Simulation.Combat;
+using Amberline.Simulation.Maps.TowerDefense;
+using Amberline.Simulation.Spells.Bb;
+
+namespace Amberline.Tools.Diagnostics;
+
+/// <summary>
+/// Personal project, tower defense: what each champion deals to the same files of enemies, alone, at three points of a game. Two champions
+/// a run, one per lane; each stands on its lane, attacks what passes and casts whatever is ready, through the session's own gate.
+/// <c>match td-champions --out dir --pair Lux,Garen [--seconds 45]</c> prints one "td-champion" line per champion and stage.
+/// </summary>
+internal sealed class TowerDefenseChampions : ITowerDefenseModule
+{
+    /// <summary>Level, finished items held, enemy health and resistances: early, middle and end of a game.</summary>
+    private static readonly (int Level, int Items, double Health, double Resist)[] Stages = [(6, 0, 700, 20), (11, 2, 1800, 30), (18, 5, 4500, 45)];
+    private const double PostAt = 2600, Reach = 700, Settle = 12;
+
+    private readonly double _seconds;
+    private readonly List<Post> _posts = [];
+    private ITowerDefenseGame _game = null!;
+    private MatchRuntime? _runtime;
+    private int _stage = -1;
+    private double _stageAt, _next, _act;
+    private bool _arrived;
+
+    private TowerDefenseChampions(double seconds) => _seconds = seconds;
+
+    private sealed class Post(int lane, SessionParticipant seat, Position2 at)
+    {
+        public int Lane { get; } = lane;
+        public SessionParticipant Seat { get; } = seat;
+        public Position2 At { get; } = at;
+        public double Damage;
+        public int Kills, Refused;
+        public int[] Casts = new int[4];
+        public double[] TriedAt = new double[4];
+        public double? ReleaseAt;
+        public HashSet<uint> Hit = [];
+    }
+
+    public bool Done { get; private set; }
+
+    public static int RunCli(string[] args)
+    {
+        string? output = null;
+        string[] pair = [];
+        var seconds = 45.0;
+        for (var index = 1; index + 1 < args.Length; index += 2)
+            switch (args[index])
+            {
+                case "--out": output = args[index + 1]; break;
+                case "--pair": pair = args[index + 1].Split(','); break;
+                case "--seconds": seconds = double.Parse(args[index + 1], CultureInfo.InvariantCulture); break;
+                default: Console.Error.WriteLine($"unknown option {args[index]}"); return 1;
+            }
+        if (output is null || pair.Length != 2) { Console.Error.WriteLine("usage: match td-champions --out dir --pair A,B [--seconds 45]"); return 1; }
+        Environment.SetEnvironmentVariable("AMBERLINE_TD", "1");
+        var bench = new TowerDefenseChampions(seconds);
+        TowerDefenseSetup.Extra = () => bench;
+        string[] fillers = ["Soraka", "Taric", "Janna"];
+        var report = HeadlessMatch.Run(new HeadlessMatchOptions(7, output, 15, [.. pair, fillers.First(name => !pair.Contains(name)), "Ashe", "Garen", "Annie"])
+        {
+            MapId = GameMaps.Tutorial, GameMode = GameMaps.ClassicMode,
+            OnStep = bench.Bind, StopWhen = () => bench.Done,
+        });
+        if (report.Outcome != "stopped") Console.WriteLine($"td-champions {string.Join(',', pair)} outcome={report.Outcome}");
+        return report.ExitCode;
+    }
+
+    private void Bind(MatchRuntime runtime)
+    {
+        if (_runtime is not null) return;
+        _runtime = runtime;
+        foreach (var seat in runtime.Session.Participants) runtime.Bots?.SetSeatScripted(seat.PlayerId, true);
+    }
+
+    public void Start(ITowerDefenseGame game)
+    {
+        _game = game;
+        for (var lane = 0; lane < 2; lane++) _posts.Add(new Post(lane, _runtime!.Session.Participants[lane], game.Map.Lanes[lane].At(PostAt)));
+        // The amount of the event is before the overkill is cut; the health is still the one before the hit.
+        game.EnemyDamaged += (enemy, source, amount, _) =>
+        {
+            if (_posts.Find(post => ReferenceEquals(post.Seat.Hero, source)) is not { } post || !Measuring) return;
+            post.Damage += Math.Min(amount, enemy.Unit.Health);
+            post.Hit.Add(enemy.Unit.NetId);
+        };
+        game.EnemyKilled += (_, killer) =>
+        {
+            if (Measuring && _posts.Find(post => ReferenceEquals(post.Seat.Hero, killer)) is { } post) post.Kills++;
+        };
+    }
+
+    private bool Measuring => _arrived && _stage < Stages.Length && _game.Now >= _stageAt + Settle;
+
+    public void Tick(double now)
+    {
+        if (Done) return;
+        // The first stage waits for both to have walked to their lane.
+        if (!_arrived)
+        {
+            if (now >= _act)
+            {
+                _act = now + 1.0;
+                foreach (var post in _posts) Dispatch(post, Encode(post.Seat.Hero!, new BrainAction { Kind = BrainActionKind.Move, Point = post.At }));
+            }
+            if (now < 90 && _posts.Any(post => Away(post.Seat.Hero!.Position, post.At) > 300)) return;
+            _arrived = true;
+            NextStage();
+        }
+        if (now >= _next)
+        {
+            _next = now + 0.6;
+            var stage = Stages[_stage];
+            foreach (var post in _posts)
+                _game.Spawn(new TowerDefenseSpawn("bench", "Red_Minion_Basic", post.Lane, stage.Health, 325) { Armor = stage.Resist, MagicResist = stage.Resist });
+        }
+        if (now >= _act)
+        {
+            _act = now + 0.1;
+            foreach (var post in _posts) Act(post, now);
+        }
+        if (now < _stageAt + Settle + _seconds) return;
+        foreach (var post in _posts)
+        {
+            var hero = post.Seat.Hero!;
+            Console.WriteLine(FormattableString.Invariant($"td-champion {hero.ChampionName} stage={_stage} level={hero.Level} dps={post.Damage / _seconds:0.0} hit={post.Hit.Count} kills={post.Kills} casts={string.Join('/', post.Casts)} refused={post.Refused} mana={(hero.MaxMana > 0 ? hero.Mana / hero.MaxMana : 1):0.00} ad={hero.AttackDamage:0} ap={hero.AbilityPower:0} range={hero.AttackRange:0} ranks={string.Join("", hero.SpellRanks)} items={string.Join('+', hero.Inventory.Where(i => i is not null).Select(i => i!.ItemId))}"));
+        }
+        NextStage();
+    }
+
+    private void NextStage()
+    {
+        foreach (var enemy in _game.Enemies.ToList()) _game.Engine.Combat.Kill(enemy.Unit);
+        if (++_stage >= Stages.Length) { Done = true; return; }
+        (_stageAt, _next) = (_game.Now, _game.Now);
+        var stage = Stages[_stage];
+        foreach (var post in _posts)
+        {
+            var hero = post.Seat.Hero!;
+            var needed = ProgressionRules.ExperienceThreshold(stage.Level) - hero.Experience;
+            if (needed > 0) _runtime!.Combat.AwardHeroProgress(hero, experience: needed);
+            RankUp(post, hero);
+            Equip(hero, stage.Items);
+            hero.Mana = hero.MaxMana;
+            hero.Health = hero.MaxHealth;
+            (post.Damage, post.Kills, post.Refused, post.ReleaseAt) = (0, 0, 0, null);
+            Array.Clear(post.Casts);
+            post.Hit.Clear();
+        }
+    }
+
+    /// <summary>The ultimate first, then the slots by what the scripts say they deal.</summary>
+    private void RankUp(Post post, Entity hero)
+    {
+        var order = Enumerable.Range(0, 3).OrderByDescending(slot => SpellKnowledge.Of(_runtime!.Spells.SpellDataOf(hero, slot).Name).Damage).Prepend(3).ToArray();
+        // One point in each first, as a player does.
+        foreach (var slot in order.Skip(1)) if (hero.SpellRanks[slot] == 0) Upgrade(post, hero, slot);
+        for (var tries = 0; hero.SkillPoints > 0 && tries < 30; tries++)
+            foreach (var slot in order) if (_runtime!.Spells.CanRankUp(hero, slot).Allowed && Upgrade(post, hero, slot)) break;
+    }
+
+    private bool Upgrade(Post post, Entity hero, int slot) => Dispatch(post, [0x3E, .. BitConverter.GetBytes(hero.NetId), (byte)slot]);
+
+    /// <summary>The bots' own build for the champion, finished items only.</summary>
+    private void Equip(Entity hero, int count)
+    {
+        var shop = new CatalogShop(new ItemCatalog(GameData.Default.Paths), hero, GameData.Default.Paths, "CLASSIC", 1);
+        var build = BrainBuilds.Build(BrainBuilds.ClassOf(hero.ChampionName), shop).Where(item => !BrainBuilds.IsStarter(item, shop)).Take(count);
+        foreach (var item in build)
+            if (hero.Inventory.All(held => held?.ItemId != item) && _runtime!.Spells.GrantItem?.Invoke(hero, item) is { } refused)
+                Console.WriteLine($"td-item {hero.ChampionName} {item} {refused}");
+    }
+
+    private bool Dispatch(Post post, byte[] payload) =>
+        _runtime!.Session.DispatchSeatGameplay(post.Seat, payload, _runtime.Dependencies.Gameplay, _ => true);
+
+    private void Act(Post post, double now)
+    {
+        if (post.Seat.Hero is not { Alive: true } hero) return;
+        if (post.ReleaseAt is { } release)
+        {
+            if (now < release) return;
+            post.ReleaseAt = null;
+            if (Target(post, hero, 1500) is { } aim) Dispatch(post, Encode(hero, new BrainAction { Kind = BrainActionKind.Release, Slot = 0, Point = aim.Position }));
+            return;
+        }
+        if (hero.ActiveScriptChannels > 0 || hero.CastChannelEndsIn is > 0.0 || hero.ForcedMove is not null) return;
+        if (Away(hero.Position, post.At) > Reach)
+        {
+            Dispatch(post, Encode(hero, new BrainAction { Kind = BrainActionKind.Move, Point = post.At }));
+            return;
+        }
+        if (Target(post, hero, Math.Max(Reach, hero.AttackRange)) is not { } target) return;
+        for (var slot = 3; slot >= 0; slot--)
+        {
+            if (hero.SpellRanks[slot] <= 0 || hero.SpellCooldowns[slot] > 0.0 || now < post.TriedAt[slot] + 0.5) continue;
+            if (hero.SpellSeals.IsSealed(false, slot)) continue;
+            if (Cast(post, hero, slot, target, now)) return;
+        }
+        if (hero.AttackTarget != target.NetId) Dispatch(post, Encode(hero, new BrainAction { Kind = BrainActionKind.Attack, Point = target.Position, Target = target.NetId }));
+    }
+
+    private bool Cast(Post post, Entity hero, int slot, Entity target, double now)
+    {
+        var spell = _runtime!.Spells.SpellDataOf(hero, slot);
+        var targeting = hero.SpellTargetingOverrides.TryGetValue(slot, out var other) ? other : BbChampionModule.RawCount(spell, "SpellData*TargettingType");
+        var range = spell.CastRangeAt(hero.SpellRanks[slot]);
+        var flags = (long)BbSpellTargeting.Flags(spell);
+        // A toggle already on is left on; a change of shape is left out, the bench plays the first one.
+        if (_runtime.Buffs is null || Toggled(hero, slot) || spell.Name is "EliseR" or "JayceStanceHtG" or "JayceStanceGtH" or "AspectOfTheCougar") return false;
+        var enemies = (flags & 0x400) != 0;
+        var self = targeting is 0 or 4;
+        if (self && Away(hero.Position, target.Position) > 350) return false;
+        if (!self && enemies && range is > 0 and < 20000 && Away(hero.Position, target.Position) > range + spell.CastRadius) return false;
+        var point = self || targeting == 1 && !enemies ? hero.Position : target.Position;
+        var end = targeting == 8 ? Along(target.Position, _game.Map.Lanes[post.Lane], _game.EnemyOf(target)?.Progress ?? 0) : point;
+        post.TriedAt[slot] = now;
+        if (!Dispatch(post, Encode(hero, new BrainAction { Kind = BrainActionKind.Cast, Slot = slot, Point = point, End = end, Target = targeting is 1 or 5 ? enemies ? target.NetId : hero.NetId : 0 })))
+        {
+            if (Measuring) post.Refused++;
+            return false;
+        }
+        if (Measuring) post.Casts[slot]++;
+        if (spell.Name == "VarusQ") post.ReleaseAt = now + 1.5;
+        return true;
+    }
+
+    private bool Toggled(Entity hero, int slot) => _runtime!.Dependencies.HeroStatsHooks.IsSpellToggledOn(hero, slot);
+
+    private static Position2 Along(Position2 from, TowerDefenseLane lane, double progress) => lane.At(Math.Max(0, progress - 400));
+
+    /// <summary>The nearest enemy within reach of the post, so nobody runs down the lane after one.</summary>
+    private Entity? Target(Post post, Entity hero, double reach) => _game.Enemies
+        .Where(enemy => enemy.Spawn.Lane == post.Lane && enemy.Unit.Alive && Away(enemy.Unit.Position, post.At) < reach)
+        .MinBy(enemy => Away(enemy.Unit.Position, hero.Position))?.Unit;
+
+    private byte[] Encode(Entity hero, BrainAction act) => BrainPackets.Encode(hero.NetId, act, point => _runtime!.Navigation.HeightAt(point))!;
+
+    private static double Away(Position2 a, Position2 b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z));
+}
