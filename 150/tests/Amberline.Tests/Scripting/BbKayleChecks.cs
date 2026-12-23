@@ -454,7 +454,8 @@ public static class BbKayleChecks
             // 132 CharScriptKayle.luaobj CharOnHitUnit adds the stacks as BUFF_Shred (126: BUFF_CombatDehancer).
             TestAssert.True(Buff(match.Foe, "JudicatorHolyFervorDebuff") is { Type: BuffType.Shred } fervor && fervor.Stacks == expected,
                 $"{expected} stacks after attack {stacks}: " + Names(match.Foe));
-            TestAssert.Near(armor * (1.0 - 0.03 * expected), match.Foe.Armor, 1e-6, $"armor -{3 * expected} percent");
+            // Riot replays (1.0.0.151): 0.97, 0.9409, 0.9127, 0.8853, 0.8587 of the armor; 0.97, 0.94, 0.91 of the spell block.
+            TestAssert.Near(armor * Math.Pow(0.97, expected), match.Foe.Armor, 1e-6, $"armor x 0.97, {expected} times");
             TestAssert.Near(spellBlock * (1.0 - 0.03 * expected), match.Foe.SpellBlock, 1e-6, $"spell block -{3 * expected} percent");
         }
         TestAssert.Equal(1, match.Foe.Buffs.Count(buff => buff.Name == "JudicatorHolyFervorDebuff"), "one buff state holds the stacks");
