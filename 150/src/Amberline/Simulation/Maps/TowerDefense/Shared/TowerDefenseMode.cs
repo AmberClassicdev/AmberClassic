@@ -155,6 +155,7 @@ internal sealed class TowerDefenseMode : ITowerDefenseGame
         unit.Armor = spawn.Armor;
         unit.SpellBlock = spawn.MagicResist;
         unit.ResistanceBaseline = (spawn.Armor, spawn.MagicResist);
+        unit.TakenAsChampion = true;
         Engine.Units.Buffs?.SetSpawnStatuses(unit, [Amberline.Scripting.BuildingBlocks.Runtime.BbSetStatus.SetGhosted]);
         var enemy = new TowerDefenseEnemy(unit, spawn);
         _enemies.Add(enemy);
@@ -213,8 +214,8 @@ internal sealed class TowerDefenseMode : ITowerDefenseGame
         Engine.Combat.AwardHeroGold(player.Champion, amount, from);
     }
 
-    public void Ask(TowerDefensePlayer player, object owner, string title, IReadOnlyList<PanelCard> cards, Action<int> picked) =>
-        _cards.Ask(player.Champion, owner, title, cards, picked);
+    public void Ask(TowerDefensePlayer player, object owner, string title, IReadOnlyList<PanelCard> cards, Action<int> picked, string? button = null) =>
+        _cards.Ask(player.Champion, owner, title, cards, picked, button);
 
     public void Withdraw(TowerDefensePlayer player, object owner) => _cards.Withdraw(player.Champion, owner);
 
