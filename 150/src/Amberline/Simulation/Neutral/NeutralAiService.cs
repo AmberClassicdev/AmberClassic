@@ -17,6 +17,7 @@ namespace Amberline.Simulation.Neutral;
 /// the script's callbacks. The leash, the return, the reset and its regen, the aggro and the call
 /// for help between camp members are the script's decisions; <see cref="NeutralLuaAiEngine"/> is
 /// the world half those decisions name (movement, orders, combat, camp state).
+/// NOT RETAIL for 1.0.0.150: which enemy a monster fights follows 1.0.0.152 (LuaAiInstance.Leashed152.cs).
 /// Movement, combat, buff expiry and wire output remain injected match services.
 /// The Baron (Worm) rotates, recoups and grows from its character script CharScriptWorm (batch 174
 /// part 2), so none of that is here: this service only keeps the Worm out of the baseline regeneration.
@@ -59,6 +60,7 @@ public sealed class NeutralAiService
         // Port 150: Leashed.luaobj's SetLeashOrientation turns a monster back to its camp facing when its walk home ends.
         LuaAiHooks150.For(_jungle).FaceDirection = (unit, facing) =>
             effects.SendFaceDirection(unit, new Position3(facing.X, 0.0, facing.Z));
+        LuaAiHooks150.For(_jungle).FindTargetNearPosition = ClosestEnemy;
         _host = new LuaAiService(world, _jungle);
     }
 
@@ -194,7 +196,8 @@ public sealed class NeutralAiService
         // camp takes him the moment he can. Riot's 152 replay 3024296e, a wolf camp under the pool at 1358.5 s: the reset heals 5% per half
         // second on one steady grid through the four damage ticks, and the three wolves target him in the step the pool ends (2.15 s) with
         // no new hit. Run at once, each tick restarted the reset and its heal, about twice Riot's. One camp measured; the rule is the reading.
-        if (Untargetable(attacker))
+        // With another enemy near the monster there is a target to take at once (the 1.0.0.152 rule, LuaAiInstance.Leashed152.cs).
+        if (Untargetable(attacker) && ClosestEnemy(monster, monster.Position, NeutralDefinitions.LeashRadius) is null)
         {
             if (!_heldHits.TryGetValue(monster.NetId, out var held)) _heldHits[monster.NetId] = held = [];
             held.Add(attacker.NetId);
@@ -214,6 +217,29 @@ public sealed class NeutralAiService
             if (ReferenceEquals(unit, monster)) _host.OnTakeDamage(unit, attacker);
             else _host.OnCallForHelp(unit, attacker);
         }
+    }
+
+    /// <summary>
+    /// The enemy closest to <paramref name="point"/> within <paramref name="radius"/> that the monster can attack and see: champions,
+    /// pets, clones, traps and wards alike. Reconstruction: the native is not in the client. In Riot's 1.0.0.152 replays camp monsters
+    /// attack champions, Shaco's boxes, voidlings, Zyra's plants, spiderlings, clones, Teemo's mushrooms and once a vision ward.
+    /// </summary>
+    private Entity? ClosestEnemy(Entity monster, Position2 point, double radius)
+    {
+        Entity? closest = null;
+        var limit = radius * radius;
+        foreach (var unit in _world.Entities.Values)
+        {
+            if (!unit.Alive || !WorldState.IsEnemy(monster, unit)) continue;
+            var dx = unit.Position.X - point.X;
+            var dz = unit.Position.Z - point.Z;
+            var distance = dx * dx + dz * dz;
+            if (distance > limit || closest is not null && distance == limit) continue;
+            if (!_combat.CanAttackIgnoringRange(monster, unit) || !_jungle.VisibleTarget(monster, unit)) continue;
+            closest = unit;
+            limit = distance;
+        }
+        return closest;
     }
 
     private static bool Untargetable(Entity unit) => unit.AnyBuffOrStatus(buff => buff.Payload.Untargetable);
