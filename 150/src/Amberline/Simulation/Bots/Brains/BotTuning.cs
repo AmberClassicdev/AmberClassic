@@ -121,6 +121,23 @@ public sealed record BotTuning
     /// </summary>
     public bool Ganks { get; init; } = true;
     public double GankEdge { get; init; } = 0.3;
+    /// <summary>
+    /// 1.0.0.150 (23 December 2026): on Summoner's Rift the jungler still takes its camps on the way after twenty minutes, between the team's errands.
+    /// In 81 of Riot's junglers' games it takes one every two and a half minutes from 20 to 30 minutes; the bots took none.
+    /// </summary>
+    public bool LateCamps { get; init; }
+    /// <summary>The health under which the jungler goes home between two camps, on Summoner's Rift.</summary>
+    public double JungleHeal { get; init; } = 0.45;
+    /// <summary>
+    /// 1.0.0.150 (23 December 2026): on the Twisted Treeline a team with a person calls Dragon or Vilemaw as a team of bots does. Off, only the
+    /// person calls it (owner, 18 December 2026).
+    /// </summary>
+    public bool TreelineBossWithPerson { get; init; }
+    /// <summary>
+    /// 1.0.0.150 (23 December 2026): what a Dragon is worth to the team on Summoner's Rift against a structure at hand. At 1.1 half its calls before
+    /// twenty minutes were dropped within five seconds, mostly for a structure.
+    /// </summary>
+    public double DragonWorth { get; init; } = 1.1;
     /// <summary>1.0.0.150 (23 December 2026): the same for a team of three on the Twisted Treeline, where it has its own numbers (TeamMind.Treeline.cs).</summary>
     public bool TreelineWins { get; init; } = true;
     /// <summary>

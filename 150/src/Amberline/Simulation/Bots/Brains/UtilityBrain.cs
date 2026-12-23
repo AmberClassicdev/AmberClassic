@@ -1722,7 +1722,7 @@ public sealed partial class UtilityBrain : IBrain
         // 45% goes home rather than start a camp it cannot finish.
         else if (o.Jungler && o.Time < JungleUntil &&
                  !o.Monsters.Any(m => !m.Dead && ((m.Lane == _camp && Distance(m.Position, me.Position) < 700.0) || StartedBuff(o, m))))
-            healAt = 0.45;
+            healAt = JungleHealth(o);
         // Amber Classic (owner, 18 December 2026, game 608: Sivir and Fizz lost a 2 v 2 at 2:07, flashed out at a third of their health and
         // then stayed two minutes in lane between 35% and 60%, a step in to farm, a step back, 3 minions between them by 7 minutes): a
         // laner that spends most of its recent time backing off (8 s of the last 20) below 55% goes home to heal and shop.
@@ -5446,7 +5446,7 @@ public sealed partial class UtilityBrain : IBrain
         var dragon = o.DragonCamp >= 0 ? o.DragonCamp : rift && o.Camps.Any(c => c.Index == 6) ? 6 : -1;
         var baron = o.BaronCamp >= 0 ? o.BaronCamp : rift && o.Camps.Any(c => c.Index == 12) ? 12 : -1;
         var objectiveTrip = _camp != 0 || (o.Jungler && o.Monsters.Any(m => StartedBuff(o, m)));
-        if (me.Dead || hp < (objectiveTrip ? 0.3 : 0.45) || _rest != Rest.Lane || o.Self.Buffs.Contains("ExaltedWithBaronNashor") ||
+        if (me.Dead || hp < (objectiveTrip ? 0.3 : JungleHealth(o)) || _rest != Rest.Lane || o.Self.Buffs.Contains("ExaltedWithBaronNashor") ||
             (dragon < 0 && baron < 0 && !o.Jungler))
         {
             _camp = 0;
@@ -5531,7 +5531,7 @@ public sealed partial class UtilityBrain : IBrain
             // Twisted Treeline a laner in the laning phase starts no Dragon trip of its own; it comes on a teammate's call (the jungler's,
             // a person's order or ping) or to a fight at the pit within 2500. Owner (same evening: "I don't want them stuck on objectives"):
             // on a Twisted Treeline team with a person, no bot (jungler included) starts one at all, at any time; the people call it.
-            if (!isBaron && Tt(o) && ((!o.Jungler && InLaningPhase(o)) || o.Allies.Any(a => a.Player)) && !engaged && !contested &&
+            if (!isBaron && Tt(o) && ((!o.Jungler && InLaningPhase(o)) || !Tuning.TreelineBossWithPerson && o.Allies.Any(a => a.Player)) && !engaged && !contested &&
                 !(_joinUntil.TryGetValue(objective, out var asked) && o.Time < asked) && !(held && _camp != objective)) continue;
             // Called only when those who would come could finish it (the same estimate the pit uses, counting teammates within 4500).
             if (!engaged && !committed && rift && m is not null && !CanFinish(o, m, baron, 4500.0)) continue;
@@ -6195,7 +6195,7 @@ public sealed partial class UtilityBrain : IBrain
             return true;
         }
         // 1.0.0.150 (22 December 2026): the Treeline's camps come back in 50 s, a wave's worth each: with a team mind, taken all game.
-        if (o.Time >= JungleUntil && !(Tt(o) && Minded(o)))
+        if (o.Time >= JungleUntil && !(Tt(o) && Minded(o)) && !(LateCamps(o) && (active || CampOnTheWay(o))))
         {
             if (_request is not null) { Say(o, "request-late", "Je suis avec l'equipe maintenant", "I'm with the team now", 20.0); _request = null; }
             _camp = 0;
@@ -6384,7 +6384,8 @@ public sealed partial class UtilityBrain : IBrain
             }
         }
         var clearing = FullClearCamp(o);
-        if (!active && hp >= 0.55 && o.Time >= _nextGank && o.Time >= _gankUntil && (clearing is null || Ganks(o) && me.Level >= 3))
+        var late = LateCamps(o);
+        if (!late && !active && hp >= 0.55 && o.Time >= _nextGank && o.Time >= _gankUntil && (clearing is null || Ganks(o) && me.Level >= 3))
         {
             UnitView? target = null;
             var cheapest = double.MaxValue;
@@ -6450,11 +6451,12 @@ public sealed partial class UtilityBrain : IBrain
             // 1.0.0.150: a camp whose return is known is walked to in time for it: there at most CampEarly seconds before it.
             var steps = c.Walk > 0.0 ? c.Walk : Distance(me.Position, c.Position);
             var walk = steps / Math.Max(1.0, me.MoveSpeed);
+            if (late && c.Index != _camp && steps >= 2500.0) continue;
             var due = Until(_checkedUntil, c.Index) - o.Time;
             if (due > (c.BackAt > 0.0 ? walk + CampEarly : 0.0)) continue;
             var wait = Math.Max(0.0, due - walk);
             if (active && c.Index != _camp) continue;
-            if (Tt(o) && !Takes(c)) continue;
+            if ((Tt(o) || late || hp < 0.45 && JungleHealth(o) < 0.45) && !Takes(c)) continue;
             // Amber Classic (game 553): a buff only from level three with 70% of its health (or with Smite ready from 55%); a lone
             // 1.0.0.132 jungler at level two lost both buffs. The camp it is already fighting is finished.
             var smiteReady = o.Self.Summoners.Any(s => s.Name == "SummonerSmite" && s.Ready);
@@ -6474,6 +6476,11 @@ public sealed partial class UtilityBrain : IBrain
             selected = o.Camps.Where(c => c.Own && c.Index != dragon && c.Index != baron && !BuffCamp(o, c.Index) &&
                     o.Time >= Until(_checkedUntil, c.Index) && o.Time >= Until(_retryUntil, c.Index))
                 .OrderBy(c => CampDamage(o, c.Index)).FirstOrDefault();
+        if (selected is null && late)
+        {
+            _camp = 0;
+            return false;
+        }
         if (selected is null && Invade(o, dragon, baron) is { } raid)
         {
             selected = raid;
@@ -6529,6 +6536,12 @@ public sealed partial class UtilityBrain : IBrain
 
     private double _campHeal = -100;
 
+    /// <summary>The health under which it starts no camp and, a jungler, goes home (<see cref="BotTuning.JungleHeal"/>).</summary>
+    private double JungleHealth(Observation o) => o.Jungler && o.Lanes.Count == 3 && !Tt(o) && o.Time < JungleUntil ? Tuning.JungleHeal : 0.45;
+
+    /// <summary>On Summoner's Rift after the jungle's time (<see cref="JungleUntil"/>): its camps on the way only (<see cref="BotTuning.LateCamps"/>).</summary>
+    private bool LateCamps(Observation o) => Tuning.LateCamps && Minded(o) && o.Lanes.Count == 3 && !Tt(o) && o.Time >= JungleUntil;
+
     /// <summary>
     /// 1.0.0.150 (owner, 21 December 2026): on the Twisted Treeline a jungler whose team groups on a lead or on the clock still takes its own
     /// camps on the way (one it can clear, up, within 2500 of it on foot) while no enemy hero is seen near a teammate: from ten minutes on its
@@ -6536,7 +6549,7 @@ public sealed partial class UtilityBrain : IBrain
     /// </summary>
     private bool CampOnTheWay(Observation o)
     {
-        if (!Tt(o) || !o.Jungler || _plan != Plan.Group ||
+        if (!(Tt(o) || LateCamps(o)) || !o.Jungler || (Tt(o) || _errand.Kind != TeamMind.Errand.Lane) && _plan != Plan.Group ||
             (Minded(o) ? _errand.Kind != TeamMind.Errand.Lane : _planWhy is not ("lead" or "inhib" or "time"))) return false;
         if (o.Enemies.Any(e => !e.Dead && (Distance(e.Position, o.Self.Unit.Position) < 1500.0 ||
                 o.Allies.Any(a => !a.Dead && Distance(e.Position, a.Position) < 1400.0)))) return false;
