@@ -136,7 +136,7 @@ public sealed partial class TeamMind
         {
             double Value(LaneNow l)
             {
-                if (l.Next is not { } s) return 0.0;
+                if (l.Next is not { } s || Later(o, s, lanes)) return 0.0;
                 var walks = left.Select(b => Walk(b.Position, s.Position) / Math.Max(200.0, b.MoveSpeed)).Order().ToList();
                 var wave = Wave(o, l, s);
                 var there = Math.Max(walks[walks.Count / 2], wave.Eta + (wave.Count < 4 ? 15.0 : 0.0));
