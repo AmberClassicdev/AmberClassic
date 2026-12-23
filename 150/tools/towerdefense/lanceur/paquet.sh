@@ -6,4 +6,5 @@ set -e; H=$(cd "$(dirname "$0")" && pwd); T=$(mktemp -d); D="$T/Tower Defense"; 
 unzip -o -j -q "$3" 'app/server/exehost.exe' 'app/server/amberline_enet.dll' -d "$D/serveur"
 for c in cercles:spirales vallees:vallees carrefour:carrefours; do mkdir -p "$D/cartes/${c#*:}"; cp -r "$1/${c%:*}/Map3" "$D/cartes/${c#*:}/"; done
 cp "$2" "$D/HudChat.gfx"; cp "$H/jouer.ps1" "$H/Jouer.cmd" "$D/"
+sed -i "s/\r*$/\r/" "$D/jouer.ps1" "$D/Jouer.cmd"
 rm -f "$4"; (cd "$T"; zip -q -r -6 sortie.zip "Tower Defense"); mv "$T/sortie.zip" "$4"; rm -rf "$T"
