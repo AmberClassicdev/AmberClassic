@@ -12,10 +12,17 @@ public sealed partial class TeamMind
     /// </summary>
     private void ReadTreeline(Observation o, List<UnitView> ours, List<LaneNow> lanes)
     {
+        _three = _tuning.TreelineWins && !Laning;
+        Closes = _three;
+        Rout = _three && (Lead >= 2 || Lead >= 1 && ours.Count - o.EnemiesDead <= 1);
         SiegeLane(o, lanes);
         Assign(o, ours, lanes);
         ShareAltars(o, ours);
     }
+
+    /// <summary>After the lane phase, with BotTuning.TreelineWins: a won fight is used at once, as on the Rift (BotTuning.Closes). Here it is won with two more
+    /// of ours alive, or one more and a single one of theirs left.</summary>
+    private bool _three;
 
     /// <summary>The lane a team of three breaks now, -1 for none (the lane phase, another map).</summary>
     internal int SiegeLaneNow => _siege;

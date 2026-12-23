@@ -32,7 +32,7 @@ public sealed partial class TeamMind
     /// </summary>
     public bool Rout { get; private set; }
 
-    /// <summary>The Rift's end of game (BotTuning.Closes); the Twisted Treeline, the Proving Grounds and the Crystal Scar have their own.</summary>
+    /// <summary>The Rift's end of game (BotTuning.Closes); the Twisted Treeline's is set in TeamMind.Treeline.cs, the Proving Grounds and the Crystal Scar have none.</summary>
     public bool Closes { get; private set; }
 
     private uint _press;
@@ -513,7 +513,7 @@ public sealed partial class TeamMind
             var with = Math.Max(arrive, wave.Eta) + WaveSeconds(s, units, wave.Count, wave.Dps);
             // Two more than all who could come, at the open base: its turrets are struck at once. Five who waited there for a wave, or cleared
             // theirs, with one or none against them, were still there when the others came back to life.
-            var won = Closes && open && Breaches(_tuning, o) && going.Count >= 3 &&
+            var won = Closes && (open || _three && Rout) && Breaches(_tuning, o) && going.Count >= (_three ? 2 : 3) &&
                 going.Count >= 2 + Answers(o, s.Position).Count(a => a.Eta <= arrive + BareSeconds(s, units, 2.0));
             var bare = arrive + BareSeconds(s, units, won ? 0.7 : 0.5);
             var done = Math.Min(with, bare);
@@ -539,7 +539,7 @@ public sealed partial class TeamMind
             bool Seen(double before) => o.Enemies.Any(e => !e.Dead && e.Kind == UnitKind.Hero && (Walk(e.Position, s.Position) - 700.0) / Math.Max(300.0, e.MoveSpeed) < before);
             var finish = wave.Count >= 4 && wave.Eta <= 0.0 && with - arrive < 8.0 && going[0].Eta < 8.0 && !Seen(going[0].Eta + TakeSeconds(s, [going[0].Unit], with: true, wave.Dps));
             // Nor is one left that falls to the team in a few blows, wave or not: four turned from the middle turret at 423 health, twice in a minute.
-            var blows = _steady && !finish && bare < 1e5 && bare - arrive < 6.0 && arrive < 8.0 && going.Count >= 2 && !Seen(bare);
+            var blows = (_steady || _three) && !finish && bare < 1e5 && bare - arrive < 6.0 && arrive < 8.0 && going.Count >= 2 && !Seen(bare);
             finish |= blows;
             // The nexus ends the game: it is struck to the end, whoever comes, if it falls before those who strike it do.
             var end = s.Kind == UnitKind.Nexus && s.Targetable && (_racing || done - arrive < 0.6 * Outlasts(units.Select(u => Strength(u)), [.. all, .. ghosts]));
@@ -555,6 +555,8 @@ public sealed partial class TeamMind
             var us = going.Select(g => Strength(g.Unit, Math.Min(4.0, Math.Max(0.0, g.Eta - arrive)))).ToList();
             var calm = them.All(f => f.Turret) && (covered || them.Count == 0) ? 0.0 : Judge(us, them);
             var edge = maybe.Count == 0 ? calm : calm + (covered ? 0.2 : 0.5) * (Judge(us, [.. them, .. maybe]) - calm);
+            // Won even with everyone out of sight there: nothing is left to fear. Three against one left alive counted as an even fight.
+            if (_three && maybe.Count > 0) edge = Math.Max(edge, Judge(us, [.. them, .. maybe]));
             // Those in sight who come too late to stop it: it strikes behind its wave until they are near, and the health taken stays taken.
             var first = answers.Where(a => !a.Hidden).Select(a => a.Eta).DefaultIfEmpty(done).Min();
             var part = Math.Clamp((first - 4.0 - Math.Max(arrive, wave.Eta)) / Math.Max(1.0, TakeSeconds(s, units, with: true, wave.Dps)), 0.0, 1.0);
@@ -565,7 +567,7 @@ public sealed partial class TeamMind
             // What it may cost is weighed against what the structure is worth to the team: an outer turret about a hero, the base more.
             // With nobody of theirs dead the enemy base is defended by five who come back in seconds: a siege there has to be won, not only borne.
             // Four of five such sieges began without a man more, and cost the besiegers one dead each, the besieged half as many.
-            var guarded = Closes && Lead <= 0 && !baron && Base(s);
+            var guarded = Closes && !_three && Lead <= 0 && !baron && Base(s);
             var stake = guarded ? 0.0 : -Math.Min(1.0, 0.45 * Worth(s, false));
             passing &= !guarded;
             var needed = s.Id == _press ? covered && !guarded ? Math.Min(-0.35, stake) : 0.0
@@ -587,7 +589,9 @@ public sealed partial class TeamMind
                 // One down, the next of its lane is the same siege.
                 : _siege < 0 && lane.Id == _pressLane && o.Time < _pressUntil + 8.0 && arrive < 10.0 ? 2.0
                 // And one it already stands at is worth more than its time says: nobody has to walk.
-                : _steady && arrive < 5.0 ? 1.5 : 1.0) * (sure || finish ? 1.0 : part);
+                : _steady && arrive < 5.0 ? 1.5 : 1.0) * (sure || finish ? 1.0 : part) *
+                // What falls before the first of theirs is back comes before what does not.
+                (_three && Lead > 0 ? done <= Window ? 1.5 : 0.7 : 1.0);
             if (score <= bestScore) continue;
             (best, bestLane, bestScore, team, _ending, _pressBare) = (s, lane.Id, score, going.Select(g => g.Unit).ToList(), end, sure && bare < 1e5 && (won || bare <= with + 2.0));
         }
@@ -668,7 +672,7 @@ public sealed partial class TeamMind
             var kept = _boss == camp.Index && o.Time < _bossUntil;
             // With one more of theirs dead Baron is worth the walk: a fight won far from their base leaves no time to reach it, and Baron makes the
             // next siege. In 26 games of Riot's played to the nexus he fell in 16; to these teams in one of 16.
-            var nashor = Closes && baron && Lead >= 1;
+            var nashor = Closes && !_three && baron && Lead >= 1;
             var going = fit.Where(u => free.Contains(u.Id) || (u.Player && MinimalBrain.Distance(u.Position, camp.Position) < 2000.0))
                 .Select(u => (Unit: u, Eta: Math.Max(0.0, Walk(u.Position, camp.Position) - 500.0) / Math.Max(200.0, u.MoveSpeed)))
                 .Where(x => x.Eta <= (Laning ? 9.0 : treeline ? 14.0 : nashor ? 30.0 : 20.0) && !(x.Eta > 12.0 && !nashor && Aside(x.Unit, x.Eta, -1, false))).ToList();
