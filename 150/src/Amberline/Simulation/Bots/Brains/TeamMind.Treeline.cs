@@ -14,6 +14,7 @@ public sealed partial class TeamMind
     {
         _three = _tuning.TreelineWins && !Laning;
         Closes = _three;
+        _holds = _three && _tuning.TreelineHolds;
         Rout = _three && (Lead >= 2 || Lead >= 1 && ours.Count - o.EnemiesDead <= 1);
         SiegeLane(o, lanes);
         Assign(o, ours, lanes);
@@ -23,6 +24,13 @@ public sealed partial class TeamMind
     /// <summary>After the lane phase, with BotTuning.TreelineWins: a won fight is used at once, as on the Rift (BotTuning.Closes). Here it is won with two more
     /// of ours alive, or one more and a single one of theirs left.</summary>
     private bool _three;
+
+    /// <summary>
+    /// With BotTuning.TreelineHolds, the team's plan for a structure is as steady as on the Rift: it outlasts the seconds in which it no longer looks good, a
+    /// better one elsewhere has to be much better, and enemies who could only come late do not weigh on it. Three stood at a turret that would have fallen in
+    /// twelve seconds, one of theirs alive, and left it for the other lane, then for the Dragon.
+    /// </summary>
+    private bool _holds;
 
     /// <summary>The lane a team of three breaks now, -1 for none (the lane phase, another map).</summary>
     internal int SiegeLaneNow => _siege;
