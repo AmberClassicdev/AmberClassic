@@ -178,8 +178,8 @@ public sealed class PlatformStoreCalendar
     /// MapGeneratedData (1, 2, 4, 7, 8, 10) only when gameMapEnabledDTOList names it (PlatformConfigController.setAvailableMaps);
     /// map 3 (the Basic Tutorial's) is no custom map. NOT RETAIL (Amber Classic, owner's request of 23 December 2026): the old Twisted
     /// Treeline (4), whose row, name (map_displayname_4), description and picture (ImagePack_misc map_4) the client still has, and whose
-    /// LEVELS/Map4 the game ships, so it needs nothing added. NOT RETAIL (owner's request of 22 December 2026): Summoner's Rift in autumn (2) and in winter (6). The client has both pictures (ImagePack_misc map_2 and
-    /// map_6) but neither name, and no map 6 in its MapGeneratedData; the player tool adds them before each start (AirRiftMaps). Either is
+    /// LEVELS/Map4 the game ships; the lobby's add-bot button on it is the player tool's (AirLobbyBots). NOT RETAIL (owner's request of
+    /// 22 December 2026): Summoner's Rift in autumn (2) and in winter (6). The client has both pictures (ImagePack_misc map_2 and map_6) but neither name, and no map 6 in its MapGeneratedData; the player tool adds them before each start (AirRiftMaps). Either is
     /// offered only when the host's game folder has it (<see cref="RiftScenesDownload"/>). Each queue plays its
     /// own map (<see cref="PlatformGames.Queues"/>), so only custom games pick one.
     /// </summary>
