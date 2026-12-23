@@ -74,6 +74,7 @@ if (-not (Test-Path -LiteralPath $carteDe)) { throw "Carte inconnue : $Carte" }
 $carteVers = Join-Path $client 'LEVELS\Map3'
 if (Test-Path -LiteralPath $carteVers) { Remove-Item -LiteralPath $carteVers -Recurse -Force }
 Copier $carteDe $carteVers
+Copier (Join-Path $ici 'ajouts\DATA') (Join-Path $client 'DATA')
 Copy-Item -LiteralPath (Join-Path $ici 'HudChat.gfx') -Destination (Join-Path $client 'DATA\Menu\HudChat.gfx') -Force
 if ($PreparerSeulement) { Write-Host 'Prêt.'; return }
 
