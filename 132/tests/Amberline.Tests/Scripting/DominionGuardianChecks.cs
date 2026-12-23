@@ -638,6 +638,27 @@ public static partial class DominionGuardianChecks
     private static bool SightOf(Match match, Entity unit, Team team) => match.Runtime.World.TimedVisionBubbles.Any(bubble =>
         bubble.Team == team && bubble.AnchorNetId == unit.NetId && bubble.Remaining > 0.0 && Math.Abs(bubble.Radius - 800.0) < 0.5);
 
+    // The channel names OdinCaptureBeam.troy for both teams. Replays (10 Dominion games): one effect on 588 of 588 channels of the recorder's own
+    // team and on 486 of 487 of the other team.
+    [Check("dominion.capture-beam-is-seen-by-both-teams")]
+    public static void TheCaptureBeamIsSeenByBothTeams()
+    {
+        foreach (var team in new[] { Team.Order, Team.Chaos })
+        {
+            using var match = StartMatch();
+            var guardian = match.Guardian;
+            var (channeler, other) = team == Team.Order ? (match.Order, match.Chaos) : (match.Chaos, match.Order);
+            channeler.Position = new Position2(guardian.Position.X + EnemyDistance, guardian.Position.Z);
+            other.Position = new Position2(guardian.Position.X - AllyDistance, guardian.Position.Z);
+            var seats = new[] { (Team.Order, Observe(match, Team.Order)), (Team.Chaos, Observe(match, Team.Chaos)) };
+            TestAssert.True(match.Runtime.Spells.BeginCaptureChannel(channeler, guardian), $"{team} starts the capture channel on the guardian");
+            TestAssert.True(Until(match.Runtime, () => match.Runtime.Spells.CaptureChannelTarget(channeler) == guardian, 0.5), "the channel begins after its windup");
+            Advance(match.Runtime, 0.2);
+            foreach (var (seat, wire) in seats)
+                TestAssert.Equal(1, wire.Packets.Count(packet => BbM3.EffectNamed(packet, "OdinCaptureBeam")), $"{team}'s channel: the {seat} client gets the beam once");
+        }
+    }
+
     private static string Bubbles(Match match, Entity unit) => string.Join(", ", match.Runtime.World.TimedVisionBubbles
         .Where(bubble => bubble.AnchorNetId == unit.NetId).Select(bubble => $"{bubble.Team} {bubble.Radius:F0} {bubble.Remaining:F0}s"));
 
