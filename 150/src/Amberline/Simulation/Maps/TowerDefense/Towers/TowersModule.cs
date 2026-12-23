@@ -1,6 +1,7 @@
 using Amberline.Core;
 using Amberline.Core.Buffs;
 using Amberline.Simulation.Buffs;
+using Amberline.Simulation.Maps.TowerDefense.Rules;
 
 namespace Amberline.Simulation.Maps.TowerDefense.Towers;
 
@@ -281,7 +282,10 @@ internal sealed class TowersModule : ITowerDefenseModule
         }
     }
 
-    public bool CanStrike(Tower tower, TowerDefenseEnemy enemy) => TowerSight.CanStrike(tower.Kind.GroundOnly, tower.Detects, enemy);
+    /// <summary>A cloaked enemy in the range of a tower that detects is seen by every tower, as long as it stays there.</summary>
+    public bool CanStrike(Tower tower, TowerDefenseEnemy enemy) =>
+        TowerSight.Reaches(tower.Kind.GroundOnly, enemy)
+        && (!TowerSight.Is(enemy, TdTraits.Cloaked) || tower.Detects || _towers.Any(other => other.Detects && InRange(other, enemy)));
 
     private TowerDefenseEnemy? Pick(Tower tower)
     {
@@ -441,11 +445,11 @@ internal sealed class TowersModule : ITowerDefenseModule
     {
         foreach (var trap in _traps.ToArray())
         {
-            if (now < trap.Armed || !Around(trap.At, TrapReach).Any(enemy => TowerSight.CanStrike(true, true, enemy))) continue;
+            if (now < trap.Armed || !Around(trap.At, TrapReach).Any(enemy => TowerSight.Reaches(true, enemy))) continue;
             Clear(trap);
             var (tower, stats) = (trap.Owner, trap.Owner.Stats);
             Effect(tower.Kind.Fx.GetValueOrDefault("trapHit"), trap.At);
-            foreach (var enemy in Around(trap.At, Math.Max(TrapReach, stats[TowerStat.TrapSplash])).Where(enemy => TowerSight.CanStrike(true, true, enemy)))
+            foreach (var enemy in Around(trap.At, Math.Max(TrapReach, stats[TowerStat.TrapSplash])).Where(enemy => TowerSight.Reaches(true, enemy)))
             {
                 _afflictions.Slow(enemy, stats[TowerStat.TrapSlow], 3.0);
                 if (stats[TowerStat.TrapBurn] is > 0 and var burn) _afflictions.Burn(tower, enemy, tower.Damage * burn, 4.0);
