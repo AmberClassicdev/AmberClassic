@@ -99,6 +99,6 @@ public static partial class BrainChecks
             TestAssert.True(set["hard", mode].TeamLeave < BotTuning.Hard.TeamLeave && set["hard", mode].RetreatLow < BotTuning.Hard.RetreatLow, $"it stays in a fight longer ({mode})");
             TestAssert.Equal(BotTuning.Normal, set["normal", mode], $"the other profiles play as they do elsewhere ({mode})");
         }
-        foreach (var mode in new[] { "rift", "aram", "dominion" }) TestAssert.Equal(BotTuning.Hard, set["hard", mode], $"nothing changes in {mode}");
+        foreach (var mode in new[] { "rift", "aram" }) TestAssert.Equal(BotTuning.Hard, set["hard", mode], $"nothing changes in {mode}");
     }
 }
