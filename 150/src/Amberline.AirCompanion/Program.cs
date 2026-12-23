@@ -326,6 +326,8 @@ public static class Program
         // NOT RETAIL (22 December 2026): the autumn and winter rifts' names and tile, after a Chinese pack's bundle came for the same reason. The host's own
         // game folder gets the maps from its Platform (RiftScenesDownload); a player's gets them here.
         Console.WriteLine(AirRiftMaps.Apply(stage.AirRoot));
+        // NOT RETAIL (23 December 2026): the custom lobby's add-bot button on every map.
+        Console.WriteLine(AirLobbyBots.Apply(stage.AirRoot));
         if (stage.RemoteInvitation is not null) RiftScenePack.Ensure(Path.GetDirectoryName(Path.GetFullPath(stage.StockExecutable))!);
     }
 
