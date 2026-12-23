@@ -7,6 +7,10 @@ namespace Amberline.Simulation.Maps.TowerDefense;
 /// <param name="Icon">An image of the client, from DATA ("Items/Icons2D/059_Sheen.DDS").</param>
 public sealed record PanelCard(int Tier, string Icon, string Name, string Text);
 
+/// <param name="Seconds">What is left before <paramref name="Next"/>; null shows no countdown.</param>
+/// <param name="Button">The text of the button that sends "!wave"; empty for no button.</param>
+public sealed record PanelStatus(string Wave, string Lives, string Next = "", double? Seconds = null, string Button = "");
+
 /// <summary>
 /// The panel of up to three cards our copy of the client's chat movie draws (150/tools/towerdefense/hud). Its lines go as chat lines of
 /// 128 bytes at most; a click comes back as "!td pick n".
@@ -30,6 +34,10 @@ public static class CardPanel
     }
 
     public static string Close() => Line("close");
+
+    /// <summary>The line at the top of the screen; the movie counts the seconds down by itself. Null takes it away.</summary>
+    public static string Bar(PanelStatus? status) => Line(status is null ? "bar" : string.Create(CultureInfo.InvariantCulture,
+        $"bar|{status.Wave}|{status.Lives}|{status.Next}|{(status.Seconds is { } left ? Math.Max(0, (int)Math.Ceiling(left)) : -1)}|{status.Button}"));
 
     /// <summary>The slot of a "!td pick n" line, or null for any other.</summary>
     public static int? Pick(string line) =>
