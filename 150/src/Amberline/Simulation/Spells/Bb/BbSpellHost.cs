@@ -39,8 +39,8 @@ internal sealed class BbSpellHost : IBbHost
     internal void ApplyParColorOverride(Entity unit, ParColorOverride? value) => _natives.ApplyParColorOverride(unit, value);
 
     /// <summary>Batch 446: an encounter's unit, spawned through the BBSpawnMinion path (<see cref="BbNativeHandlers.SpawnEncounterUnit"/>).</summary>
-    internal Entity SpawnEncounterUnit(string skin, Position2 position, Team team, UnitType unitType = UnitType.Monster) =>
-        _natives.SpawnEncounterUnit(skin, position, team, unitType);
+    internal Entity SpawnEncounterUnit(string skin, Position2 position, Team team, UnitType unitType = UnitType.Monster, bool characterScript = true) =>
+        _natives.SpawnEncounterUnit(skin, position, team, unitType, characterScript);
 
     /// <summary>
     /// <c>BBSpellCast</c> of an extra-slot child (Sivir's Spiral Blade casts <c>SpiralBladeMissile</c> from its <c>SelfExecute</c>): the

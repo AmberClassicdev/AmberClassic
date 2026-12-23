@@ -27,6 +27,13 @@ internal sealed class BbBuffRuntime
     // shipped BuffOnUpdateStats to the RunToMe placemarker, now runs too). Nothing refuses a shipped add any more.
 
     /// <summary>
+    /// A unit used for its model only: its character script is not run (a champion's passive expects a player's champion with its spells,
+    /// Ziggs' asks for an extra spell the unit lacks). Here because a unit module's caller only reaches this module's host through its buffs.
+    /// </summary>
+    internal Entity SpawnModelOnly(string skin, Position2 position, Team team) =>
+        _host.SpawnEncounterUnit(skin, position, team, characterScript: false);
+
+    /// <summary>
     /// The buff <c>BBBreakSpellShields</c> adds with the duration 37037 (<c>BuffOnAllowAdd</c> of every spell shield reads that
     /// duration, pops, and refuses the add). It is never a real buff: the add breaks the target's shields instead.
     /// </summary>
