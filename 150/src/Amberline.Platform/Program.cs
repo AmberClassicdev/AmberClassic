@@ -155,7 +155,8 @@ public static class Program
                 "masteries would do nothing in your games. Check your internet connection, or install from the client zip. " + ServerScripts.Describe(settings.DataRoot));
         Console.WriteLine(ServerScripts.Describe(settings.DataRoot));
         // NOT RETAIL (22 December 2026): the autumn and winter rifts, beside the start; without them the other maps play as before.
-        _ = Task.Run(() => RiftScenesDownload.EnsureAsync(string.IsNullOrWhiteSpace(settings.DataRoot) ? GameDataPaths.ResolveRoot() : Path.GetFullPath(settings.DataRoot), Console.WriteLine));
+        var riftRoot = string.IsNullOrWhiteSpace(settings.DataRoot) ? GameDataPaths.ResolveRoot() : Path.GetFullPath(settings.DataRoot);
+        var riftScenes = Folders.RiftScenePack.Installed(riftRoot) ? null : Task.Run(() => RiftScenesDownload.EnsureAsync(riftRoot, Console.WriteLine));
         var airRoot = Path.GetFullPath(settings.AirRoot ?? Path.Combine(AppContext.BaseDirectory, "..", "air"));
         // ChampionCatalog reads its rows from this AIR client (AirChampionData.ResolveSwf).
         Environment.SetEnvironmentVariable("AIR_CLIENT_ROOT", airRoot);
@@ -224,6 +225,8 @@ public static class Program
         using var accountPage = host is null ? null : new HostAccountPage(host, accounts, sessions, remoteAccess, games, chat, settings.RemotePort);
         // NOT RETAIL: the host's own game and AIR client for players who have none, while Settings' switch is on (HostFileShare); home mode only.
         var share = host is null ? null : new HostFileShare(host, settings.DataRoot, airRoot, settings.RemotePort, settings.ShareFiles, settings.LauncherRoot);
+        // The maps may land while the share lists the game folder, or after: the list is made again once they are in place.
+        if (share is not null && riftScenes is not null) _ = riftScenes.ContinueWith(_ => share.FilesChanged(), TaskScheduler.Default);
         await using var rtmp = new AirRtmpHost(new IPEndPoint(IPAddress.Loopback, settings.RtmpPort),
             services.Route, sessions.AuthenticateChannel, sessions.AccountForConnection, services.Disconnect,
             Console.Out, services.ResponseSent, sessions.Resume, services.ConnectionClosed,

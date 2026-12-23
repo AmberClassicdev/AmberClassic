@@ -89,11 +89,51 @@ public static class Map3AramRelicChecks
             var bytes = File.ReadAllText(wire);
             TestAssert.True(bytes.Contains("5995B70A", StringComparison.OrdinalIgnoreCase), "the relic's odin_heal_rune.troy goes on the wire");
             TestAssert.True(bytes.Contains(Convert.ToHexString("HealthPack"u8), StringComparison.OrdinalIgnoreCase), "the relic camp's minimap icon is HealthPack");
+            // The relic's own model is an Order cavalry minion: no client is ever sent a word without NoRender for it (150 layout: set 1, bit 7 of
+            // the replication block 0xC1, NoRender bit 15), at its pickup either.
+            var words = File.ReadLines(wire).SelectMany(PacketsOf).SelectMany(packet => WordsOf(packet, relic!.NetId)).ToList();
+            TestAssert.True(words.Count >= 2 && words.All(word => (word & 0x8000u) != 0),
+                "every word sent for the taken relic holds NoRender: " + string.Join(" ", words.Distinct().Select(word => word.ToString("X"))));
         }
         finally
         {
             GameMaps.AramMatch = false;
             try { Directory.Delete(root, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
+    }
+
+    // The packets a line of the 150 wire capture carries: one, or those of its 0xFF batch. A line with no payload has "-" in its place.
+    private static IEnumerable<byte[]> PacketsOf(string line)
+    {
+        var hex = line[(line.LastIndexOf(' ') + 1)..];
+        if (hex.Length < 10) return [];
+        var packet = Convert.FromHexString(hex);
+        return packet[0] != Patch150Batch.Opcode ? [packet]
+            : Patch150Batch.Split(packet) ?? throw new InvalidOperationException("a 0xFF batch the client could not walk");
+    }
+
+    // The ActionStates a replication block (0xC1) carries for the unit. Each unit of a block: the byte of its sets, its net id, then per set a mask
+    // and four bytes per bit.
+    private static List<uint> WordsOf(byte[] packet, uint netId)
+    {
+        var words = new List<uint>();
+        if (packet.Length < 15 || packet[0] != 0xC1) return words;
+        var at = 10;
+        for (var unit = 0; unit < packet[9]; unit++)
+        {
+            var sets = packet[at];
+            var id = BitConverter.ToUInt32(packet, at + 1);
+            at += 5;
+            for (var set = 0; set < 8; set++)
+            {
+                if ((sets >> set & 1) == 0) continue;
+                var mask = BitConverter.ToUInt32(packet, at);
+                at += 4;
+                if (id == netId && set == 1 && (mask & 1u << 7) != 0)
+                    words.Add(BitConverter.ToUInt32(packet, at + 4 * System.Numerics.BitOperations.PopCount(mask & 0x7Fu)));
+                at += 4 * System.Numerics.BitOperations.PopCount(mask);
+            }
+        }
+        return words;
     }
 }

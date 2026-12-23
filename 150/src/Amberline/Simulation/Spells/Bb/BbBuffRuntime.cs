@@ -357,6 +357,12 @@ internal sealed class BbBuffRuntime
     private void PushMinionStatus(Entity unit, BbSetStatus status)
     {
         if (unit.UnitType == UnitType.Hero || !unit.Created || !_host.Spells.Effects.IsReferenceReady(unit)) return;
+        // While a buff that hides the unit is ending, the unit's word has already lost NoRender (EndingRenderState): the push waits for the hook.
+        if (_endingRenderStates.FindLast(ending => ReferenceEquals(ending.Unit, unit)) is { } hiding)
+        {
+            hiding.HeldPushes.Add(status);
+            return;
+        }
         if (status is BbSetStatus.SetGhosted or BbSetStatus.SetGhostProof or BbSetStatus.SetNoRender or BbSetStatus.SetForceRenderParticles)
             _host.Spells.Effects.SendStats(unit);
         else if (status is BbSetStatus.SetInvulnerable or BbSetStatus.SetMagicImmune or BbSetStatus.SetTargetable or BbSetStatus.SetCanMove or
@@ -2354,6 +2360,7 @@ internal sealed class BbBuffRuntime
             if (ending is not null) _endingRenderStates.Remove(ending);
         }
         if (handover is not null) CompleteHandOver(handover);
+        if (ending is not null) SendHeldPushes(ending);
         foreach (var id in instance.SupersededEffects)
             if (_host.KilledEffects.Add(id)) _host.Spells.Effects.KillEffect(id);
         // Batch 726: what the buff's tables still own outlived it (BbSpellHost.RetireOwnedEffects).
@@ -2598,8 +2605,24 @@ internal sealed class BbBuffRuntime
     private static readonly BbSetStatus[] RenderStatuses =
         [BbSetStatus.SetNoRender, BbSetStatus.SetForceRenderParticles, BbSetStatus.SetGhosted];
 
-    /// <summary>The render statuses a buff held when it ended, kept while its <c>OnBuffDeactivate</c> runs: that hook may kill the unit.</summary>
-    private sealed record EndingRenderState(Entity Unit, HashSet<BbSetStatus> Statuses);
+    /// <summary>
+    /// The render statuses a buff held when it ended, kept while its <c>OnBuffDeactivate</c> runs: that hook may kill the unit. The status pushes the
+    /// hook makes meanwhile are held in <see cref="HeldPushes"/> and sent when it has run, with the word the unit is left with. A relic's
+    /// <c>OdinShieldRelicAura</c> writes Targetable and Invulnerable back before the damage that kills it: sent at once, that push told the client the
+    /// relic was drawn, and its model (an Order cavalry minion) stood there for the whole death (player report, 23 December 2026). Riot's servers send
+    /// no NoRender change at a relic's death, and the invulnerable flag after the death (1.0.0.151 and 1.0.0.152 replays).
+    /// </summary>
+    private sealed record EndingRenderState(Entity Unit, HashSet<BbSetStatus> Statuses)
+    {
+        public List<BbSetStatus> HeldPushes { get; } = [];
+    }
+
+    // One push of each kind carries everything: the full stat block for a render bit, the narrow combat block for the others.
+    private void SendHeldPushes(EndingRenderState ending)
+    {
+        foreach (var statuses in ending.HeldPushes.GroupBy(status => RenderStatuses.Contains(status) || status == BbSetStatus.SetGhostProof))
+            PushMinionStatus(ending.Unit, statuses.First());
+    }
 
     private readonly List<EndingRenderState> _endingRenderStates = new();
 

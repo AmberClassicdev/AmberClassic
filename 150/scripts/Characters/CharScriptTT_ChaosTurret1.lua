@@ -4,7 +4,7 @@
 -- CreateLevelProps gives this character to the inhibitor turrets (Turret_T1_C_06, T1_C_07, T2_L_01, T2_R_01).
 -- Its blocks are the 1.0.0.132 Summoner's Rift inhibitor turret's (CharScriptChaosTurretGiant), which has the same preload table: Turret Idle (TurretPreBonus)
 -- for 960 s, then the TurretBonus growth for 1200.1 s, TurretBonusHealth 250 a champion with an 800 stealth-revealing bubble, the champion
--- delta, assist and damage managers, dodge piercing and 20% armor penetration. No 1.0.0.150 file gives Map10's own figures.
+-- delta, assist and damage managers, dodge piercing and 30% armor penetration (Patches/CharScriptOrderTurretNormal.lua). No 1.0.0.150 file gives Map10's own figures.
 CharOnActivateBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVar = "StartDecay", DestVarTable = "NextBuffVars", SrcValue = 1200.1 } },
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "TurretPreBonus", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 960, BuffVarsTable = "NextBuffVars", TickRate = 960 } },
@@ -17,7 +17,7 @@ CharOnActivateBuildingBlocks = {
   { Function = BBSetDodgePiercing, Params = { TargetVar = "Owner", Value = true } },
 }
 UpdateSelfBuffStatsBuildingBlocks = {
-  { Function = BBIncStat, Params = { Stat = IncPercentArmorPenetrationMod, TargetVar = "Owner", Delta = 0.2 } },
+  { Function = BBIncStat, Params = { Stat = IncPercentArmorPenetrationMod, TargetVar = "Owner", Delta = 0.3 } },
 }
 PreLoadBuildingBlocks = {
   { Function = BBPreloadSpell, Params = { Name = "turretprebonus" } },
