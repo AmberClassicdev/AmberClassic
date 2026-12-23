@@ -1,8 +1,10 @@
    // Personal tower defense mode: three cards in the middle of the screen, built from chat lines that hold "[TDA]" and never shown in
-   // the chat. Lines: "open|title", "card|slot|tier|icon|name", "text|slot|description", "show", "close". A click sends "!td pick <slot>".
+   // the chat. Lines: "open|title", "card|slot|tier|icon|name", "text|slot|description", "button|slot|label" (one, under the
+   // cards), "show", "close". A click sends "!td pick <slot>".
    static var tdRoot;
    static var tdCards = [];
    static var tdTitle = "";
+   static var tdButton = null;
    static var tdOpen = false;
    static var tdTiers = [10465470,13150830,12025824];
    static function tdInit()
@@ -42,6 +44,11 @@
       {
          Riot.Hud.Main.tdTitle = part[1];
          Riot.Hud.Main.tdCards = [];
+         Riot.Hud.Main.tdButton = null;
+      }
+      else if(part[0] == "button")
+      {
+         Riot.Hud.Main.tdButton = {slot:Number(part[1]),label:part[2]};
       }
       else if(part[0] == "card")
       {
@@ -110,6 +117,17 @@
       Riot.Hud.Main.tdBox(c,0,0,200,236,hot ? 2371649 : 1053720,94,c.line,hot ? 3 : 2);
       Riot.Hud.Main.tdBox(c,67,17,66,66,0,100,c.line,1);
    }
+   static function tdButtonFace(b, hot)
+   {
+      b.clear();
+      Riot.Hud.Main.tdBox(b,0,0,180,24,hot ? 2371649 : 1053720,94,6968125,hot ? 2 : 1);
+   }
+   static function tdPick(slot)
+   {
+      Riot.Hud.Main.tdOpen = false;
+      Riot.Hud.Main.tdRoot._visible = false;
+      fscommand("Press_SendAll","!td pick " + slot);
+   }
    static function tdBuild()
    {
       var root = Riot.Hud.Main.tdRoot;
@@ -121,7 +139,7 @@
          }
       }
       var panel = root.createEmptyMovieClip("panel",1);
-      Riot.Hud.Main.tdBox(panel,-330,-160,660,310,460551,80,6968125,1);
+      Riot.Hud.Main.tdBox(panel,-330,-160,660,Riot.Hud.Main.tdButton == null ? 310 : 344,460551,80,6968125,1);
       Riot.Hud.Main.tdText(panel,Riot.Hud.Main.tdTitle,-330,-152,660,26,17,15786192,"center");
       var i = 0;
       while(i < Riot.Hud.Main.tdCards.length)
@@ -150,11 +168,30 @@
          };
          c.onRelease = function()
          {
-            Riot.Hud.Main.tdOpen = false;
-            Riot.Hud.Main.tdRoot._visible = false;
-            fscommand("Press_SendAll","!td pick " + this.slot);
+            Riot.Hud.Main.tdPick(this.slot);
          };
          i++;
+      }
+      if(Riot.Hud.Main.tdButton != null)
+      {
+         var b = panel.createEmptyMovieClip("button",20);
+         b._x = -90;
+         b._y = 142;
+         b.slot = Riot.Hud.Main.tdButton.slot;
+         Riot.Hud.Main.tdButtonFace(b,false);
+         Riot.Hud.Main.tdText(b,Riot.Hud.Main.tdButton.label,0,2,180,20,13,14211288,"center");
+         b.onRollOver = function()
+         {
+            Riot.Hud.Main.tdButtonFace(this,true);
+         };
+         b.onRollOut = b.onReleaseOutside = function()
+         {
+            Riot.Hud.Main.tdButtonFace(this,false);
+         };
+         b.onRelease = function()
+         {
+            Riot.Hud.Main.tdPick(this.slot);
+         };
       }
       Riot.Hud.Main.tdPlace();
       root._visible = true;

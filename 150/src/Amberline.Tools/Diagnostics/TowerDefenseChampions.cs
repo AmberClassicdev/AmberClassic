@@ -5,7 +5,6 @@ using Amberline.Network.Protocol;
 using Amberline.Network.Sessions;
 using Amberline.Simulation;
 using Amberline.Simulation.Bots.Brains;
-using Amberline.Simulation.Combat;
 using Amberline.Simulation.Maps.TowerDefense;
 using Amberline.Simulation.Spells.Bb;
 
@@ -145,8 +144,9 @@ internal sealed class TowerDefenseChampions : ITowerDefenseModule
         foreach (var post in _posts)
         {
             var hero = post.Seat.Hero!;
-            var needed = ProgressionRules.ExperienceThreshold(stage.Level) - hero.Experience;
-            if (needed > 0) _runtime!.Combat.AwardHeroProgress(hero, experience: needed);
+            // Small steps: the map's own experience table decides the level.
+            _runtime!.Combat.ExperienceHeld = false;
+            while (hero.Level < stage.Level) _runtime!.Combat.AwardHeroProgress(hero, experience: 60);
             RankUp(post, hero);
             Equip(hero, stage.Items);
             hero.Mana = hero.MaxMana;
@@ -203,6 +203,8 @@ internal sealed class TowerDefenseChampions : ITowerDefenseModule
         {
             if (hero.SpellRanks[slot] <= 0 || hero.SpellCooldowns[slot] > 0.0 || now < post.TriedAt[slot] + 0.5) continue;
             if (hero.SpellSeals.IsSealed(false, slot)) continue;
+            var costs = _runtime!.Spells.SpellDataOf(hero, slot).ManaCosts;
+            if (hero.MaxMana > 0 && costs.Count > 0 && hero.Mana < costs[Math.Min(hero.SpellRanks[slot], costs.Count) - 1]) continue;
             if (Cast(post, hero, slot, target, now)) return;
         }
         if (hero.AttackTarget != target.NetId) Dispatch(post, Encode(hero, new BrainAction { Kind = BrainActionKind.Attack, Point = target.Position, Target = target.NetId }));
@@ -216,6 +218,9 @@ internal sealed class TowerDefenseChampions : ITowerDefenseModule
         var flags = (long)BbSpellTargeting.Flags(spell);
         // A toggle already on is left on; a change of shape is left out, the bench plays the first one.
         if (_runtime.Buffs is null || Toggled(hero, slot) || spell.Name is "EliseR" or "JayceStanceHtG" or "JayceStanceGtH" or "AspectOfTheCougar") return false;
+        // Nor is a second press that only ends what the first began.
+        if (Undoes.Any(end => spell.Name.EndsWith(end, StringComparison.OrdinalIgnoreCase)) ||
+            Running.Contains(spell.Name) && hero.Buffs.Any(buff => buff.Name.Equals(spell.Name, StringComparison.OrdinalIgnoreCase))) return false;
         var enemies = (flags & 0x400) != 0;
         var self = targeting is 0 or 4;
         if (self && Away(hero.Position, target.Position) > 350) return false;
@@ -233,14 +238,17 @@ internal sealed class TowerDefenseChampions : ITowerDefenseModule
         return true;
     }
 
+    private static readonly string[] Undoes = ["Leave", "Cancel", "SlideReturn", "SlideReturnM", "LocusOfPowerToggle"];
+    private static readonly HashSet<string> Running = new(StringComparer.OrdinalIgnoreCase) { "GlacialStorm", "JarvanIVCataclysm", "PowerBall" };
+
     private bool Toggled(Entity hero, int slot) => _runtime!.Dependencies.HeroStatsHooks.IsSpellToggledOn(hero, slot);
 
     private static Position2 Along(Position2 from, TowerDefenseLane lane, double progress) => lane.At(Math.Max(0, progress - 400));
 
-    /// <summary>The nearest enemy within reach of the post, so nobody runs down the lane after one.</summary>
+    /// <summary>The weakest enemy within reach of the post, then the nearest: a player finishes what is hurt, and does not run down the lane after one.</summary>
     private Entity? Target(Post post, Entity hero, double reach) => _game.Enemies
         .Where(enemy => enemy.Spawn.Lane == post.Lane && enemy.Unit.Alive && Away(enemy.Unit.Position, post.At) < reach)
-        .MinBy(enemy => Away(enemy.Unit.Position, hero.Position))?.Unit;
+        .OrderBy(enemy => enemy.Unit.Health).ThenBy(enemy => Away(enemy.Unit.Position, hero.Position)).FirstOrDefault()?.Unit;
 
     private byte[] Encode(Entity hero, BrainAction act) => BrainPackets.Encode(hero.NetId, act, point => _runtime!.Navigation.HeightAt(point))!;
 
