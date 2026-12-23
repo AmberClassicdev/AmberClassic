@@ -54,6 +54,9 @@ internal static class RiftScenePack
         var staging = Path.Combine(game, ".amber-maps-staging");
         if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
         Directory.CreateDirectory(staging);
+        // The zip gives every file of every pack the same date. The host's file share keeps a file's SHA-256 while its size and last write time are
+        // unchanged (HostFileShare.Build), so a file replaced by one of the same size must carry a new time, or players get the older pack's hash.
+        var now = DateTime.UtcNow;
         try
         {
             using (var archive = ZipFile.OpenRead(zip))
@@ -69,6 +72,7 @@ internal static class RiftScenePack
                     if (relative.EndsWith('/')) { Directory.CreateDirectory(destination); continue; }
                     Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                     entry.ExtractToFile(destination, overwrite: true);
+                    File.SetLastWriteTimeUtc(destination, now);
                 }
             foreach (var map in Maps)
                 if (!File.Exists(Path.Combine(staging, map, Marker))) throw new InvalidDataException($"The map pack holds no whole {map}");
