@@ -22,6 +22,7 @@ internal sealed class TowerDefenseMode : ITowerDefenseGame
     private readonly Dictionary<uint, double> _stopped = [];
     private readonly HashSet<Entity> _towers = [];
     private readonly Dictionary<int, (string Title, string Detail)> _lines = [];
+    private readonly CardDesk _cards;
     private readonly double _start;
     private List<TowerDefensePlayer> _players = [];
     private bool _started;
@@ -29,6 +30,8 @@ internal sealed class TowerDefenseMode : ITowerDefenseGame
     public TowerDefenseMode(TowerDefenseEngine engine, TowerDefenseMap map, IReadOnlyList<ITowerDefenseModule> modules, double start = 3.0)
     {
         (Engine, Map, _modules, _start) = (engine, map, modules, start);
+        _cards = new CardDesk(engine);
+        engine.PanelHeard += _cards.Hear;
         var died = engine.Combat.UnitDied;
         engine.Combat.UnitDied = (unit, killer) => { died?.Invoke(unit, killer); OnDied(unit, killer); };
         var dealt = engine.Combat.DamageDealt;
@@ -169,6 +172,11 @@ internal sealed class TowerDefenseMode : ITowerDefenseGame
         if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
         Engine.Combat.AwardHeroGold(player.Champion, amount, from);
     }
+
+    public void Ask(TowerDefensePlayer player, object owner, string title, IReadOnlyList<PanelCard> cards, Action<int> picked) =>
+        _cards.Ask(player.Champion, owner, title, cards, picked);
+
+    public void Withdraw(TowerDefensePlayer player, object owner) => _cards.Withdraw(player.Champion, owner);
 
     public void ShowLine(int key, string title, string detail = "")
     {
