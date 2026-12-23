@@ -115,7 +115,10 @@ internal static class ProductionMatchComposition
         var collisionTrace = CollisionDiagnosticSink.FromEnvironment(world, sessionLog,
             new NavigationBounds(navigation.MinX, navigation.MaxX, navigation.MinZ, navigation.MaxZ));
         var minionTrace = MinionTraceSink.FromEnvironment(world, sessionLog);
-        var lifecycle = new LifecycleMonitor(world);
+        var lifecycle = new LifecycleMonitor(world)
+        {
+            DeathTimerRunsInZombieLife = MapProgressionRules.Load(data.Paths).StartDeathTimerForZombies,
+        };
         var sync = new ReplicationSyncCounter();
         // DIAGNOSTICS (batch 297): inside a check a match without a random source takes the check's seed.
         var rng = random ?? (SeededRandomSource.CheckSeed is int checkSeed
