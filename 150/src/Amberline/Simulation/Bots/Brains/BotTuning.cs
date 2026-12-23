@@ -145,6 +145,12 @@ public sealed record BotTuning
     /// <summary>1.0.0.150 (23 December 2026): the same for a team of three on the Twisted Treeline, where it has its own numbers (TeamMind.Treeline.cs).</summary>
     public bool TreelineWins { get; init; } = true;
     /// <summary>
+    /// 1.0.0.150 (23 December 2026): there, a team keeps to the structure it has begun, as on the Rift (TeamMind's Grace and Soon). It gave up half its attacks
+    /// within six seconds, and more than eight in ten took nothing off the structure. Hard bots on the old map only: the same 32 games went from 47.0 minutes
+    /// to 39.3 on average, and it won 18 and lost 14 against the bots without it. On the new map the games were shorter too, but it won 10 and lost 21.
+    /// </summary>
+    public bool TreelineHolds { get; init; }
+    /// <summary>
     /// 1.0.0.150 (22 December 2026): the team's lines on a fight (<see cref="Brains.TeamMind"/>), in heroes' worth it expects to win by. It goes
     /// in at <see cref="TeamEngage"/> and stays in down to <see cref="TeamKeep"/>; it leaves at <see cref="TeamLeave"/> and keeps leaving up to
     /// <see cref="TeamStay"/>. <see cref="TeamJoin"/>: how far off, in seconds of walk, a teammate or an unseen enemy still counts in it.
@@ -238,7 +244,7 @@ public sealed record BotTuning
             Teamwork = 0.5, FightRead = 1.0, Glance = 4.0, Hesitate = 3.5, Slower = 0.3,
         }),
         ["hard@treeline"] = Bolder,
-        ["hard@oldtreeline"] = Bolder,
+        ["hard@oldtreeline"] = t => Bolder(t) with { TreelineHolds = true },
         ["hard@dominion"] = Firmer,
     };
 
