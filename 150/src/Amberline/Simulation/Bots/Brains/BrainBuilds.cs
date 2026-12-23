@@ -132,13 +132,17 @@ public static class BrainBuilds
     public static List<int> Cap(IEnumerable<int> items, IBrainShop shop)
     {
         var list = new List<int>();
-        var finished = 0;
+        // An item another one of the list is built from takes no place of its own: it goes into that item (a Heart of Gold into a
+        // Randuin's Omen left five items and the gold unspent).
+        int Finished()
+        {
+            var parts = list.SelectMany(item => AllComponents(item, shop)).ToHashSet();
+            return list.Count(item => !IsStarter(item, shop) && !parts.Contains(item));
+        }
         foreach (var item in items.Distinct())
         {
-            var starter = IsStarter(item, shop);
-            if (!starter && finished >= 6) continue;
-            if (!starter) finished++;
             list.Add(item);
+            if (!IsStarter(item, shop) && Finished() > 6) list.RemoveAt(list.Count - 1);
         }
         return list;
     }
@@ -315,8 +319,11 @@ public static class BrainBuilds
     /// The next purchase (Sundial's next_purchase): the first build item it does not own; whole if the gold covers it, else its
     /// costliest component (searched down the recipe) it does not own and can pay; with none, the gold is kept (boots apart); 0 for none.
     /// </summary>
-    public static int Next(IReadOnlyList<int> build, IReadOnlyList<int> owned, double gold, IBrainShop shop)
+    public static int Next(IReadOnlyList<int> build, IReadOnlyList<int> owned, double gold, IBrainShop shop, bool makingRoom = false)
     {
+        // With its six places taken, only what is built from something it holds can be bought (unless the caller is about to sell).
+        var full = !makingRoom && owned.Count >= 6 && owned.Take(6).All(item => item != 0);
+        bool Fits(int item) => !full || AllComponents(item, shop).Any(owned.Contains);
         // The first item it cannot pay a part of keeps the gold: after it, only boots are bought (owner, 23 December 2026).
         var saving = false;
         // A second pair of boots never: with finished boots in the bag no other boots, nor a Boots of Speed, is bought.
@@ -327,6 +334,7 @@ public static class BrainBuilds
             // Already built into something it owns (the Brutalizer of a Youmuu's Ghostblade): not bought again.
             if (owned.Any(held => held != 0 && AllComponents(held, shop).Contains(item)) && !IsStarter(item, shop)) continue;
             if (saving && !(item == BootsOfSpeed || IsBoots(item, shop))) continue;
+            if (!Fits(item)) continue;
             if (shop.Cost(item) is double cost && cost <= gold) return item;
             var best = 0;
             var bestCost = 0.0;
@@ -337,7 +345,7 @@ public static class BrainBuilds
             {
                 var part = stack.Pop();
                 if (held.Remove(part) || (hasBoots && part == BootsOfSpeed)) continue;
-                if (shop.Cost(part) is double partCost && partCost <= gold && partCost > bestCost)
+                if (Fits(part) && shop.Cost(part) is double partCost && partCost <= gold && partCost > bestCost)
                 {
                     best = part;
                     bestCost = partCost;
@@ -375,14 +383,33 @@ public sealed class CatalogShop(Data.ItemCatalog catalog, Core.Entity hero, Data
                         list.Any(item => BrainBuilds.IsBoots(item, this)))
                         Cache[key] = list = list.Select(item => BrainBuilds.IsBoots(item, this) ? riotBoots : item).ToList();
                 }
-                return list;
+                // The client's lists name items their own map does not sell.
+                return list.Where(SoldOnMap).ToList();
             }
         }
     }
 
+    private static readonly Dictionary<(string Root, int Map), Data.MapItemRules?> Rules = new();
+
+    /// <summary>Whether the match's map sells the item (its LEVELS item rules, the ones the server's shop judges a purchase by).</summary>
+    private bool SoldOnMap(int item)
+    {
+        if (paths is null || mapId == 0) return true;
+        Data.MapItemRules? rules;
+        lock (Rules)
+        {
+            var key = (paths.Root, mapId);
+            if (!Rules.TryGetValue(key, out rules))
+                Rules[key] = rules = File.Exists(paths.ForMap(mapId).Under("LEVELS", Data.GameDataPaths.MapFolder(mapId), "Items.inibin"))
+                    ? Data.MapItemRules.Load(paths.ForMap(mapId))
+                    : null;
+        }
+        return rules is null || rules.AllowsPurchase(item);
+    }
+
     public double? Cost(int item)
     {
-        if (catalog.Get(item) is not { } data || !data.InStore || !data.HasShippedStoreFlag) return null;
+        if (catalog.Get(item) is not { } data || !data.InStore || !data.HasShippedStoreFlag || !SoldOnMap(item)) return null;
         try
         {
             var cost = Inventory.CurrentCost(catalog, item, hero.Inventory);
