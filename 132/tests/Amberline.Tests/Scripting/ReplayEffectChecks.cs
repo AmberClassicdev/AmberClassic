@@ -388,10 +388,11 @@ public static class ReplayEffectChecks
 
     // A create that names one particle for both teams shows it to both, whatever its team filter says. Replays recorded by Viktor's enemies:
     // Viktor_idle in 7 games of 7, Viktorb_red in 6; by his own team, both in 2 of 2; one effect each time.
+    // The two other augments are in none of our 1.0.0.132 games. In 1.0.0.131: the enemies got Viktorb_yellow in 13 games of 14, Viktorb_blue in 11 of 11.
     [Check("scripting.replay-fx-viktors-staff-glow-is-seen-by-both-teams")]
     public static void ViktorsStaffGlowIsSeenByBothTeams()
     {
-        foreach (var (item, glow) in new[] { (0, "Viktor_idle"), (3198, "Viktorb_red") })
+        foreach (var (item, glow) in new[] { (0, "Viktor_idle"), (3196, "Viktorb_yellow"), (3197, "Viktorb_blue"), (3198, "Viktorb_red") })
         {
             using var match = new Match("Viktor", foeChampion: "Orianna");
             match.Runtime.Waves!.AutomaticSpawningEnabled = false;
