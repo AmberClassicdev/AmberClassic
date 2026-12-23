@@ -88,7 +88,15 @@ public interface ITowerDefenseGame
 
 /// <summary>The real engine's services, for what the game itself does not offer.</summary>
 public sealed record TowerDefenseEngine(WorldState World, BbUnitCharacterModule Units, MovementSystem Movement, CombatService Combat,
-    Action<PlaintextPacket> Send, ISessionLogSink? Log);
+    Action<PlaintextPacket> Send, ISessionLogSink? Log)
+{
+    /// <summary>One line for the card panel of a champion's own client (150/tools/towerdefense/hud), 128 bytes of UTF-8 at most.</summary>
+    public Action<Entity, string>? PanelLine { get; init; }
+    /// <summary>The panel's answers ("!td …") by champion: true when a module took the line, which then stays out of the chat.</summary>
+    public event Func<Entity, string, bool>? PanelHeard;
+    internal bool Hear(Entity champion, string line) =>
+        PanelHeard?.GetInvocationList().Cast<Func<Entity, string, bool>>().Any(heard => heard(champion, line)) ?? false;
+}
 
 /// <summary>One part of the mode. Start runs once, when the champions are in the world; Tick at every step after it (30 a second).</summary>
 public interface ITowerDefenseModule
