@@ -11,18 +11,22 @@ namespace Amberline.AirCompanion;
 /// NOT RETAIL (Amber Classic, owner's request of 22 December 2026): Summoner's Rift in autumn (LEVELS/Map2) and in winter (LEVELS/Map6), which the
 /// 1.0.0.150 client does not ship. They come as one small zip from the bundle's host, pinned by size and SHA-256, and are unpacked into the game's LEVELS
 /// folder. 150/tools/maps/build_rift_pack.py makes the zip: 1.0.0.132's two folders with the 1.0.0.150 rule files of LEVELS/Map1 (scripts, constants,
-/// items, experience), so both play as the client's own Summoner's Rift. Each folder carries <see cref="Marker"/> with the pack's
-/// <see cref="Version"/>: a folder without it, or with an older one, is not this pack's and is replaced.
+/// items, experience), so both play as the client's own Summoner's Rift, and with the scene files mended
+/// that the 1.0.0.150 client draws wrongly. Each folder carries <see cref="Marker"/> with the pack's <see cref="Version"/>: a folder without it, or with
+/// an older one, is not this pack's and is replaced.
 /// </summary>
 internal static class RiftScenePack
 {
-    internal static readonly Uri Address = new("https://files.amberclassic.dev/150-v2/patch-1.0.0.150-autumn-winter.zip");
-    internal const long Size = 149_984_608;
-    internal const string Sha256 = "4527CB915C4E7407DDF676F8C91A229D8C8951972E37E5B7C995873A3BCCE0FB";
-    internal const long Unpacked = 267_994_231;
+    internal static readonly Uri Address = new("https://files.amberclassic.dev/150-v2/patch-1.0.0.150-autumn-winter-2.zip");
+    internal const long Size = 150_200_597;
+    internal const string Sha256 = "354688C2D0C85E63284ACF578B525B4A5626A30E5CE6137AED73DDF4D5B9D6D1";
+    internal const long Unpacked = 268_343_567;
 
-    /// <summary>The pack's version, the text of each folder's marker file. A pack whose files change gets the next one, with its new pin.</summary>
-    internal const string Version = "1";
+    /// <summary>
+    /// The pack's version, the text of each folder's marker file. A pack whose files change gets the next one, with its new pin and file name (the older
+    /// zip stays on the host for the versions that ask for it). 2: Autumn's water and cart wheels, Winter's nutcrackers, gifts and hats.
+    /// </summary>
+    internal const string Version = "2";
     internal const string Marker = "amber-rift.txt";
     internal static readonly string[] Maps = ["Map2", "Map6"];
 
