@@ -107,6 +107,8 @@ public sealed record BotTuning
     public bool Waves { get; init; } = true;
     /// <summary>1.0.0.150 (22 December 2026): it goes into the open base with its team (UtilityBrain.Base150.cs); false, for the bench: it waits at the door.</summary>
     public bool Breaches { get; init; } = true;
+    /// <summary>1.0.0.150 (owner, 22 December 2026: "even 37 minutes is long"): on the Rift a won fight is used, by Baron, by the base, by all who live (TeamMind.Rout).</summary>
+    public bool Closes { get; init; } = true;
     /// <summary>
     /// 1.0.0.150 (22 December 2026): the team's lines on a fight (<see cref="Brains.TeamMind"/>), in heroes' worth it expects to win by. It goes
     /// in at <see cref="TeamEngage"/> and stays in down to <see cref="TeamKeep"/>; it leaves at <see cref="TeamLeave"/> and keeps leaving up to
