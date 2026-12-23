@@ -22,6 +22,16 @@ The same seed does not give the same match in two builds, or with and without a 
 
 It compares settings, not builds: both sides run the same code. To compare new logic with old, keep the old behind a setting, as `TeamMind` does.
 
+## Watching the bots play each other
+
+    match simulate --mode rift --a hard --b old --pairs 32 --bot-tuning 150/tools/selfplay/old.json --keep <folder>
+
+`simulate` plays whole matches and says, for each side: who won, how long they took, how much the games differ, how the team plays together (aims reached,
+players there at the same time) and whether anything was used that a player could not know. `old` is the bots as they were before the rework (the same build,
+without what the Rift adds). The fair play part does not check gold or paths. `--keep` writes every game in numbers, to learn from.
+
+`loop.ps1` plays a list of series unattended on a Windows machine, in one folder; its header says how.
+
 ## Tuning
 
     Amberline.Tools match tune --mode aram --settings TeamEngage,TeamKeep,TeamLeave,TeamStay,TeamJoin --journal games.jsonl

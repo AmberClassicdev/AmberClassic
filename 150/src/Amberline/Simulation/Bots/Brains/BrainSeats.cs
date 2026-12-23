@@ -584,7 +584,7 @@ public sealed class BrainSeats
         People.Where(person => person.Hero is not null).Select(person => new BrainPersonRow(person.Name, person.ChampionName, person.Team.ToString(),
             person.Hero!.LaneMinionsKilled, person.Hero.NeutralMinionsKilled)).ToList())
         {
-            Positions = _positions.ToList(), Camps = CampRows(), Fair = Referee ? _fair.Rows() : null,
+            Positions = _positions.ToList(), Camps = CampRows(), Fair = Referee ? _fair.Rows() : null, Trace = Referee && final ? _trace.Taken : null,
             Plans = _minds.Values.SelectMany(mind => mind.PlansSoFar(_combat.CurrentTime)).OrderBy(plan => plan.From).ToList(),
         };
 
@@ -708,7 +708,12 @@ public sealed class BrainSeats
         TrackPositions(now);
         FlushReplies(now, all: false);
         ForgetSight();
-        if (Referee) _fair.Look(now, _world, _seats.Values.Select(seat => seat.Participant), Sees);
+        if (Referee)
+        {
+            _fair.Look(now, _world, _seats.Values.Select(seat => seat.Participant), Sees);
+            _trace.Look(now, _world, (team, unit) => _seats.Values.FirstOrDefault(seat => seat.Participant.Team == team) is { } viewer && Sees(viewer.Participant, unit),
+                hero => _minds.TryGetValue(hero.Team, out var mind) ? mind.OrdersOf(hero.NetId) : default, () => (BossBack(true, now), BossBack(false, now)));
+        }
         foreach (var seat in _seats.Values)
         {
             if (now + 1e-9 < seat.NextDecision || seat.Participant.Hero is not { } hero) continue;
@@ -788,6 +793,14 @@ public sealed class BrainSeats
     public bool Referee { get; init; }
 
     private readonly FairPlay _fair = new();
+    private readonly MatchTrace _trace = new();
+
+    private double BossBack(bool dragon, double now)
+    {
+        var names = dragon ? new[] { "Dragon" } : new[] { "Worm", "Baron" };
+        if (_world.Entities.Values.Any(u => u.Alive && u.Kind is EntityKind.Monster or EntityKind.Neutral && names.Any(n => u.ChampionName.StartsWith(n, StringComparison.Ordinal)))) return 0.0;
+        return -1.0;
+    }
 
     private readonly Dictionary<Seat, (double Since, string Task)> _channels = new();
 
@@ -1924,6 +1937,9 @@ public sealed record BrainReport(int Map, double Time, bool Final, string Tuning
 
     /// <summary>1.0.0.150 (owner, 23 December 2026): what each team set out to do together, and what came of it (<see cref="TeamMind.PlansSoFar"/>).</summary>
     public IReadOnlyList<BrainPlanRow>? Plans { get; init; }
+
+    /// <summary>1.0.0.150: the simulation's finished match in numbers, to learn from (<see cref="MatchTrace"/>).</summary>
+    public MatchTraceRows? Trace { get; init; }
 
     /// <summary>1.0.0.150 (owner, 23 December 2026): whether the bots knew or did anything a person could not (<see cref="FairPlay"/>).</summary>
     public IReadOnlyDictionary<string, BrainFairRow>? Fair { get; init; }

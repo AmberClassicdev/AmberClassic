@@ -64,7 +64,7 @@ public sealed partial class UtilityBrain
     /// Who killed it is read as more dangerous than his numbers say, a tenth each time up to three; its last minutes' kills and deaths make it surer of
     /// itself or less (<see cref="Nerve"/>).
     /// </summary>
-    private void Learn(Observation o, List<UnitView> perceived)
+    private void LearnFoes(Observation o, List<UnitView> perceived)
     {
         var me = o.Self.Unit;
         if (!me.Dead)
