@@ -579,6 +579,8 @@ public sealed partial class CombatService : IEndOfGameEngine
             // this victim) and stacks the markers through BBSpellBuffAdd, and it runs from this same hook for every
             // turret whose character is bound (all eight lane ones). What follows is only the on-hit scalars.
             amount = _hooks.ModifyBasicAttackDamage(source, target, amount, attackOverride, swingOutcome);
+            // The 1.0.0.152 rule the project owner chose: a monster's attack deals 50% more to anything but a champion.
+            amount *= CombatRules.MonsterAttackAmp152(source, target);
             // An attack override's own primary hit passes IgnoreDamageIncreaseMods (Nidalee's Takedown).
             if (_hooks.TakeProcReapplication().IgnoreIncreaseMods) ignoreDamageIncreaseMods = true;
             // Batch 301: the attack script's HitResult at its hit decides the hit's result (Pantheon's Certain Death makes a normal swing critical; the
