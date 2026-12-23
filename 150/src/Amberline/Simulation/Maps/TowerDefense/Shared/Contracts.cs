@@ -37,6 +37,8 @@ public sealed class TowerDefenseEnemy(Entity unit, TowerDefenseSpawn spawn)
     public TowerDefenseSpawn Spawn { get; } = spawn;
     /// <summary>Distance walked along its lane, updated every step.</summary>
     public double Progress { get; internal set; } = spawn.From;
+    /// <summary>The champion or tower that hit it last, after pets are given to their owner.</summary>
+    internal Entity? LastHit { get; set; }
 }
 
 /// <summary>Who dealt a hit, after pets are given to their owner.</summary>
