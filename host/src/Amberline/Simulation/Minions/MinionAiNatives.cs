@@ -1,6 +1,7 @@
 using Amberline.Core;
 using Amberline.Simulation.Buffs;
 using Amberline.Simulation.Combat;
+using Amberline.Simulation.Movement;
 
 namespace Amberline.Simulation.Minions;
 
@@ -222,9 +223,9 @@ public sealed partial class MinionAiSystem
     /// the marker's exact point), when the node it is walking to changes. The recorded 1.0.0.132 games (Summoner's Rift, Twisted Treeline and
     /// winter rift, December 2026; analyses/replays-132): every march order of a minion out of a fight ends on an unmoved __NAV_ marker; a minion
     /// decides on its own 0.5 s grid (<see cref="LaneMarchDecisionSeconds"/>); it turns to the next node when it is within <see cref="LaneNodeSwitchDistance"/> of the
-    /// current one and nearer it than the one before (<see cref="LaneNodeAhead"/>). The server keeps its own route; the order re-seats the client's
-    /// copy of the minion. Not reproduced, their causes not being in the games: the repeated orders to the same node (17 % of a march's orders,
-    /// mostly 2.0 s apart), and about a quarter of the turns, which come one decision later. A line with no decision period sends none.
+    /// current one and nearer it than the one before (<see cref="LaneNodeAhead"/>). The minion walks the order it was sent
+    /// (<see cref="WalkMarchOrder"/>). Not reproduced, their causes not being in the games: the repeated orders to the same node (17 % of a
+    /// march's orders, mostly 2.0 s apart), and about a quarter of the turns, which come one decision later. A line with no decision period sends none.
     /// </summary>
     private bool ResendMarchOrder(Entity minion)
     {
@@ -238,30 +239,83 @@ public sealed partial class MinionAiSystem
         while (state.Next <= _elapsed) state.Next += LaneMarchDecisionSeconds;
         var nodes = minion.Team == Team.Chaos ? laneNodes.Reverse().ToArray() : laneNodes.ToArray();
         var node = LaneNodeAhead(minion, laneNodes);
-        if (node is not { } index || index == state.Node || MarchOrder(minion, nodes[index]) is not { } order)
+        if (node is not { } index || index == state.Node || MarchOrder(minion, nodes[index]) is not { } order || !WalkMarchOrder(minion, order, nodes, index))
         {
             _marchOrders[minion.NetId] = state;
             return false;
         }
         state.Node = index;
         _marchOrders[minion.NetId] = state;
-        EmitWaypoints(minion, order, "lane-march");
+        EmitWaypoints(minion, [minion.Position, .. order.Skip(1)], "lane-march");
         return true;
     }
 
     /// <summary>
-    /// The points of a march order to <paramref name="node"/>: straight when the pathing grid lets the minion through, else the engine's own route
-    /// to it. Recorded 1.0.0.132 Twisted Treeline games (9 games): on the legs a wall crosses (__NAV_L08 to L09, L016 to L017, R06 to R07, R012 to
-    /// R013 and the same ground the other way) 0 to 4 % of the orders are straight, the rest go round the wall and end on the marker; on the
-    /// clear legs most are straight. Null when no route ends there (nothing is sent; the decision comes again 0.5 s later).
+    /// Puts the minion on the march order the client is about to get, the rest of its lane after the node. Recorded 1.0.0.132 games (27 Summoner's
+    /// Rift games, December 2026): the next order of a march starts 4 units (median) off the path announced before it. The minion used to keep its
+    /// spawn route, up to 200 units beside the order, and the client's copy jumped to it at the next order (seen in the real 1.0.0.132 client).
+    /// False, and nothing changes, when the route holds neither the node nor a later one: the client already has that route.
+    /// </summary>
+    private bool WalkMarchOrder(Entity minion, IReadOnlyList<Position2> order, Position2[] nodes, int node)
+    {
+        // A route taken up again after a fight can begin past the node: it goes on from its first later node.
+        var rest = minion.Waypoints.FindLastIndex(point => Distance(point, nodes[node]) <= LaneNodeOffset) + 1;
+        if (rest == 0) rest = minion.Waypoints.FindIndex(point => nodes.Skip(node + 1).Any(later => Distance(point, later) <= LaneNodeOffset));
+        if (rest < 0) return false;
+        _movement.InstallPath(minion, [.. order, .. minion.Waypoints.Skip(rest)]);
+        return true;
+    }
+
+    /// <summary>
+    /// How far from its marker a lane's own point, or the end of a planned order, may stand (two cells). The lane tables' largest sidestep is 40
+    /// (<see cref="MapLayout"/>); the one marker of Twisted Treeline a minion cannot stand on (12318, 4139) is 80 from its lane point, and its
+    /// recorded 1.0.0.132 orders end at (12328, 4207), where the client's planner ends too.
+    /// </summary>
+    private const double LaneNodeOffset = 100.0;
+
+    /// <summary>
+    /// The points of a march order to <paramref name="node"/>: straight when the grid lets the minion through, else the engine's own route
+    /// to it, planned with no unit but the turrets in the way: of 33,113 first paths of recorded lane minions 50 have more points than the lane's
+    /// usual two or three, where a route planned round the wave ahead had them for 48 of 150. A body that does hold the minion is left to
+    /// <see cref="RepathStuck"/>. Recorded 1.0.0.132 Twisted Treeline games (9 games): on the legs a wall crosses (__NAV_L08 to L09, L016 to L017,
+    /// R06 to R07, R012 to R013 and the same ground the other way) 0 to 4 % of the orders are straight, the rest go round the wall and end on the
+    /// marker; on the clear legs most are straight. Null when no route ends there or the minion cannot walk it (nothing is sent, the route the client
+    /// already has goes on; the decision comes again 0.5 s later).
     /// </summary>
     private IReadOnlyList<Position2>? MarchOrder(Entity minion, Position2 node)
     {
-        if (_navigation.HasPathingLineOfSight(minion.Position, node)) return [minion.Position, node];
+        if (_navigation.HasPathingLineOfSight(minion.Position, node))
+        {
+            Position2[] straight = [minion.Position, node];
+            if (StepsStayWalkable(minion, straight)) return straight;
+        }
         // The planner ends its route on the wire's 2-unit lattice, less than one step from the marker on each axis.
-        return EngineRoute(minion, node) is { } route && Distance(route[^1], node) < 3.0
-            ? [minion.Position, .. route.Skip(1).SkipLast(1), node]
-            : null;
+        var planned = _navigation.FindPathOverride is not null
+            ? _navigation.FindPath(minion.Position, node)
+            : _movement.PlanClientHeroRoute(minion, node, static _ => false);
+        if (planned is not { Count: > 1 } route || Distance(route[^1], node) > LaneNodeOffset) return null;
+        Position2[] order = [minion.Position, .. route.Skip(1).SkipLast(1), Distance(route[^1], node) < 3.0 ? node : route[^1]];
+        return StepsStayWalkable(minion, order) ? order : null;
+    }
+
+    /// <summary>
+    /// Whether the minion's own steps along <paramref name="order"/> stay on the movement grid, now that it walks the order. The pathing line of
+    /// sight reads cell centres, and the follower turns up to a step before a corner: beside a stamped structure (its own Nexus, a turret) an
+    /// order that passes the planner still took the minion into the stamp.
+    /// </summary>
+    private bool StepsStayWalkable(Entity minion, Position2[] order)
+    {
+        var (at, ahead) = (order[0], order.Skip(1).ToList());
+        var stride = minion.Speed * MovementSystem.FixedTickSeconds;
+        var entered = _navigation.IsMovementWalkable(at);
+        for (var steps = 0; stride > 0.0 && ahead.Count > 0 && steps < 1000; steps++)
+        {
+            at = MovementSystem.FixedOriginStep(at, ahead, stride).Position;
+            var walkable = _navigation.IsMovementWalkable(at);
+            if (entered && !walkable) return false;
+            entered |= walkable;
+        }
+        return true;
     }
 
     /// <summary>
