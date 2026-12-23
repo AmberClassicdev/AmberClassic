@@ -69,6 +69,12 @@ public interface ITowerDefenseGame
     void ShowLine(int key, string title, string detail = "");
 
     /// <summary>
+    /// The one line that stays at the top of a player's screen (wave, lives, countdown). To call at every tick: it is sent only when it
+    /// changes, when the countdown jumps, and every ten seconds for a client that came back. The rules own it.
+    /// </summary>
+    void ShowStatus(TowerDefensePlayer player, PanelStatus? status);
+
+    /// <summary>
     /// Shows one to three cards to one player and hands back the slot clicked. One question per player and owner (pass the module, usually
     /// <c>this</c>): asking again replaces it. Questions of other owners wait their turn. The game does not stop meanwhile.
     /// </summary>
