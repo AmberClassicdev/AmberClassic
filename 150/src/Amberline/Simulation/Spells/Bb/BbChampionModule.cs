@@ -800,7 +800,7 @@ public sealed class BbChampionModule : IChampionSpellModule
         // The list is the enemies within the radius of the caster (the maintained cast-list rule, as CastArea): it is what reveals the
         // caster to the units it strikes (SpellRevealsChampion; Janna's Monsoon sets none, which the client reads as true).
         var castInfo = system.BuildChampionCastInfo(hero, cast, slot, aim, system.AreaCastTargets(hero, hero.Position, spell.CastRadius), 0, aim);
-        castInfo = Channelled(script, castInfo);
+        castInfo = Channelled(script, castInfo) with { Targets = ListedInArea(system, hero, hero.Position, spell.CastRadius, flags) };
         if (system.Effects.IsReferenceReady(hero)) system.Effects.SendCast(hero, castInfo);
         // SelfExecute runs at the cast frame (see BbHookRouter.RunSelfExecute): a windup spell runs it when the windup ends, right
         // before its targets (Taric's Command Power scans and damages from it and has no TargetExecute), an instacast at the cast.
@@ -836,6 +836,22 @@ public sealed class BbChampionModule : IChampionSpellModule
     private static IReadOnlyList<Entity> StartAndEnd(IEnumerable<Entity> start, IReadOnlyList<Entity> end) => start.Union(end).ToArray();
 
     /// <summary>
+    /// The target list of the cast packet of a self area or a ground area: the units the spell's own <c>Flags</c> admit within <c>CastRadius</c>, the
+    /// caster and its allies included when the flags take them, each at its ground position. Riot's 1.0.0.150 replays: the caster is in every list of the
+    /// spells whose flags have <c>AlwaysSelf</c>, or <c>AffectFriends</c> with <c>AffectHeroes</c> (Tempest 72 of 72, Landslide 97 of 97, Pulverize 70 of 70,
+    /// Triumphant Roar 91 of 91, 64 of them with an allied champion), and in none of the others (Sinister Steel, Static Field). A spell whose flags
+    /// name no unit kind lists every kind. It goes on the packet after <see cref="SpellSystem.BuildChampionCastInfo"/>, whose reveal
+    /// routine keeps reading the enemies only. Turrets stay out: they are in lists of the 1.0.0.151 replays, in none of 1.0.0.150.
+    /// </summary>
+    internal static IReadOnlyList<SpellCastTarget> ListedInArea(SpellSystem system, Entity hero, Position2 centre, double radius, HashSet<string> flags)
+    {
+        if (!flags.Any(flag => flag.StartsWith("Affect", StringComparison.Ordinal)))
+            flags = [.. flags, "AffectEnemies", "AffectFriends", "AffectNeutral", "AffectMinions", "AffectHeroes"];
+        return BbSpellTargeting.Area(system, hero, centre, radius, flags)
+            .Select(unit => new SpellCastTarget(unit.NetId, Ground(system, unit.Position), 0)).ToArray();
+    }
+
+    /// <summary>
     /// A spell cast at a ground point whose effect is an area around it (Infernal Guardian: <c>TTYPE_Area</c>, a burst of <c>CastRadius</c>
     /// and a pet at the point). The cast packet lists the units the spell's flags admit within the radius of the clicked point
     /// (<see cref="SpellSystem.AreaCastTargets"/>, the maintained cast-list rule); <c>SelfExecute</c> runs at the cast frame, when the
@@ -857,7 +873,7 @@ public sealed class BbChampionModule : IChampionSpellModule
         var at = new Position3(point.X, request.Position.Y, point.Z);
         var castInfo = system.BuildChampionCastInfo(hero, cast, slot, new Position3(clicked.X, request.Position.Y, clicked.Z),
             system.AreaCastTargets(hero, clicked, spell.CastRadius), 0, new Position3(clicked.X, request.Position.Y, clicked.Z));
-        castInfo = Channelled(script, castInfo);
+        castInfo = Channelled(script, castInfo) with { Targets = ListedInArea(system, hero, clicked, spell.CastRadius, flags) };
         if (system.Effects.IsReferenceReady(hero)) system.Effects.SendCast(hero, castInfo);
         IReadOnlyList<Entity> Victims(SpellSystem sys) => BbSpellTargeting.Area(sys, hero, point, spell.CastRadius, flags);
         if (spell.IsInstant)

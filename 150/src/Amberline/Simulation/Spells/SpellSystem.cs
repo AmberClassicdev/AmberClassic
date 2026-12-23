@@ -502,9 +502,15 @@ public sealed partial class SpellSystem
                 ApproachCastPoint(hero, req, farTarget.Position);
                 return true;
             }
+            var teleports = (uint)req.Slot < hero.SummonerSpells.Count && hero.SummonerSpells[req.Slot] is not "TeleportCancel" and var summoner &&
+                SummonerLoadout.CanonicalFromDisplay(summoner) == "SummonerTeleport";
             if (!HandleSummonerCast(hero, req, now)) return false;
-            // A refused cast leaves a running recall alone; the accepted one ends it (the cast replaces the client's channel).
-            OnSpellRequestAccepted(hero);
+            // 1.0.0.150: a summoner spell leaves a running channel alone, Recall's included, except Flash and Teleport. Riot's 1.0.0.150/151 replays,
+            // summoner spells cast while a channel ran: none of the 27 others (Ignite 18, Exhaust 7, Clairvoyance, Heal) stopped it in its own step (two
+            // stops came 32 and 47 ms later); Flash stopped it 4 times of 4 (its SelfExecute runs BBStopChanneling) and Teleport 2 of 2 (Recall; its
+            // script has no such block, so the stop is made here). The 150 summoner records carry BelongsToAvatar: their cast goes to the avatar's
+            // spellbook, not to the champion's, where the channel is.
+            if (teleports) OnSpellRequestAccepted(hero);
             hero.MatchStatistics.RecordCast(req.Slot, summoner: true);
             return true;
         }

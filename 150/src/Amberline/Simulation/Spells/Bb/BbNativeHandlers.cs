@@ -1150,6 +1150,10 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         var sent = !copied;
         // Who sees it: the other-team name, the team and single-client filters (BbNativeHandlers.Effects.cs).
         var audience = sent ? AudienceOfEffect(call, effect, bound, targetObject) : default;
+        // 1.0.0.150: Volibear's Frenzy names VolibearW_tar for its own team and for the other one, under a team filter. Riot's server showed it to both:
+        // a player of the enemy team received it in the 1.0.0.146 to 1.0.0.151 replays (9 of 18 bites in one game, the others out of its sight).
+        if (SameParticle(effect, "VolibearW_tar") && call.Value("EffectNameForOtherTeam") is string both && SameParticle(both, effect))
+            audience = new EffectAudience(null, null, audience.OnlyHero);
         // DIAGNOSTICS: the spell sweep's FX rule reads every create a script runs, including the ones the drops below keep off the wire, with the
         // audience each one has (the caster's client may be outside it).
         EffectCreateTap?.Invoke(new EffectCreateEvent(effect, bound?.NetId ?? 0, targetObject?.NetId ?? 0, position, sourceOperand is BbTable,
