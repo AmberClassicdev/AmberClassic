@@ -1126,9 +1126,10 @@ public static class CombatChecks
         runtime.Combat.CombatTick(0.001, regenerate: false);
         runtime.Delivery.Flush();
 
-        var expectedHit = 100.0 * CombatRules.ResistanceMultiplier(target.Armor);
+        // x1.5: the target is not a champion (CombatRules.MonsterAttackAmp152, the 1.0.0.152 rule the project owner chose).
+        var expectedHit = 100.0 * CombatRules.MonsterMinionDamageAmp152 * CombatRules.ResistanceMultiplier(target.Armor);
         TestAssert.Near(5000.0 - expectedHit, target.Health, 1e-8,
-            "the 1.0.0.132 Dragon's basic hit is its damage after armor (126: x1.43 before armor)");
+            "the Dragon's basic hit on a pet is 1.5 x its damage after armor (126: x1.43 before armor)");
         var burning = target.Buffs.Single(buff => buff.Name == "DragonBurning");
         TestAssert.Equal(1, target.Buffs.Count(buff => buff.Name == "DragonBurning"));
         TestAssert.Near(4.0, burning.ExpiresAt, 1e-8);
