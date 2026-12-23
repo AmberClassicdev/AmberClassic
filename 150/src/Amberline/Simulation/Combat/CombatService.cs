@@ -211,6 +211,15 @@ public sealed partial class CombatService : IEndOfGameEngine
     /// and time; the bot brains learn what their attacks really deal (items, procs, penetration) from it.
     /// </summary>
     public Action<Entity, Entity, double, DamageSourceKind, double>? DamageDealt { get; set; }
+    /// <summary>
+    /// NOT RETAIL, personal project (tower defense mode): the final amount of a hit, given source, target, amount after resistances and before
+    /// shields, type and kind. Null everywhere else.
+    /// </summary>
+    public Func<Entity?, Entity, double, DamageType, DamageSourceKind?, double>? DamageScale { get; set; }
+    /// <summary>NOT RETAIL, personal project (tower defense mode): kills and time give no experience, the mode raises the levels itself.</summary>
+    public bool ExperienceHeld { get; set; }
+    /// <summary>NOT RETAIL, personal project (tower defense mode): how long a champion stays dead, whatever the map and its level say.</summary>
+    public double? FixedRespawnSeconds { get; set; }
     /// <summary>Batch 674: every death, with its credited killer (a pet's kill is its owner's), for a map's own script (BattleTrainingScript).</summary>
     public Action<Entity, Entity?>? UnitDied { get; set; }
     /// <summary>
@@ -633,6 +642,7 @@ public sealed partial class CombatService : IEndOfGameEngine
         amount = _hooks.ModifyDamageDealtAfterMitigation(source, target, amount, damageType, sourceKind);
         if (!shrineHit) amount = _hooks.ModifyDamageAfterMitigationBeforeShields(target, source, amount, damageType, sourceKind);
         amount = _hooks.ModifyIncomingDamage(target, source, amount, damageType, sourceKind);
+        if (DamageScale is { } scale) amount = scale(source, target, amount, damageType, sourceKind);
         if (!shrineHit) amount = ConsumeShields(target, amount);
         amount = _hooks.AbsorbDamage(target, source, amount, damageType, sourceKind);
         amount = _hooks.PreprocessItemDamage(source, target, amount, damageType, sourceKind);

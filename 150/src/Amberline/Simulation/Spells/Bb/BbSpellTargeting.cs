@@ -168,7 +168,8 @@ internal static class BbSpellTargeting
     /// clause (the minion test's later clauses; a hero clone has answered before them).</summary>
     private static bool KindOk(Entity unit, HashSet<string> flags) =>
         KindFlag(unit) is { } kind && flags.Contains(kind) &&
-        (kind != "AffectMinions" || BarrackOnlyOk(unit, flags) && WardOk(unit, flags));
+        (kind != "AffectMinions" || BarrackOnlyOk(unit, flags) && WardOk(unit, flags)) ||
+        unit.TakenAsChampion && flags.Contains("AffectHeroes") && flags.Contains("AffectEnemies");
 
     /// <summary>
     /// Batch 575: the ward clause of the client's minion type test: a minion whose
