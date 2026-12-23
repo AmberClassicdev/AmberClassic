@@ -118,7 +118,7 @@ public sealed partial class MinionAiSystem
     /// waypoints. The client's bend does not always clear a standing body (an allied champion or turret beside the lane), and the attempts that
     /// ask for a new path come at 0.1, 0.2, 0.3 and 0.4 s, then only at 3.1 s and later: with none of them answered the minion stood for 3 to 5
     /// s (the 1.0.0.150 line's headless matches). In 1.0.0.132, with the client's movement code and one to three allied champions standing on
-    /// the lane, 54 of 440 random placements held the minion for more than 0.4 s, up to 5.8 s, and 4 do with this: a minion pressed between bodies
+    /// the lane, 54 of 440 random placements held the minion for more than 0.4 s, up to 5.8 s, and 4 do with this, most of them a minion pressed between bodies
     /// that nearly touch. It is planned round the body to the nearest of its next points that lengthens its way little, or, with none, to the one that lengthens
     /// it least, and keeps the rest of its lane. The nearest point alone is not enough: it can lie behind the body or on the way round of the
     /// attempt before, and the minion then walked back and round for 6 s. Reconstruction: the server's <c>RefreshPath</c> is not in the client,
