@@ -219,7 +219,9 @@ public static class VertexMarchChecks
                 .First();
             TestAssert.True(row.Popped,
                 $"vertex pair marcher {id:X8} never consumed its first leg");
-            TestAssert.True(row.Closest <= 15.0,
+            // 132: a minion turns to the next node up to 500 units early and walks straight there. In the recorded 1.0.0.132 games (27 Rift games,
+            // 5,173 turns at this marker) it passes the marker at 25.8 units (median; 65 % beyond 15), nine times in ten within 101.9.
+            TestAssert.True(row.Closest <= (TestLine.Patch132 ? 101.9 : 15.0),
                 $"vertex pair marcher {id:X8} stayed {row.Closest:R}u from the vertex; " +
                 $"popped={row.Popped} jammed={row.Jammed}; " +
                 DescribeFrame(nearest, run.Vertex));
