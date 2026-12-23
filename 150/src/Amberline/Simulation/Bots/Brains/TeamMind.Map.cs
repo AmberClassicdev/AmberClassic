@@ -668,7 +668,7 @@ public sealed partial class TeamMind
     {
         var treeline = o.Lanes.Count != 3;
         // On the Twisted Treeline a team with a person leaves the call to the person (owner, 18 December 2026).
-        if (treeline && o.Allies.Any(a => a.Player)) return false;
+        if (treeline && !_tuning.TreelineBossWithPerson && o.Allies.Any(a => a.Player)) return false;
         if (treeline && !BossTime(o)) return false;
         CampView? best = null;
         List<UnitView>? team = null;
@@ -708,7 +708,7 @@ public sealed partial class TeamMind
             var feared = maybe.Count > 0 && Expect(us, them, maybe) < (kept ? -0.4 : nashor ? -0.2 : baron ? 0.2 : -0.2);
             if (feared && !(_steady && kept && o.Time - _bossSure < Grace)) continue;
             if (kept && !feared) _bossSure = o.Time;
-            var score = (nashor ? 8.0 : baron ? 4.0 : 1.1) / (arrive + kill + 12.0) * (!kept ? 1.0 : !_steady ? 1.4 : health < 0.95 * boss.Hp ? 5.0 : 2.5);
+            var score = (nashor ? 8.0 : baron ? 4.0 : treeline ? 1.1 : _tuning.DragonWorth) / (arrive + kill + 12.0) * (!kept ? 1.0 : !_steady ? 1.4 : health < 0.95 * boss.Hp ? 5.0 : 2.5);
             if (score <= bestScore) continue;
             (best, bestScore, team) = (camp, score, going.Select(g => g.Unit).ToList());
         }
