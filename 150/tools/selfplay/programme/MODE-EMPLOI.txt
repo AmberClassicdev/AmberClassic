@@ -1,7 +1,7 @@
 ﻿PARTIES DE ROBOTS : MODE D'EMPLOI
 
 Pour lancer des parties
-1. Ouvre le dossier C:\amber-calcul.
+1. Ouvre le dossier C:\amber-calcul\parties-robots.
 2. Double-clique sur Parties-robots.cmd. Une petite fenêtre s'ouvre.
 3. Choisis la carte et les deux versions de robots qui s'affrontent (ou garde les valeurs par défaut).
 4. Choisis « Pendant (heures) » ou « Nombre de parties ».

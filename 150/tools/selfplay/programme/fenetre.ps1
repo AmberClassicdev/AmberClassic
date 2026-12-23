@@ -12,6 +12,7 @@ try {
     $settings = Read-Settings $Root
     $versions = @($settings.versions)
     if ($versions.Count -lt 2) { throw 'reglages.json doit lister au moins deux versions de robots.' }
+    $work = Get-WorkFolder $Root $settings
     # One window at a time.
     try { $lock = [IO.File]::Open((Join-Path $Root 'programme.lock'), 'OpenOrCreate', 'ReadWrite', 'None') }
     catch { throw 'La fenêtre des parties de robots est déjà ouverte.' }
@@ -132,7 +133,7 @@ $timer.add_Tick({
         if ($s.Games -eq 0 -and ((Get-Date) - $s.Started).TotalMinutes -ge $s.Minutes) { Complete-Session 'Temps écoulé. Les parties non finies ne sont pas comptées.'; return }
         if (((Get-Date) - $script:checked).TotalSeconds -ge 60) {
             $script:checked = Get-Date
-            $problem = Get-SpaceProblem $Root
+            $problem = Get-SpaceProblem $work
             if ($problem) { Complete-Session "Arrêt : $problem."; return }
         }
         Update-State ''
@@ -144,9 +145,9 @@ $timer.add_Tick({
 $start.add_Click({
     try {
         if ($listA.SelectedIndex -eq $listB.SelectedIndex) { $null = Show-Message 'Choisis deux versions différentes.' 'OK' 'Warning'; return }
-        $problem = Get-SpaceProblem $Root
+        $problem = Get-SpaceProblem $work
         if ($problem) { $null = Show-Message "Impossible de lancer : $problem." 'OK' 'Warning'; return }
-        if ((Test-LoopRunning $Root) -and (Show-Message 'La boucle de nuit de Claude tourne en ce moment. Lancer quand même va la ralentir un peu, et toi aussi. Continuer ?' 'YesNo' 'Warning') -ne 'Yes') { return }
+        if ((Test-LoopRunning $work) -and (Show-Message 'La boucle de nuit de Claude tourne en ce moment. Lancer quand même va la ralentir un peu, et toi aussi. Continuer ?' 'YesNo' 'Warning') -ne 'Yes') { return }
         $games = if ($byCount.Checked) { [int] $count.Value } else { 0 }
         $script:session = Start-Session $Root $settings $versions[$listA.SelectedIndex] $versions[$listB.SelectedIndex] $Modes[[string] $modeList.SelectedItem] $games ([double] $hours.Value * 60) ([int] $jobs.Value)
         Set-Awake $true

@@ -7,6 +7,8 @@
     "AMBERLINE_AUTHORED_SCRIPTS": "scripts"
   },
   "parties_en_meme_temps": 10,
+  "dossier_travail": "",
+  "profils": "",
   "page": "",
   "versions": [
     { "nom": "Difficile", "profil": "hard" },
