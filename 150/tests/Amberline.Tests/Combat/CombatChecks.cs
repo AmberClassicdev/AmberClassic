@@ -1521,7 +1521,7 @@ public static class CombatChecks
                 queue.Clear();
                 var before = target.Health;
                 TestAssert.True(combat.ApplyHit(turret.NetId, target.NetId, 180, DamageType.Physical, DamageSourceKind.Basic));
-                var expected = tier == TurretTier.Fountain ? 90 : 100 * multiplier;
+                var expected = tier == TurretTier.Fountain ? 90 : 180 * 100.0 / 170.0 * multiplier;
                 TestAssert.Near(expected, before - target.Health, 1e-8, turret.Name + " ramp and innate penetration");
                 var packet = queue.Packets.Single(p => p.Plaintext.Span[0] == 0x69).Plaintext.Span;
                 TestAssert.Near(expected, System.Buffers.Binary.BinaryPrimitives.ReadSingleLittleEndian(packet[14..]), 1e-5);
@@ -1865,7 +1865,7 @@ public static class CombatChecks
         var turrets = runtime.World.Entities.Values.Where(unit => unit.UnitType == UnitType.Turret).ToArray();
         TestAssert.Equal(24, turrets.Length);
         // Batch 159: the pen is the character script's own now (UpdateSelfBuffStats of CharScriptOrderTurretNormal
-        // .luaobj and its seven siblings: BBIncStat IncPercentArmorPenetrationMod 0.2), so it lands on the unit with
+        // .luaobj and its seven siblings: BBIncStat IncPercentArmorPenetrationMod 0.2, 0.3 in 1.0.0.150), so it lands on the unit with
         // the first stats sample of the bound units — one spell update after the character is created, which this
         // poll is — and not at the hand-written Initialize any more. DodgePiercing is different: CharOnActivate's
         // BBSetDodgePiercing writes the entity field at the bind.
@@ -1880,10 +1880,10 @@ public static class CombatChecks
                 TestAssert.Equal(0.0, turret.ArmorPenetrationPercent, "fountain uses a separate character/spell path");
                 continue;
             }
-            TestAssert.Equal(0.2, turret.ArmorPenetrationPercent, turret.Name + " gets its shipped 20% penetration");
+            TestAssert.Equal(0.3, turret.ArmorPenetrationPercent, turret.Name + " gets the 30% penetration of 1.0.0.150");
             TestAssert.True(turret.DodgePiercing, turret.Name + " cannot be dodged");
             TurretRules.Tick(turret, 1800, 0);
-            TestAssert.Equal(0.2, turret.ArmorPenetrationPercent, "timed growth preserves innate offense");
+            TestAssert.Equal(0.3, turret.ArmorPenetrationPercent, "timed growth preserves innate offense");
             var target = runtime.World.Register(new Entity(runtime.World.Allocate(UnitType.Hero),
                 EntityKind.Hero, UnitType.Hero, turret.Team == Team.Order ? Team.Chaos : Team.Order,
                 new(7050, 7000)) { Health = 1000, MaxHealth = 1000, Armor = 100, Dodge = 1 });
@@ -1891,9 +1891,9 @@ public static class CombatChecks
             turret.Protected = false;
             queue.Clear();
             TestAssert.True(combat.ApplyHit(turret.NetId, target.NetId, 180, DamageType.Physical, DamageSourceKind.Spell));
-            TestAssert.Near(900, target.Health, 1e-8, "20% penetration leaves 80 of 100 armor");
+            TestAssert.Near(1000 - 180 * 100.0 / 170.0, target.Health, 1e-8, "30% penetration leaves 70 of 100 armor");
             var damage = queue.Packets.Single(packet => packet.Plaintext.Span[0] == 0x69).Plaintext.Span;
-            TestAssert.Near(100, System.Buffers.Binary.BinaryPrimitives.ReadSingleLittleEndian(damage[14..]), 1e-5);
+            TestAssert.Near(180 * 100.0 / 170.0, System.Buffers.Binary.BinaryPrimitives.ReadSingleLittleEndian(damage[14..]), 1e-5);
             queue.Clear();
             TestAssert.True(combat.QueueBasicAttack(turret, target, new AttackRolls(1, 0, 1)));
             TestAssert.Equal((byte)0, queue.Packets.Single(packet => packet.Plaintext.Span[0] == 0x0D).Plaintext.Span[14],

@@ -135,6 +135,17 @@ public sealed partial class BuffLifecycle
     }
 
     /// <summary>
+    /// What a payload leaves of the armor. Percent armor changes multiply and percent spell block changes add: the 1.0.0.132 client's
+    /// IncPercentArmorMod clamps the amount to [-1, 1] and stores (1 + current) * (1 + amount) - 1, its IncPercentSpellBlockMod stores
+    /// current + amount. Riot 151 replays, Kayle's Holy Fervor: armor x 0.97 at every stack, spell block 0.97, 0.94, 0.91.
+    /// </summary>
+    internal static double ArmorFactor(BuffPayload payload) => 1.0 + Math.Clamp(payload.ArmorMult, -1.0, 1.0);
+
+    /// <summary>The percent armor change of <paramref name="stacks"/> equal ones (see <see cref="ArmorFactor"/>).</summary>
+    private static double StackedArmorMult(double value, int stacks) =>
+        stacks == 1 ? value : Math.Pow(1.0 + Math.Clamp(value, -1.0, 1.0), stacks) - 1.0;
+
+    /// <summary>
     /// The part of a unit's penetration its buffs do not give it (items, runes, masteries, the script samples): the flat amounts less the
     /// buffs', each buff's percent factor divided back out of the remaining fraction. Batch 467: a clone copies this part only
     /// (SharedCloneService). Its own copies of the owner's items put their buffs on it again (BbItemModule.IsPetHolder: Items/3035's
@@ -204,7 +215,7 @@ public sealed partial class BuffLifecycle
     {
         var result = source.Clone();
         CopyScaled(source, result, BuffPayloadField.Armor, source.Armor, value => result.Armor = value, stacks);
-        CopyScaled(source, result, BuffPayloadField.ArmorMult, source.ArmorMult, value => result.ArmorMult = value, stacks);
+        CopyScaled(source, result, BuffPayloadField.ArmorMult, StackedArmorMult(source.ArmorMult, stacks), value => result.ArmorMult = value, 1);
         CopyScaled(source, result, BuffPayloadField.ArmorPenFlat, source.ArmorPenFlat, value => result.ArmorPenFlat = value, stacks);
         CopyScaled(source, result, BuffPayloadField.ArmorPenPercent, source.ArmorPenPercent, value => result.ArmorPenPercent = value, stacks);
         CopyScaled(source, result, BuffPayloadField.AttackDamage, source.AttackDamage, value => result.AttackDamage = value, stacks);

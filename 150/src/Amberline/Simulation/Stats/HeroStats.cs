@@ -1,6 +1,7 @@
 using System.Linq;
 using Amberline.Core;
 using Amberline.Core.Buffs;
+using Amberline.Simulation.Buffs;
 using Amberline.Data;
 
 namespace Amberline.Simulation.Stats;
@@ -231,7 +232,8 @@ public static class HeroStatCalculator
         var attackRange = Scaled(baseStats.AttackRange, "FlatAttackRangeMod", "PercentAttackRangeMod",
             payload => payload.AttackRange);
 
-        armor *= Math.Max(0.0, 1.0 + Active(payload => payload.ArmorMult));
+        // Percent armor changes multiply, percent spell block changes add (BuffLifecycle.ArmorFactor).
+        foreach (var buff in input.Buffs) armor *= BuffLifecycle.ArmorFactor(buff.Payload);
         spellBlock *= Math.Max(0.0, 1.0 + Active(payload => payload.SpellBlockMult));
         var moveSpeed = MovementSpeedCalculator.Calculate(
             baseStats.MoveSpeed,
