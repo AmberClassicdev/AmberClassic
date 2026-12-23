@@ -11,6 +11,14 @@ public static class ProtectionRules
     public static void Recompute(WorldState world, bool engaged, Action<Entity>? changed = null)
     {
         ArgumentNullException.ThrowIfNull(world);
+        if (Maps.TowerDefense.TowerDefenseMode.Enabled)
+        {
+            // Personal tower defense mode: the map's own buildings are scenery, the lives are the mode's.
+            foreach (var structure in world.Entities.Values.Where(entity => IsTurret(entity) && entity.Name.StartsWith("Turret_", StringComparison.Ordinal) ||
+                                                                              entity.Kind is EntityKind.Inhibitor or EntityKind.Nexus).ToArray())
+                Set(structure, true, changed);
+            return;
+        }
         if (!engaged) return;
         // Batch 563: the Basic Tutorial's structures are the TutorialScript's (OnTutorialInit pairs SetInvulnerable with SetTargetable on
         // each, TutorialScript.txt proto 0.3 pc 0080-0123, and later events release them). This ladder is Map1's LevelScript port, so on
