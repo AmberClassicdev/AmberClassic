@@ -1776,7 +1776,7 @@ public sealed partial class UtilityBrain : IBrain
         // four went home in full health to spend their gold.
         if (Minded(o) && _errand.Kind is TeamMind.Errand.Press or TeamMind.Errand.Boss) _siegedAt = o.Time;
         if (shopping && !outOfMana && hp >= 0.4 && Minded(o) && o.Lanes.Count == 3 && !o.Mind!.Laning &&
-            (o.Mind.Lead > 0 && o.Mind.Window > 8.0 || o.Time - _siegedAt < 6.0)) shopping = false;
+            (o.Mind.Lead > 0 && o.Mind.Window > 8.0 || o.Mind.Rout || o.Time - _siegedAt < 6.0)) shopping = false;
         // 1.0.0.150 (22 December 2026): the whole Treeline team called to its open base: a Recall is sooner there than the walk from the far side
         // (Ryze stood two minutes at their base while the three of them took his).
         var called = Minded(o) && _errand.Kind == TeamMind.Errand.Defend && (o.Mind!.AllHome || Guards(o) && Distance(_errand.At, o.OwnFountain) < 4500.0) ||
@@ -2919,8 +2919,15 @@ public sealed partial class UtilityBrain : IBrain
             _scores[(int)Option.Retreat] = 0.0;
             RetreatWhy = "";
         }
+        // 1.0.0.150 (23 December 2026): so does the team's own dive. Its shots are weighed already, shared between those who strike it; each turned back at
+        // the first one, and four in full health stood eighteen seconds before the nexus's turret, nobody there to defend it, without a blow.
+        if (bestPush >= 0.86 && RetreatWhy == "turret-aggro" && Storms(o))
+        {
+            _scores[(int)Option.Retreat] = 0.0;
+            RetreatWhy = "";
+        }
         Sacrifice(o);
-        _scores[(int)Option.Farm] = o.Minions.Any(m => m.Team != me.Team && !m.Dead && m.Targetable && Waves(o, m) &&
+        _scores[(int)Option.Farm] = !Marches(o) && o.Minions.Any(m => m.Team != me.Team && !m.Dead && m.Targetable && Waves(o, m) &&
             Distance(m.Position, me.Position) < 1600.0 && (_crushWave || !BehindTheirTurret(o, m))) ? (_crushWave ? 0.7 : 0.45) : 0.0;   // 1200 before (game 582: Caitlyn grouped 204 s of 300, 3 minions)
         _scores[(int)Option.Group] = 0.3;
     }
@@ -4943,7 +4950,8 @@ public sealed partial class UtilityBrain : IBrain
                             var before = LanePoint(o, Progress(o, s.Position) - (s.AttackRange + s.Radius + me.Radius + 250.0) / LaneLength(o));
                             Move(o, Distance(before, me.Position) > 200.0 ? before : s.Position, acts, avoidTurrets: Distance(before, me.Position) > 200.0);
                         }
-                        else if (s.Targetable) Attack(o, s.Id, s.Position, acts);
+                        // The open base's own, of no lane, likewise (23 December 2026: five in full health stood 24 s at the inhibitor, two of theirs alive).
+                        else if (s.Targetable && (s.Visible || !Minded(o) || !o.Mind!.Closes)) Attack(o, s.Id, s.Position, acts);
                         else Move(o, Toward(s.Position, me.Position, s.Radius + 300.0), acts);
                     }
                 break;
@@ -4952,7 +4960,7 @@ public sealed partial class UtilityBrain : IBrain
                 break;
             case Option.Group:
                 // Far from the structure the team goes for, with no wave at hand: the short way there, not the length of a lane.
-                if (Minded(o) && _errand.Kind == TeamMind.Errand.Press && Distance(_errand.At, me.Position) > 3000.0 &&
+                if (Marches(o) || Minded(o) && _errand.Kind == TeamMind.Errand.Press && Distance(_errand.At, me.Position) > 3000.0 &&
                     !o.Minions.Any(m => m.Team != me.Team && !m.Dead && m.Targetable && Distance(m.Position, me.Position) < 900.0))
                 {
                     Move(o, Progress(o, _errand.At) > _errand.Depth ? LanePoint(o, _errand.Depth) : Toward(_errand.At, me.Position, 1800.0), acts);

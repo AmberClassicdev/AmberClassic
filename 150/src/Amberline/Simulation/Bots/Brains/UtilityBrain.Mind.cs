@@ -157,11 +157,13 @@ public sealed partial class UtilityBrain
                 if (OwnGuess.Contains(RetreatWhy)) { _scores[retreat] = 0.0; RetreatWhy = ""; }
                 UnitView? pick = null;
                 var best = double.MaxValue;
+                // At the turret the team is taking, only one at hand is worth turning from it.
+                var storms = Storms(o);
                 foreach (var e in o.Enemies)
                 {
                     if (e.Dead || !e.Targetable || e.Kind != UnitKind.Hero || (Tuning.CastSense && e.InvulnerableFor > 1.0)) continue;
                     var away = Math.Max(0.0, Distance(e.Position, me.Position) - Strike(e));
-                    if (away > 900.0 || OffPoint(o, e) || (UnderEnemyTurret(o, e.Position, 0.0) && !(edge > 0.6 && hp > 0.5) && !Dive(o, e))) continue;
+                    if (away > (storms ? 150.0 : 900.0) || OffPoint(o, e) || (UnderEnemyTurret(o, e.Position, 0.0) && !(edge > 0.6 && hp > 0.5) && !Dive(o, e))) continue;
                     if (o.Lanes.Count == 3 && Distance(e.Position, o.EnemyFountain) < 1500.0) continue;
                     // A hero getting away for nothing is let go: only one it catches, one held, or one busy with a teammate.
                     var gone = away > 150.0 && !e.Immobile && e.Path.Count > 0 && e.MoveSpeed >= me.MoveSpeed - 10.0 &&
