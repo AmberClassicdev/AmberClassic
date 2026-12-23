@@ -90,6 +90,60 @@ public static partial class BrainChecks
         TestAssert.Equal(902u, Then(Lingers), "without the rule it keeps to the one that does not");
     }
 
+    private static readonly BotTuning Holds = BotTuning.Normal with { TreelineHolds = true };
+
+    /// <summary>The team goes for the bottom turret, one of theirs dead; then what it sees a second and a half later.</summary>
+    private static TeamMind Begun(BotTuning tuning, Observation then)
+    {
+        var before = Three(1, back: 60.0, top: 9000, bottom: 1300);
+        var mind = Weighed(before, tuning);
+        TestAssert.Equal(902u, mind.OrdersOf(Me).Target, "first the bottom one");
+        then.Time = before.Time + 1.5;
+        mind.See(then);
+        return mind;
+    }
+
+    [Check("brain.150-three-keep-to-the-turret-they-have-begun")]
+    public static void ThreeKeepToTheTurretTheyHaveBegun()
+    {
+        // The other lane's turret now falls a little sooner: no reason to turn round.
+        static uint Then(BotTuning tuning, double top) => Begun(tuning, Three(1, back: 60.0, top: top, bottom: 2500)).OrdersOf(Me).Target;
+        TestAssert.Equal(902u, Then(Holds, 100), "they go on");
+        TestAssert.Equal(901u, Then(BotTuning.Normal, 100), "without the rule they turn to the other lane");
+        var gone = Three(1, back: 60.0, top: 1300);
+        gone.Structures.RemoveAll(s => s.Id == 902u);
+        TestAssert.Equal(901u, Begun(Holds, gone).OrdersOf(Me).Target, "once it has fallen they take the other");
+    }
+
+    [Check("brain.150-three-keep-to-it-against-three")]
+    public static void ThreeKeepToItAgainstThree()
+    {
+        // Theirs is back: no reason to turn round either.
+        static uint Then(BotTuning tuning) => Begun(tuning, Three(0, top: 100, bottom: 2500)).OrdersOf(Me).Target;
+        TestAssert.Equal(902u, Then(Holds), "they go on");
+        TestAssert.Equal(901u, Then(BotTuning.Normal), "without the rule they turn to the other lane");
+    }
+
+    [Check("brain.150-three-do-not-turn-for-one-who-comes-too-late")]
+    public static void ThreeDoNotTurnForOneWhoComesTooLate()
+    {
+        // Two strong ones come into sight at the far end, who would be at the turret well after the three.
+        static TeamMind.Errand Then(BotTuning tuning, double foes)
+        {
+            var o = Three(1, back: 60.0, top: 9000, bottom: 2500);
+            foreach (var id in new[] { 78u, 79u })
+            {
+                var foe = Hero(id, foes, health: 6000);
+                (foe.AttackDamage, foe.MaxHealth, foe.MoveSpeed) = (500, 6000, 340);
+                o.Enemies.Add(foe);
+            }
+            return Begun(tuning, o).OrdersOf(Me).Kind;
+        }
+        TestAssert.Equal(TeamMind.Errand.Press, Then(Holds, 13500), "they go on");
+        TestAssert.True(Then(BotTuning.Normal, 13500) != TeamMind.Errand.Press, "without the rule they give it up");
+        TestAssert.True(Then(Holds, 7500) != TeamMind.Errand.Press, "for two who stand there they do turn");
+    }
+
     [Check("brain.150-a-team-of-three-is-bolder")]
     public static void ATeamOfThreeIsBolder()
     {
@@ -97,6 +151,7 @@ public static partial class BrainChecks
         foreach (var mode in new[] { "treeline", "oldtreeline" })
         {
             TestAssert.True(set["hard", mode].TeamLeave < BotTuning.Hard.TeamLeave && set["hard", mode].RetreatLow < BotTuning.Hard.RetreatLow, $"it stays in a fight longer ({mode})");
+            TestAssert.Equal(mode == "oldtreeline", set["hard", mode].TreelineHolds, $"it keeps to what it has begun on the old map ({mode})");
             TestAssert.Equal(BotTuning.Normal, set["normal", mode], $"the other profiles play as they do elsewhere ({mode})");
         }
         foreach (var mode in new[] { "rift", "aram" }) TestAssert.Equal(BotTuning.Hard, set["hard", mode], $"nothing changes in {mode}");
