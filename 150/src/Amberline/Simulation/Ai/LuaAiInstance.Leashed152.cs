@@ -13,7 +13,7 @@ namespace Amberline.Simulation.Ai;
 /// - the branch for a target that is not a hero (IsHeroAI): it repeats a test that has just failed, so it never runs;
 /// - the removal of the GetAmImmovable tests: Baron and Vilemaw keep the 1.0.0.150 way of giving up a target out of their reach, since
 ///   nothing in the 1.0.0.152 file ends the fight of a monster that cannot walk;
-/// - the note's 50% bonus damage to non-champions, which is not in this file and is another change.
+/// - the note's 50% bonus damage to non-champions, which is not in this file: it is CombatRules.MonsterAttackAmp152.
 /// </summary>
 public sealed partial class LuaAiInstance
 {
