@@ -51,7 +51,7 @@ public sealed partial class CombatService
         bool allowExperienceWhileDead = false)
     {
         ArgumentNullException.ThrowIfNull(hero);
-        if (!hero.Alive && !allowExperienceWhileDead) experience = 0.0;
+        if (ExperienceHeld || !hero.Alive && !allowExperienceWhileDead) experience = 0.0;
         if (gold == 0.0 && experience == 0.0) return false;
         ApplyGold(hero, gold);
         hero.Experience += experience * (1.0 + ExperienceBonus(hero));
