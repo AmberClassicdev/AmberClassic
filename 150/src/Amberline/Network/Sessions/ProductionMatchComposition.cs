@@ -1017,10 +1017,10 @@ internal static class ProductionMatchComposition
                 if (Amberline.Simulation.Maps.TreelineAnnouncements.UnitDied(unit, killer) is { } announcement) delivery.Enqueue(announcement, global: true);
             };
         }
-        // NOT RETAIL, personal project: the tower defense prototype, off unless AMBERLINE_TD=1.
-        var towerDefense = Amberline.Simulation.Maps.TowerDefense.TowerDefensePrototype.Enabled
-            ? new Amberline.Simulation.Maps.TowerDefense.TowerDefensePrototype(world, unitScripts, movement, combat,
-                packet => delivery.Enqueue(packet, global: true), sessionLog) : null;
+        // NOT RETAIL, personal project: the tower defense mode, off unless AMBERLINE_TD=1.
+        var towerDefense = Amberline.Simulation.Maps.TowerDefense.TowerDefenseMode.Enabled
+            ? Amberline.Simulation.Maps.TowerDefense.TowerDefenseSetup.Create(new(world, unitScripts, movement, combat,
+                packet => delivery.Enqueue(packet, global: true), sessionLog), GameData.Default.Paths.Under("LEVELS", GameData.Default.Paths.MapName)) : null;
         if (towerDefense is not null) ((Amberline.Simulation.Ai.IEndOfGameEngine)combat).SetBarracksSpawnEnabled(false);
         var simulation = new ProductionSimulationDriver(world, delivery, movement, combat,
             spells, buffs, neutral, scheduler, items, minions, waves, tibbers,
