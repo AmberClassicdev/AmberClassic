@@ -695,6 +695,9 @@ public sealed partial class DuelSession
     /// </summary>
     public Action<byte[]>? TutorialAcknowledgement { get; set; }
 
+    /// <summary>NOT RETAIL, personal project: a game mode's own reading of a seat's channel-1 packet; true keeps it from the game.</summary>
+    public Func<SessionParticipant, byte[], bool>? ModeInput { get; set; }
+
     public bool DispatchGameplay(
         SessionInput input,
         Func<SessionGameplayContext, bool> handler)
@@ -941,6 +944,12 @@ public sealed partial class DuelSession
             return output;
 
         var opcode = plaintext[0];
+        // NOT RETAIL, personal project: the tower defense reads the player's input first (tower menu, placement, selected unit).
+        if (Started && !Paused && ModeInput?.Invoke(participantForInput, plaintext) == true)
+        {
+            MarkActivity(participantForInput);
+            return output;
+        }
         switch (opcode)
         {
             case 198: // SynchVersion: 0xC6 in 132 (126: 0xC5); the client sends "Version 1.0.0.132 [PUBLIC]"

@@ -112,6 +112,13 @@ public sealed record TowerDefenseEngine(WorldState World, BbUnitCharacterModule 
     public event Func<Entity, string, bool>? PanelHeard;
     internal bool Hear(Entity champion, string line) =>
         PanelHeard?.GetInvocationList().Cast<Func<Entity, string, bool>>().Any(heard => heard(champion, line)) ?? false;
+
+    /// <summary>Effects, damage of a chosen type, slows and stuns.</summary>
+    public required Amberline.Simulation.Spells.SpellSystem Spells { get; init; }
+    /// <summary>A packet of a champion's own client as it came (132 numbers), before the game reads it: true when a module took it.</summary>
+    public event Func<Entity, byte[], bool>? Input;
+    internal bool Read(Entity champion, byte[] packet) =>
+        Input?.GetInvocationList().Cast<Func<Entity, byte[], bool>>().Any(read => read(champion, packet)) ?? false;
 }
 
 /// <summary>One part of the mode. Start runs once, when the champions are in the world; Tick at every step after it (30 a second).</summary>
