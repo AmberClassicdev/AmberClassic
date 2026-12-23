@@ -166,13 +166,14 @@ public static class RiftScenePackChecks
             var bundle = Path.Combine(root, "assets", "locale", "resources-en_US.swf");
             Write(bundle, "not a flash file");
             var before = File.ReadAllBytes(bundle);
-            TestAssert.Equal("autumn and winter maps: 0 files changed, 0 ready, 1 left as they are", AirRiftMaps.Apply(root), "an unreadable bundle is left");
+            TestAssert.Equal("autumn, winter and old Treeline maps: 0 files changed, 0 ready, 1 left as they are", AirRiftMaps.Apply(root), "an unreadable bundle is left");
             TestAssert.Equal(before, File.ReadAllBytes(bundle), "byte for byte");
         }
         finally { Directory.Delete(root, recursive: true); }
     }
 
-    /// <summary>With AIR_CLIENT_ROOT set to a stock 1.70 client: each locale bundle gets both names, AirGeneratedContent.swf its map 6, once.</summary>
+    /// <summary>With AIR_CLIENT_ROOT set to a stock 1.70 client: each locale bundle gets both names and the old
+    /// Treeline's, AirGeneratedContent.swf its map 6, once. A bundle an earlier player tool changed gets the old Treeline's name alone.</summary>
     [Check("air.rift-map-names-in-the-stock-client")]
     public static void StockClient()
     {
@@ -188,13 +189,23 @@ public static class RiftScenePackChecks
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(root, file))!);
                 File.Copy(Path.Combine(air, file), Path.Combine(root, file));
             }
-            TestAssert.Equal($"autumn and winter maps: {files.Length} files changed, 0 ready, 0 left as they are", AirRiftMaps.Apply(root), "every stock file changes");
-            TestAssert.Equal($"autumn and winter maps: 0 files changed, {files.Length} ready, 0 left as they are", AirRiftMaps.Apply(root), "a second start changes nothing");
+            TestAssert.Equal($"autumn, winter and old Treeline maps: {files.Length} files changed, 0 ready, 0 left as they are", AirRiftMaps.Apply(root), "every stock file changes");
+            TestAssert.Equal($"autumn, winter and old Treeline maps: 0 files changed, {files.Length} ready, 0 left as they are", AirRiftMaps.Apply(root), "a second start changes nothing");
             foreach (var (locale, autumn, winter) in names)
             {
                 var text = Encoding.UTF8.GetString(Inflate(File.ReadAllBytes(Path.Combine(root, "assets", "locale", $"resources-{locale}.swf"))));
                 foreach (var expected in new[] { "map_displayname_2", "map_displayname_6", autumn, winter })
                     TestAssert.True(text.Contains(expected, StringComparison.Ordinal), $"{locale} has \"{expected}\"");
+
+                var bundle = Path.Combine("assets", "locale", $"resources-{locale}.swf");
+                var stock = File.ReadAllBytes(Path.Combine(air, bundle));
+                var format = AirRiftMaps.OldTreelineNames.Single(entry => entry.Locale == locale).Name;
+                var before = Pairs(AirRiftMaps.WithNames(stock, autumn, winter).File!);
+                var after = Pairs(File.ReadAllBytes(Path.Combine(root, bundle)));
+                TestAssert.Equal(before.Count, after.Count, $"{locale} has the same names and descriptions as before the old Treeline's step");
+                foreach (var (key, value) in before)
+                    TestAssert.Equal(key == "map_displayname_4" ? format.Replace("{0}", value) : value, after[key], $"{locale}: {key}");
+                TestAssert.Equal("changed", AirRiftMaps.WithOldTreeline(AirRiftMaps.WithNames(stock, autumn, winter).File!, format).State, $"{locale}: a bundle changed before takes the step");
             }
 
             // The host reads its champions from this same file.
@@ -202,6 +213,22 @@ public static class RiftScenePackChecks
             TestAssert.Equal(Champions(Path.Combine(air, content)), Champions(Path.Combine(root, content)), "the champion rows read the same after the change");
         }
         finally { Directory.Delete(root, recursive: true); }
+    }
+
+    /// <summary>The map bundle's texts, each key with the string its pair names.</summary>
+    private static Dictionary<string, string> Pairs(byte[] swf)
+    {
+        var abc = SwfAbc.Holding(swf, "map_displayname_4")!;
+        var key = abc.IndexOf("map_displayname_4");
+        foreach (var body in abc.Bodies)
+        {
+            var at = body.CodeStart + 2; // getlocal0, pushscope
+            var texts = new List<int>();
+            while (at < body.CodeEnd && abc.Abc[at] == 0x2C) { at++; texts.Add(SwfAbc.ReadU30(abc.Abc, ref at)); }
+            if (!texts.Where((_, index) => index % 2 == 0).Contains(key)) continue;
+            return texts.Chunk(2).ToDictionary(pair => abc.Strings[pair[0]], pair => abc.Strings[pair[1]]);
+        }
+        throw new InvalidDataException("no map bundle");
     }
 
     private static string Champions(string swf) => System.Text.Json.JsonSerializer.Serialize(Amberline.Data.AirChampionData.Read(swf));
