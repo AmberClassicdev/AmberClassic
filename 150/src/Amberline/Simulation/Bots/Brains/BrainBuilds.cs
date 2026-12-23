@@ -317,15 +317,13 @@ public static class BrainBuilds
 
     /// <summary>
     /// The next purchase (Sundial's next_purchase): the first build item it does not own; whole if the gold covers it, else its
-    /// costliest component (searched down the recipe) it does not own and can pay; with none, the gold is kept (boots apart); 0 for none.
+    /// costliest component (searched down the recipe) it does not own and can pay; 0 for none.
     /// </summary>
     public static int Next(IReadOnlyList<int> build, IReadOnlyList<int> owned, double gold, IBrainShop shop, bool makingRoom = false)
     {
         // With its six places taken, only what is built from something it holds can be bought (unless the caller is about to sell).
         var full = !makingRoom && owned.Count >= 6 && owned.Take(6).All(item => item != 0);
         bool Fits(int item) => !full || AllComponents(item, shop).Any(owned.Contains);
-        // The first item it cannot pay a part of keeps the gold: after it, only boots are bought (owner, 23 December 2026).
-        var saving = false;
         // A second pair of boots never: with finished boots in the bag no other boots, nor a Boots of Speed, is bought.
         var hasBoots = owned.Any(item => item != BootsOfSpeed && IsBoots(item, shop));
         foreach (var item in build)
@@ -333,7 +331,6 @@ public static class BrainBuilds
             if (owned.Contains(item) || (hasBoots && IsBoots(item, shop))) continue;
             // Already built into something it owns (the Brutalizer of a Youmuu's Ghostblade): not bought again.
             if (owned.Any(held => held != 0 && AllComponents(held, shop).Contains(item)) && !IsStarter(item, shop)) continue;
-            if (saving && !(item == BootsOfSpeed || IsBoots(item, shop))) continue;
             if (!Fits(item)) continue;
             if (shop.Cost(item) is double cost && cost <= gold) return item;
             var best = 0;
@@ -352,8 +349,8 @@ public static class BrainBuilds
                 }
                 foreach (var sub in shop.Components(part)) stack.Push(sub);
             }
+            // Amber Classic: nothing of this item affordable yet, the gold goes to the next one (its boots, a cheaper item).
             if (best != 0) return best;
-            saving = true;
         }
         return 0;
     }

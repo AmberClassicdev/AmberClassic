@@ -2002,7 +2002,7 @@ public static partial class BrainChecks
             var twin = new FakeShop();
             twin.Items[3134] = (1337, [1036, 1036]); twin.Items[1036] = (415, []); twin.Items[1029] = (300, []); twin.Items[3143] = (3000, [1029]);
             TestAssert.Equal(1036, BrainBuilds.Next([3134, 3143], [1036, 0, 0], 500, twin), "the second Long Sword of a Brutalizer");
-            TestAssert.Equal(0, BrainBuilds.Next([3134, 3143], [1036, 0, 0], 350, twin), "short of it: the gold is kept, not spent on the next item");
+            TestAssert.Equal(1029, BrainBuilds.Next([3134, 3143], [1036, 0, 0], 350, twin), "short of it: the gold goes to the next item");
         }
         TestAssert.Equal(ChampionClass.Marksman, BrainBuilds.ClassOf("vayne"), "Sundial's class table");
         TestAssert.Equal(ChampionClass.Mage, BrainBuilds.ClassOf("Veigar"), "Veigar, missing from Sundial's table, is a mage");
