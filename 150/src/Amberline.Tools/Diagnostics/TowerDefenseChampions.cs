@@ -37,11 +37,13 @@ internal sealed class TowerDefenseChampions : ITowerDefenseModule
         public SessionParticipant Seat { get; } = seat;
         public Position2 At { get; } = at;
         public double Damage;
-        public int Kills, Refused;
-        public int[] Casts = new int[4];
+        public int Kills;
+        public int[] Casts = new int[4], Refused = new int[4];
         public double[] TriedAt = new double[4];
         public double? ReleaseAt;
         public HashSet<uint> Hit = [];
+        /// <summary>Why the slot was last left alone.</summary>
+        public string[] Why = ["", "", "", ""];
     }
 
     public bool Done { get; private set; }
@@ -140,7 +142,10 @@ internal sealed class TowerDefenseChampions : ITowerDefenseModule
         foreach (var post in _posts)
         {
             var hero = post.Seat.Hero!;
-            Console.WriteLine(FormattableString.Invariant($"td-champion {hero.ChampionName} stage={_stage} level={hero.Level} dps={post.Damage / _seconds:0.0} hit={post.Hit.Count} kills={post.Kills} casts={string.Join('/', post.Casts)} refused={post.Refused} mana={(hero.MaxMana > 0 ? hero.Mana / hero.MaxMana : 1):0.00} ad={hero.AttackDamage:0} ap={hero.AbilityPower:0} range={hero.AttackRange:0} ranks={string.Join("", hero.SpellRanks)} items={string.Join('+', hero.Inventory.Where(i => i is not null).Select(i => i!.ItemId))}"));
+            Console.WriteLine(FormattableString.Invariant($"td-champion {hero.ChampionName} stage={_stage} level={hero.Level} dps={post.Damage / _seconds:0.0} hit={post.Hit.Count} kills={post.Kills} casts={string.Join('/', post.Casts)} refused={string.Join('/', post.Refused)} mana={(hero.MaxMana > 0 ? hero.Mana / hero.MaxMana : 1):0.00} ad={hero.AttackDamage:0} ap={hero.AbilityPower:0} range={hero.AttackRange:0} ranks={string.Join("", hero.SpellRanks)} items={string.Join('+', hero.Inventory.Where(i => i is not null).Select(i => i!.ItemId))}"));
+            for (var slot = 0; slot < 4; slot++)
+                if (hero.SpellRanks[slot] > 0 && (post.Casts[slot] == 0 || post.Refused[slot] > 10))
+                    Console.WriteLine($"td-unused {hero.ChampionName} stage={_stage} slot={slot} casts={post.Casts[slot]} refused={post.Refused[slot]} cooldown={hero.SpellCooldowns[slot]:0.0} sealed={hero.SpellSeals.IsSealed(false, slot)} {post.Why[slot]}");
         }
         NextStage();
     }
@@ -161,7 +166,10 @@ internal sealed class TowerDefenseChampions : ITowerDefenseModule
             Equip(hero, stage.Items);
             hero.Mana = hero.MaxMana;
             hero.Health = hero.MaxHealth;
-            (post.Damage, post.Kills, post.Refused, post.ReleaseAt) = (0, 0, 0, null);
+            (post.Damage, post.Kills, post.ReleaseAt) = (0, 0, null);
+            Array.Clear(post.Refused);
+            hero.SpellCooldowns[3] = 0.0;
+            for (var slot = 0; slot < 4; slot++) post.Why[slot] = "";
             Array.Clear(post.Casts);
             post.Hit.Clear();
         }
@@ -202,7 +210,8 @@ internal sealed class TowerDefenseChampions : ITowerDefenseModule
             if (Target(post, hero, 1500) is { } aim) Dispatch(post, Encode(hero, new BrainAction { Kind = BrainActionKind.Release, Slot = 0, Point = aim.Position }));
             return;
         }
-        if (hero.ActiveScriptChannels > 0 || hero.CastChannelEndsIn is > 0.0 || hero.ForcedMove is not null) return;
+        // An order during the cast would end the channel that follows it.
+        if (hero.CastWindupRemaining > 0.0 || hero.PendingCast is not null || hero.ActiveScriptChannels > 0 || hero.CastChannelEndsIn is > 0.0 || hero.ForcedMove is not null) return;
         if (Away(hero.Position, post.At) > Reach)
         {
             Dispatch(post, Encode(hero, new BrainAction { Kind = BrainActionKind.Move, Point = post.At }));
@@ -212,7 +221,8 @@ internal sealed class TowerDefenseChampions : ITowerDefenseModule
         for (var slot = 3; slot >= 0; slot--)
         {
             if (hero.SpellRanks[slot] <= 0 || hero.SpellCooldowns[slot] > 0.0 || now < post.TriedAt[slot] + 0.5) continue;
-            if (hero.SpellSeals.IsSealed(false, slot)) continue;
+            // The ultimate waits for the measure: its cooldown is longer than that.
+            if (slot == 3 && !Measuring || hero.SpellSeals.IsSealed(false, slot)) continue;
             var costs = _runtime!.Spells.SpellDataOf(hero, slot).ManaCosts;
             if (hero.MaxMana > 0 && costs.Count > 0 && hero.Mana < costs[Math.Min(hero.SpellRanks[slot], costs.Count) - 1]) continue;
             if (Cast(post, hero, slot, target, now)) return;
@@ -233,14 +243,15 @@ internal sealed class TowerDefenseChampions : ITowerDefenseModule
             Running.Contains(spell.Name) && hero.Buffs.Any(buff => buff.Name.Equals(spell.Name, StringComparison.OrdinalIgnoreCase))) return false;
         var enemies = (flags & 0x400) != 0;
         var self = targeting is 0 or 4;
-        if (self && Away(hero.Position, target.Position) > 350) return false;
+        post.Why[slot] = $"{spell.Name} targeting={targeting} flags={flags:X} range={range:0} radius={spell.CastRadius:0} away={Away(hero.Position, target.Position):0}";
+        if (self && !(enemies && range >= 10000) && Away(hero.Position, target.Position) > 350) return false;
         if (!self && enemies && range is > 0 and < 20000 && Away(hero.Position, target.Position) > range + spell.CastRadius) return false;
         var point = self || targeting == 1 && !enemies ? hero.Position : target.Position;
         var end = targeting == 8 ? Along(target.Position, _game.Map.Lanes[post.Lane], _game.EnemyOf(target)?.Progress ?? 0) : point;
         post.TriedAt[slot] = now;
         if (!Dispatch(post, Encode(hero, new BrainAction { Kind = BrainActionKind.Cast, Slot = slot, Point = point, End = end, Target = targeting is 1 or 5 ? enemies ? target.NetId : hero.NetId : 0 })))
         {
-            if (Measuring) post.Refused++;
+            if (Measuring) post.Refused[slot]++;
             return false;
         }
         if (Measuring) post.Casts[slot]++;
@@ -248,7 +259,7 @@ internal sealed class TowerDefenseChampions : ITowerDefenseModule
         return true;
     }
 
-    private static readonly string[] Undoes = ["Leave", "Cancel", "SlideReturn", "SlideReturnM", "LocusOfPowerToggle"];
+    private static readonly string[] Undoes = ["BladestormLeave", "Cancel", "SlideReturn", "SlideReturnM", "LocusOfPowerToggle"];
     private static readonly HashSet<string> Running = new(StringComparer.OrdinalIgnoreCase) { "GlacialStorm", "JarvanIVCataclysm", "PowerBall" };
 
     private bool Toggled(Entity hero, int slot) => _runtime!.Dependencies.HeroStatsHooks.IsSpellToggledOn(hero, slot);
