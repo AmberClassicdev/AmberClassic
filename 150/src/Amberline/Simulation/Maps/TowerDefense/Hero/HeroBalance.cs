@@ -9,7 +9,7 @@ public static partial class HeroBalance
     public const double Share = 0.25;
 
     /// <summary>The part of the time a champion has an enemy to hit. Assumed when the champions were first set.</summary>
-    public const double Busy = 0.7;
+    public const double Busy = 0.6;
 
     /// <summary>Levels the three columns of the table were measured at.</summary>
     private static readonly int[] MeasuredAt = [6, 11, 18];

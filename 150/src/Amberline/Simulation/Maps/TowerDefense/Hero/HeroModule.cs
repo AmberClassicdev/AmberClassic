@@ -102,6 +102,9 @@ internal sealed class HeroModule : ITowerDefenseModule
                 _game.RaiseWaveEnded(wave);
                 _game.RaiseWaveStarted(wave + 1);
                 return true;
+            case ["!td", "bar"]:
+                _game.ShowStatus(hero.Player, new PanelStatus("Vague 3 / 40", "75 vies", "Prochaine vague dans", 28, "Lancer"));
+                return true;
             default: return false;
         }
     }
