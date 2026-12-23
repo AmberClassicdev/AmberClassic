@@ -12,6 +12,8 @@ internal sealed class TowersModule : ITowerDefenseModule
     private const double LongestPeriod = 0.4;
     private const double AuraBeat = 0.5, FieldBeat = 0.25, TrapReach = 90.0;
     private const int TrapsPerTower = 8;
+    /// <summary>What a target beside the first one takes of a hit.</summary>
+    private const double ExtraShare = 0.5;
     /// <summary>Two towers fuse when no more than this lies between them.</summary>
     private const double FusionGap = 200.0;
     /// <summary>How much bigger a fused tower stands, and for how long its buff holds: any game is shorter.</summary>
@@ -58,7 +60,7 @@ internal sealed class TowersModule : ITowerDefenseModule
         };
         game.EnemyLeaked += _afflictions.Forget;
         game.WaveEnded += _ => { foreach (var tower in _towers) if (tower.Stats[TowerStat.Income] is > 0 and var income) Earn(tower, income); };
-        if (DemoModule.Enabled && Environment.GetEnvironmentVariable("AMBERLINE_TD_TRY") is { Length: > 0 } trials) _trials = new TowerTrials(game, this, trials);
+        if (Environment.GetEnvironmentVariable("AMBERLINE_TD_TRY") is { Length: > 0 } trials) _trials = new TowerTrials(game, this, trials);
     }
 
     public void Tick(double now)
@@ -319,7 +321,7 @@ internal sealed class TowersModule : ITowerDefenseModule
         foreach (var other in _game.Enemies.Where(other => more > 0 && other != enemy && other.Unit.Alive && InRange(tower, other) && CanStrike(tower, other)).Take(more).ToArray())
         {
             Effect(tower.Kind.Fx.GetValueOrDefault("extra"), other.Unit.Position, other.Unit);
-            Blow(tower, other, tower.Overspeed);
+            Blow(tower, other, tower.Overspeed * ExtraShare);
         }
     }
 
@@ -468,7 +470,7 @@ internal sealed class TowersModule : ITowerDefenseModule
     {
         var ultimate = tower.Kind.Ultimate;
         if (!tower.Build.AtTop) return "Il faut une branche au dernier palier";
-        if (_game.Now < tower.UltimateReady) return $"Prêt dans {Math.Ceiling(tower.UltimateReady - _game.Now)} s";
+        if (_game.Now < tower.UltimateReady) return $"Prêt dans {Math.Ceiling(tower.UltimateReady - _game.Now - 1e-6)} s";
         var seen = _game.Enemies.Where(enemy => enemy.Unit.Alive && CanStrike(tower, enemy)).ToArray();
         TowerDefenseEnemy[] struck = [];
         switch (ultimate.Target)

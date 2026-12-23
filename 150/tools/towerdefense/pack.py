@@ -81,7 +81,7 @@ LINES = {
     "range": (lambda v: "+%s de portée" % fr(v), lambda v: "Portée : %s" % fr(v)),
     "splash": (lambda v: "+%s de rayon d'explosion" % fr(v), lambda v: "Explosion : rayon de %s" % fr(v)),
     "splashShare": (lambda v: "+%s de dégâts autour de la cible" % percent(v), lambda v: "Autour de la cible : %s des dégâts" % percent(v)),
-    "targets": (lambda v: "Touche %s cible%s de plus" % (fr(v), "s" if v > 1 else ""),) * 2,
+    "targets": (lambda v: "Touche %s cible%s de plus, à 50 %% des dégâts" % (fr(v), "s" if v > 1 else ""),) * 2,
     "slow": (lambda v: "+%s de ralentissement" % percent(v), lambda v: "Ralentit de %s" % percent(v)),
     "slowTime": (lambda v: "+%s s de ralentissement" % fr(v), lambda v: "Durée du ralentissement : %s s" % fr(v)),
     "burn": (lambda v: "Brûlure par seconde : +%s des dégâts" % percent(v),) * 2,
@@ -144,7 +144,14 @@ AIMS = {
 
 
 def upgrade_text(changes):
+    """Le bonus d'une fusion : les dégâts et la cadence y sont une part de ceux de la tour."""
     return "<br>".join(LINES[k][0](v) for k, v in changes.items())
+
+
+def level_text(changes):
+    """Un palier de branche : les dégâts s'ajoutent, la cadence est une part de celle de départ."""
+    lines = {"damage": lambda v: "+%s dégâts" % fr(v), "speed": lambda v: "+%s de la cadence de départ" % percent(v)}
+    return "<br>".join(lines.get(k, LINES[k][0])(v) for k, v in changes.items())
 
 
 def fusion_cost(first, second):
@@ -276,7 +283,7 @@ def add_towers(pack, towers):
                    "Il faut une branche au dernier palier.<br><br>" + ultimate_text(t))
         for b, branch in enumerate(t["branches"]):
             for level, (name, cost, changes) in enumerate(branch["levels"]):
-                body = "%s, palier %d sur %d<br><br>%s" % (branch["name"], level + 1, len(branch["levels"]), upgrade_text(changes))
+                body = "%s, palier %d sur %d<br><br>%s" % (branch["name"], level + 1, len(branch["levels"]), level_text(changes))
                 if level == 2:
                     body += "<br><br>Ferme le palier 3 des deux autres branches."
                 pack.spell("TDTowerUp%s%d%d" % (t["id"], b, level), branch["icon"], name, "%d or" % cost, body)

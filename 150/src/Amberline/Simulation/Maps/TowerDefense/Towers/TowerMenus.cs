@@ -134,8 +134,8 @@ internal sealed class TowerMenus
             _game.Engine.Spells.SendChampionStats(hero);
             for (byte slot = 0; slot < Buttons; slot++)
             {
-                _game.Engine.Send(SpellPackets.UpgradeSpellAnswer(hero.NetId, slot, 1, 0));
-                _game.Engine.Send(SpellPackets.SetCooldown(hero.NetId, slot, 0));
+                _game.Engine.SendTo(hero, SpellPackets.UpgradeSpellAnswer(hero.NetId, slot, 1, 0));
+                _game.Engine.SendTo(hero, SpellPackets.SetCooldown(hero.NetId, slot, 0));
                 menu.Cooling[slot] = false;
             }
             menu.NamesAt = _game.Now + NamesDelay;
@@ -240,7 +240,7 @@ internal sealed class TowerMenus
 
     // ---------------------------------------------------------------- What the client shows
 
-    private void Say(Menu menu, string text) => _game.Engine.Send(DominionPackets.FloatingText(menu.Player.Champion.NetId, MessageText, 0, text));
+    private void Say(Menu menu, string text) => _game.Engine.SendTo(menu.Player.Champion, DominionPackets.FloatingText(menu.Player.Champion.NetId, MessageText, 0, text));
 
     private void Invite(Menu menu) => _game.ShowLine(LineKey + menu.Player.Index,
         menu.Chosen ? "" : $"B : choisis tes tours ({menu.Choice.Count} sur {TowerCatalog.PerGame})", only: menu.Player);
@@ -267,7 +267,7 @@ internal sealed class TowerMenus
         {
             if (!menu.Cooling[slot] || menu.Shown[slot] == Name(menu, slot)) continue;
             menu.Cooling[slot] = false;
-            _game.Engine.Send(SpellPackets.SetCooldown(hero.NetId, slot, 0));
+            _game.Engine.SendTo(hero, SpellPackets.SetCooldown(hero.NetId, slot, 0));
             menu.NamesAt = _game.Now + NamesDelay;
         }
         if (menu.NamesAt > 0) return;
@@ -276,8 +276,8 @@ internal sealed class TowerMenus
             var name = Name(menu, slot);
             if (menu.Shown[slot] == name) continue;
             menu.Shown[slot] = name;
-            _game.Engine.Send(SpellPackets.ChangeSlotSpellName(hero.NetId, slot, name, isSummoner: false));
-            if (hero.SpellSlotIcons.GetValueOrDefault(slot) != 0) _game.Engine.Send(SpellPackets.ChangeSlotSpellIcon(hero.NetId, slot, 0, false));
+            _game.Engine.SendTo(hero, SpellPackets.ChangeSlotSpellName(hero.NetId, slot, name, isSummoner: false));
+            if (hero.SpellSlotIcons.GetValueOrDefault(slot) != 0) _game.Engine.SendTo(hero, SpellPackets.ChangeSlotSpellIcon(hero.NetId, slot, 0, false));
         }
     }
 
@@ -296,7 +296,7 @@ internal sealed class TowerMenus
     {
         if (half.UltimateReady <= _game.Now) return;
         menu.Cooling[slot] = true;
-        _game.Engine.Send(SpellPackets.SetCooldown(menu.Player.Champion.NetId, slot, (float)(half.UltimateReady - _game.Now)));
+        _game.Engine.SendTo(menu.Player.Champion, SpellPackets.SetCooldown(menu.Player.Champion.NetId, slot, (float)(half.UltimateReady - _game.Now)));
     }
 
     /// <summary>The spell of a button; pack.py makes the same names.</summary>
@@ -335,12 +335,12 @@ internal sealed class TowerMenus
         for (byte slot = 0; slot < Buttons; slot++)
         {
             if (OwnSpell(hero, slot) is not { Length: > 0 } name) continue;
-            _game.Engine.Send(SpellPackets.ChangeSlotSpellName(hero.NetId, slot, name, isSummoner: false));
-            if (hero.SpellSlotIcons.TryGetValue(slot, out var icon)) _game.Engine.Send(SpellPackets.ChangeSlotSpellIcon(hero.NetId, slot, icon, false));
+            _game.Engine.SendTo(hero, SpellPackets.ChangeSlotSpellName(hero.NetId, slot, name, isSummoner: false));
+            if (hero.SpellSlotIcons.TryGetValue(slot, out var icon)) _game.Engine.SendTo(hero, SpellPackets.ChangeSlotSpellIcon(hero.NetId, slot, icon, false));
             if (hero.SpellTargetingOverrides.TryGetValue(slot, out var type))
-                _game.Engine.Send(SpellPackets.ChangeSlotSpellType(hero.NetId, slot, checked((byte)type)));
-            _game.Engine.Send(SpellPackets.UpgradeSpellAnswer(hero.NetId, slot, checked((byte)hero.SpellRanks.ElementAtOrDefault(slot)), checked((byte)hero.SkillPoints)));
-            _game.Engine.Send(SpellPackets.SetCooldown(hero.NetId, slot, (float)Math.Max(0.0, hero.SpellCooldowns.ElementAtOrDefault(slot))));
+                _game.Engine.SendTo(hero, SpellPackets.ChangeSlotSpellType(hero.NetId, slot, checked((byte)type)));
+            _game.Engine.SendTo(hero, SpellPackets.UpgradeSpellAnswer(hero.NetId, slot, checked((byte)hero.SpellRanks.ElementAtOrDefault(slot)), checked((byte)hero.SkillPoints)));
+            _game.Engine.SendTo(hero, SpellPackets.SetCooldown(hero.NetId, slot, (float)Math.Max(0.0, hero.SpellCooldowns.ElementAtOrDefault(slot))));
         }
         Invite(menu);
     }
