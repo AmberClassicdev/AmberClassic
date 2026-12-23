@@ -109,6 +109,9 @@ class Build:
             play = np.maximum(play, -d)
         play += (noise(3, N, 24) - .5) * 260
         self.play = np.maximum(play, 330 - self.dpath)
+        for stem in ("HQ_T1", "HQ_T2"):                          # place nette autour des nexus
+            a, c = self.plan["objects"][stem]
+            self.play = np.maximum(self.play, 620 - np.hypot(x - a, z - c))
         self.lights = []
         for x1, z1, r in self.plan.get("islands", []):
             self.play = np.minimum(self.play, np.hypot(x - x1, z - z1) - r + (noise(9, N, 40) - .5) * 60)

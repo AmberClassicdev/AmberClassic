@@ -1349,7 +1349,8 @@ public sealed partial class DuelSession
             // Batch 455: Dominion (map 8) raises its own start messages from the shipped trees (Announcement_OnStartGame in
             // CapturePointManager and OdinOpeningCeremony: 79 and 80 with the Map8 texts), and no shipped Dominion tree raises 78.
             // The classic schedule below therefore runs on the other maps only.
-            if (_mapId != GameMaps.CrystalScar)
+            // The tower defense mode has no minions of the map's to announce either.
+            if (_mapId != GameMaps.CrystalScar && !Amberline.Simulation.Maps.TowerDefense.TowerDefenseMode.Enabled)
             {
                 // Reconstruction: when the retail server raised OnStartGameMessage1/2 (at HUD 30 and HUD 60) is not in the
                 // shipped files (Announcements_CLASSIC.ini holds the texts and sounds only); message 2 reads "thirty seconds until

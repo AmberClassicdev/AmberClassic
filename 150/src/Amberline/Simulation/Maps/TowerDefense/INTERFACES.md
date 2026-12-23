@@ -29,6 +29,8 @@ La logique pure (chiffres, tables, équilibrage) reste dans des classes sans dé
 - **Vies, vagues, fin** : tenues par les règles, qui appellent `RaiseWaveStarted/Ended` et `RaiseGameEnded`. Tout le monde écoute `WaveStarted`, `WaveEnded`, `GameEnded`.
 - **Combat** : `EnemyKilled(ennemi, tueur)`, `EnemyLeaked(ennemi)`, `EnemyDamaged(ennemi, source, montant, Champion|Tower|Other)`.
 - **Texte à droite de l'écran** : `ShowLine(clé, titre, détail)`. Clés 0 à 9 règles, 10 à 19 tours, 20 à 29 champion. Les textes partent tels quels au client.
+- **Ligne d'état en haut de l'écran** : `ShowStatus(joueur, new PanelStatus(vague, vies, ce qui suit, secondes, bouton))`, à appeler à chaque pas ; elle ne part que si elle change. Le film décompte seul. Le bouton envoie `!wave`. Réservée aux règles.
+  Ligne envoyée au film, 128 octets au plus : `[TDA]bar|vague|vies|suite|secondes|bouton` (secondes à -1 : pas de décompte ; bouton vide : pas de bouton) ; `[TDA]bar` seul retire la ligne.
 - **Cartes à choisir** : `Ask(joueur, this, titre, 1 à 3 cartes, choix => …)` et `Withdraw`. Un seul panneau par écran : les questions des différentes parts attendent leur tour. Il faut le film du chat modifié (`150/tools/towerdefense/hud`, copie prête : `/mnt/project-files/tower-defense/champion/HudChat.gfx`, à poser dans `DATA/Menu` de la copie du client).
 - **Le reste du moteur** : `Engine` (monde, personnages, déplacement, combat, envoi de paquets, journal).
 
@@ -36,12 +38,13 @@ Les deux joueurs sont dans l'équipe `Order`, les ennemis dans `Chaos`, en coop 
 
 ## Essayer
 
-La carte fabriquée est dans les fichiers du projet : `/mnt/project-files/tower-defense/carte/Map3-cercles.zip`. La dézipper à la place de `LEVELS/Map3` dans une copie du client ET dans
+La carte fabriquée est dans les fichiers du projet : `/mnt/project-files/tower-defense/carte/Map3-cercles.zip` (aussi `Map3-vallees.zip` et `Map3-carrefour.zip`). La dézipper à la place de `LEVELS/Map3` dans une copie du client ET dans
 une copie des données du serveur (`GAME_DATA_ROOT`), puis lancer avec `--map-id 3` et `AMBERLINE_TD=1`.
 `AMBERLINE_TD_DEMO=1` ajoute une file d'ennemis sans fin et des tours simples (`Shared/DemoModule.cs`), pour travailler avant que les règles existent.
 
 ## Connu, pas encore réglé
 
-- La carte 3 joue les règles ARAM (1375 or au départ, or passif, objets de départ, pas de rappel) : à neutraliser.
+- La carte 3 joue encore une partie des règles ARAM. Réglé : or de départ (650) et or passif (0) par la carte, annonces de l'ARAM.
 - Les nexus sont vivants (PV du tutoriel) et attaquables ; leur destruction n'est pas reliée à la fin de partie.
-- Le second joueur n'est pas encore placé sur la voie de droite.
+- `ShowLine` : le client garde le premier texte d'une ligne, chaque changement est donc une nouvelle ligne et affiche « Quest Received! ». Pour ce qui change souvent, `ShowStatus`.
+- Un siège de robot ne joue pas : son champion reste sur sa voie.
