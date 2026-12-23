@@ -124,6 +124,8 @@ Chaque joueur a besoin de quatre choses :
      une nouvelle installation prend ce zip d'abord, le vérifie, l'installe et le supprime. Sinon (fichier absent ou différent), elle
      prend le téléchargement fichier par fichier de ton serveur. La case **Share the game files with players** doit rester cochée
      dans les deux cas.
+     Le zip du client, ceux des langues et celui des cartes Autumn/Winter arrivent par 4 connexions à la fois, ou une seule si le
+     serveur du fichier n'accepte pas les plages (`Range`).
 4. **Les composants Windows du jeu**. Le jeu de 2012 a besoin de DirectX (juin 2010, `d3dx9_39.dll`) et de Visual C++ 2005
    (x86), absents d'un Windows récent qui n'a jamais eu de jeu de cette époque. À la fin de l'installation, et à chaque lancement s'il
    en manque encore un, l'application du joueur télécharge chez Microsoft (download.microsoft.com, fichiers vérifiés) ce qui manque et
