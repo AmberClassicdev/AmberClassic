@@ -312,6 +312,8 @@ internal sealed class BbBuffRuntime
         // Batch 885: a rest write also lets go of what an ending buff of the unit still holds while its deactivation runs (StatusHandOverFrame).
         foreach (var handover in _handovers)
             if (ReferenceEquals(handover.Instance.Owner, unit)) handover.Carried.Remove(status);
+        foreach (var ending in _endingRenderStates)
+            if (ReferenceEquals(ending.Unit, unit)) ending.Statuses.Remove(status);
         var carried = ReleaseScriptStatus(unit, status);
         foreach (var holder in _instances.Values.Where(item => ReferenceEquals(item.Owner, unit) && unit.Buffs.Contains(item.State) &&
                      item.HeldStatuses.TryGetValue(status, out var held) && StatusActs(status, held)).ToArray())
@@ -2327,6 +2329,7 @@ internal sealed class BbBuffRuntime
     private void RunDeactivation(BbBuffInstance instance, bool expired)
     {
         var handover = BeginHandOver(instance);
+        var ending = BeginEndingRenderState(instance);
         try
         {
             if (instance.Stacks.Count == 0)
@@ -2338,6 +2341,7 @@ internal sealed class BbBuffRuntime
         finally
         {
             if (handover is not null) _handovers.Remove(handover);
+            if (ending is not null) _endingRenderStates.Remove(ending);
         }
         if (handover is not null) CompleteHandOver(handover);
         foreach (var id in instance.SupersededEffects)
@@ -2581,8 +2585,52 @@ internal sealed class BbBuffRuntime
     public void RemoveNonPersistent(Entity unit) =>
         RemoveNonPersistent(unit, _instances.Values.Where(item => ReferenceEquals(item.Owner, unit)).ToArray());
 
+    private static readonly BbSetStatus[] RenderStatuses =
+        [BbSetStatus.SetNoRender, BbSetStatus.SetForceRenderParticles, BbSetStatus.SetGhosted];
+
+    /// <summary>The render statuses a buff held when it ended, kept while its <c>OnBuffDeactivate</c> runs: that hook may kill the unit.</summary>
+    private sealed record EndingRenderState(Entity Unit, HashSet<BbSetStatus> Statuses);
+
+    private readonly List<EndingRenderState> _endingRenderStates = new();
+
+    private EndingRenderState? BeginEndingRenderState(BbBuffInstance instance)
+    {
+        var payload = instance.State.Payload;
+        if (!payload.NoRender || instance.Owner.UnitType == UnitType.Hero) return null;
+        var statuses = new HashSet<BbSetStatus> { BbSetStatus.SetNoRender };
+        if (payload.ForceRenderParticles) statuses.Add(BbSetStatus.SetForceRenderParticles);
+        if (payload.Ghosted) statuses.Add(BbSetStatus.SetGhosted);
+        var ending = new EndingRenderState(instance.Owner, statuses);
+        _endingRenderStates.Add(ending);
+        return ending;
+    }
+
+    /// <summary>
+    /// 1.0.0.150: a unit that is hidden (NoRender) when it dies stays hidden as a corpse, with its ForceRenderParticles and Ghosted bits. Its buffs
+    /// go with the death and their statuses with them, so the bits pass to the unit's script status, where a script's rest write still releases them.
+    /// Viktor's Chaos Storm is the case players saw (23 December 2026): the storm is a <c>TempMovableChar</c>, whose model is Maokai's sapling, hidden by
+    /// <c>ViktorExpirationTimer</c>, and that buff's own <c>OnBuffDeactivate</c> kills it. The buff was gone by then, so the corpse was sent with the
+    /// ActionState 7 and a sapling appeared on the champion the storm followed. Riot's servers never lift the bit on a corpse: the 13 storms of a
+    /// 1.0.0.148 replay die with 0x19007 and get no other word, and in four 1.0.0.150 replays no spawned helper's NoRender goes with its death
+    /// (Lulu's faerie, which lives again, is the only unit whose bit is lifted later).
+    /// </summary>
+    private void KeepHiddenCorpseHidden(Entity unit)
+    {
+        if (unit.Alive || unit.UnitType == UnitType.Hero) return;
+        var word = CharacterState.ActionWord(unit);
+        var statuses = new HashSet<BbSetStatus>(_endingRenderStates.Where(ending => ReferenceEquals(ending.Unit, unit)).SelectMany(ending => ending.Statuses));
+        if ((word & CharacterState.NoRenderBit) != 0) statuses.Add(BbSetStatus.SetNoRender);
+        if (!statuses.Contains(BbSetStatus.SetNoRender)) return;
+        if ((word & CharacterState.ForceRenderParticlesBit) != 0) statuses.Add(BbSetStatus.SetForceRenderParticles);
+        if ((word & CharacterState.GhostedBit) != 0) statuses.Add(BbSetStatus.SetGhosted);
+        var held = _scriptStatuses.GetValue(unit, _ => new Dictionary<BbSetStatus, bool>());
+        foreach (var status in statuses) held[status] = true;
+        RecomposeScriptStatus(unit, held);
+    }
+
     private void RemoveNonPersistent(Entity unit, BbBuffInstance[] instances)
     {
+        KeepHiddenCorpseHidden(unit);
         _retiring = unit;
         try
         {
@@ -2591,11 +2639,14 @@ internal sealed class BbBuffRuntime
                     _host.Spells.Buffs.Remove(unit, instance.State.Slot);
         }
         finally { _retiring = null; }
-        // The statuses a script set on the unit with no buff to hold them end with it (Reconstruction, see SetStatusOn).
+        // The statuses a script set on the unit with no buff to hold them end with it (Reconstruction, see SetStatusOn), but for the render bits
+        // of a hidden corpse (KeepHiddenCorpseHidden).
         if (_scriptStatuses.TryGetValue(unit, out var held) && held.Count > 0)
         {
             var before = BuffLifecycle.ControlOf(unit);
-            held.Clear();
+            var hidden = !unit.Alive && unit.UnitType != UnitType.Hero && held.ContainsKey(BbSetStatus.SetNoRender);
+            foreach (var status in held.Keys.ToArray())
+                if (!hidden || !RenderStatuses.Contains(status)) held.Remove(status);
             RecomposeScriptStatus(unit, held);
             _host.Spells.Buffs.ScriptStatusLost(unit, before.CouldMove, before.CouldAttack);
         }
