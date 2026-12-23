@@ -1,6 +1,6 @@
 -- NOT RETAIL, Reconstruction (1.0.0.150 ARAM, Proving Grounds): the 1.0.0.150 client ships CharScriptARAMOrderTurretNexus with its preload table only
 -- (turretbonushealth, turretchampiondelta, turretassistmanager, turretdamagemanager: no turretbonus). Its blocks are the 1.0.0.132 Summoner's Rift nexus turret's (CharScriptOrderTurretAngel:
--- TurretBonusHealth 125 a champion, BubbleSize 1000, the managers, dodge piercing, 20% armor penetration) without the TurretBonus
+-- TurretBonusHealth 125 a champion, BubbleSize 1000, the managers, dodge piercing, 30% armor penetration (Patches/CharScriptOrderTurretNormal.lua)) without the TurretBonus
 -- growth, which the 150 preload table leaves out.
 CharOnActivateBuildingBlocks = {
   {
@@ -74,7 +74,7 @@ CharOnActivateBuildingBlocks = {
   { Function = BBSetDodgePiercing, Params = { TargetVar = "Owner", Value = true } },
 }
 UpdateSelfBuffStatsBuildingBlocks = {
-  { Function = BBIncStat, Params = { Stat = IncPercentArmorPenetrationMod, TargetVar = "Owner", Delta = 0.2 } },
+  { Function = BBIncStat, Params = { Stat = IncPercentArmorPenetrationMod, TargetVar = "Owner", Delta = 0.3 } },
 }
 PreLoadBuildingBlocks = {
   { Function = BBPreloadSpell, Params = { Name = "turretbonushealth" } },

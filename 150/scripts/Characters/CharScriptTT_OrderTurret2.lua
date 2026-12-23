@@ -4,7 +4,7 @@
 -- CreateLevelProps gives this character to the outer lane turrets (Turret_T1_L_02, T1_R_02, T2_L_02, T2_R_02).
 -- Its blocks are those of the 1.0.0.132 Summoner's Rift lane turret with the same preload table, the inner one (CharScriptOrderTurretNormal2): Turret Idle
 -- (TurretPreBonus) for 420 s, then the TurretBonus growth for 660.1 s, TurretBonusHealth 250 a champion with an 800 stealth-revealing bubble,
--- the champion delta, assist and damage managers, dodge piercing and 20% armor penetration. The Rift's outer turret has no Turret Idle
+-- the champion delta, assist and damage managers, dodge piercing and 30% armor penetration (Patches/CharScriptOrderTurretNormal.lua). The Rift's outer turret has no Turret Idle
 -- phase (it preloads turretbonus), so its timings do not fit this table. No 1.0.0.150 file gives Map10's own figures.
 CharOnActivateBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVar = "StartDecay", DestVarTable = "NextBuffVars", SrcValue = 660.1 } },
@@ -18,7 +18,7 @@ CharOnActivateBuildingBlocks = {
   { Function = BBSetDodgePiercing, Params = { TargetVar = "Owner", Value = true } },
 }
 UpdateSelfBuffStatsBuildingBlocks = {
-  { Function = BBIncStat, Params = { Stat = IncPercentArmorPenetrationMod, TargetVar = "Owner", Delta = 0.2 } },
+  { Function = BBIncStat, Params = { Stat = IncPercentArmorPenetrationMod, TargetVar = "Owner", Delta = 0.3 } },
 }
 PreLoadBuildingBlocks = {
   { Function = BBPreloadSpell, Params = { Name = "turretprebonus" } },
