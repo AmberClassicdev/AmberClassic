@@ -531,7 +531,9 @@ internal static partial class PlayerInstallWindow
         /// </summary>
         private async Task DownloadAsync()
         {
-            if (offer is not { } listed) return;
+            // Try again asks for the list again: after a file that did not match it, the host may have made it anew, and this window's copy would fail for ever.
+            if (failure is not null && !installKept) await AskAgainAsync();
+            if (IsDisposed || offer is not { } listed) return;
             // NOT RETAIL (classic start, review round 1): an install set up before its launcher keeps the AIR and game folders its record names, read again
             // here; the download then adds the launcher only.
             var kept = installKept ? PlayerInstall.ExistingInstall(profile, pins) : null;
@@ -595,6 +597,20 @@ internal static partial class PlayerInstallWindow
             canceling = null;
             SetBusy(false);
             ShowFinished(finished);
+        }
+
+        /// <summary>The server's list, read again before a failed download goes on; when it cannot be read, the one this window has stays.</summary>
+        private async Task AskAgainAsync()
+        {
+            SetBusy(true);
+            try
+            {
+                using var client = PlayerDownload.Client(connection, out var origin);
+                if ((await AskShareAsync(client, origin, pins)).Offer is { } now) offer = now;
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            { PlayerInstall.Log(profile, "download: the server's list could not be read again: " + exception.Message); }
+            finally { if (!IsDisposed) SetBusy(false); }
         }
 
         /// <summary>A move must not stop halfway: while it runs, closing the window is a cancel (when that is still possible) or nothing.</summary>

@@ -63,7 +63,7 @@ public static class Turrets150Checks
             var turret = turrets[name];
             foreach (var buff in managed)
                 TestAssert.True(turret.Buffs.Contains(buff), $"{name} carries {buff} ({string.Join(", ", turret.Buffs)})");
-            TestAssert.Near(0.2, turret.ArmorPenetration, 1e-9, $"{name} has 20% armor penetration");
+            TestAssert.Near(0.3, turret.ArmorPenetration, 1e-9, $"{name} has 30% armor penetration");
             TestAssert.Equal(new[] { (radius, true) }, turret.Bubbles, $"{name} reveals stealth within {radius}");
         }
         foreach (var name in new[] { "Turret_OrderTurretShrine", "Turret_ChaosTurretShrine" })

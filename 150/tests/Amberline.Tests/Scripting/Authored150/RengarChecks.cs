@@ -242,11 +242,38 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.True(HasBuff150(annie, "RengarRTrack"), "Annie is tracked");
         Drops150(match, annie, 2.0);
         TestAssert.True(rengar.Mana >= 2.0, "Ferocity builds: " + rengar.Mana);
-        rengar.SpellCooldowns[0] = 0.0;
-        TestAssert.True(Cast150(match, rengar, 0, rengar.Position), "Savagery");
+        rengar.SpellCooldowns[1] = 0.0;
+        TestAssert.True(Cast150(match, rengar, 1, rengar.Position), "Battle Roar");
         match.Runtime.Tick(0.1);
-        TestAssert.False(HasBuff150(rengar, "RengarR"), "an ability ends the hunt");
+        TestAssert.False(HasBuff150(rengar, "RengarR"), "Battle Roar ends the hunt");
         TestAssert.True(rengar.ScriptFades.Count == 1 && rengar.ScriptFades[0].Item2 >= 1.0f, "the end gives the opacity back (1 over 0.5 s replaces the layers)");
+    }
+
+    // Riot (1.0.0.151 replays): RengarR stayed on after 12 Savagery casts in the stealth, until the attack was launched or the leap began
+    // (up to 1.1 s later); Battle Roar (3) and Bola Strike (1) took it away in their own frame.
+    [Check("scripting.authored150-rengar-savagery-keeps-the-hunt-until-the-attack")]
+    public static void RengarHuntEnds()
+    {
+        foreach (var slot in new[] { 0, 1, 2 })
+        {
+            using var match = new Match("Rengar", Team.Order, enemyChampion: "Annie");
+            var rengar = match.Hero(0);
+            var annie = match.Hero(1);
+            annie.Position = new Position2(rengar.Position.X + 700.0, rengar.Position.Z);
+            RealHealth150(match, annie);
+            TestAssert.True(Cast150(match, rengar, 3, rengar.Position), "Thrill of the Hunt is cast");
+            for (var i = 0; i < 39; i++) match.Runtime.Tick(1.0 / 30.0);
+            TestAssert.True(HasBuff150(rengar, "RengarR"), "stealthed");
+            rengar.Mana = 0.0;
+            TestAssert.True(Cast150(match, rengar, slot, annie.Position, slot == 2 ? annie : null), $"slot {slot} is cast");
+            for (var i = 0; i < 30; i++) match.Runtime.Tick(1.0 / 30.0);
+            TestAssert.Equal(slot == 0, HasBuff150(rengar, "RengarR"), $"still stealthed a second after slot {slot}");
+            if (slot != 0) continue;
+            annie.Position = new Position2(rengar.Position.X + 150.0, rengar.Position.Z);
+            Attack150(match, 0, annie);
+            for (var i = 0; i < 30; i++) match.Runtime.Tick(1.0 / 30.0);
+            TestAssert.False(HasBuff150(rengar, "RengarR"), "the attack ends the hunt");
+        }
     }
 
     [Check("scripting.authored150-rengar-leaps-from-stealth-at-his-target")]
@@ -264,6 +291,7 @@ public static partial class ChampionLiveRegressionChecks
         match.Clear();
         for (var i = 0; i < 15 && !leapt; i++) { match.Runtime.Tick(1.0 / 30.0); leapt = HasBuff150(rengar, "RengarNewPassiveBuffDash"); }
         TestAssert.True(leapt, "he leaps");
+        TestAssert.False(HasBuff150(rengar, "RengarR"), "the hunt ends as the leap begins (Riot), not at the landing");
         var leap = string.Join("\n", Steps150(match, 0.3));
         TestAssert.True(leap.Contains("PlayAnimation") && leap.Contains("Spell5"), "the leap plays Spell5 with its playback time:\n" + leap);
         Drops150(match, annie, 0.6);

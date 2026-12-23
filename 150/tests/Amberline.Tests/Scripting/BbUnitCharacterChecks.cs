@@ -85,9 +85,9 @@ public static class BbUnitCharacterChecks
         match.Advance(0.5);
         NoFailures(module);
         TestAssert.Near(2500.0, turret.MaxHealth, 1e-6, "the one-shot health holds");
-        // The character's own UpdateSelfBuffStats sample (BBIncStat IncPercentArmorPenetrationMod 0.2), which the
+        // The character's own UpdateSelfBuffStats sample (BBIncStat IncPercentArmorPenetrationMod, 0.3 in 1.0.0.150), which the
         // non-hero stat write-back copies onto the entity field every unit's mitigation reads.
-        TestAssert.Near(0.2, turret.ArmorPenetrationPercent, 1e-6, "UpdateSelfBuffStats' armor penetration lands on the unit");
+        TestAssert.Near(0.3, turret.ArmorPenetrationPercent, 1e-6, "UpdateSelfBuffStats' armor penetration lands on the unit");
         TestAssert.True(module.Bound.Any(pair => ReferenceEquals(pair.Unit, turret)), "the poll owns the unit");
     }
 
