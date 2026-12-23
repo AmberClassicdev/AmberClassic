@@ -901,7 +901,14 @@ public sealed partial class LevelScriptHost : IEndOfGameScript
         // Batch 477: GetHQ answers the team's nexus by team, as EndOfGame.luaobj reads it (orderHQ = GetHQ(TEAM_ORDER), chaosHQ =
         // GetHQ(TEAM_CHAOS), each frozen by SetInvulnerable, SetTargetable and SetBuildingHealthRegenEnabled). The Summoner's Rift
         // nexuses are HQ_T1 (Order) and HQ_T2 (Chaos); the Crystal Scar's are its two Odin crystals, which no name lookup finds.
-        _state.Register("GetHQ", (_, args) => new[] { StructureOf(FindNexus(ScriptTeamIdToTeam(Number(args, 0)))) });
+        // The answer for a team without an HQ is the Nil object (the client's body, 0x8ebb90). Map3's HandleDestroyedObject asks
+        // GetHQ(Team) in the tutorial (pc 0063-0065), and no shipped script sets that global. The client's binding refuses a nil team
+        // ("bad argument", 0x460b90), which would end the handler there; here it answers Nil, so the handler goes on. What is left of it
+        // only sets the barracks' wave bonuses, and the tutorial plays no waves.
+        _state.Register("GetHQ", (_, args) => new[]
+        {
+            StructureOf(Number(args, 0) is var team && team is 100.0 or 200.0 ? FindNexus(ScriptTeamIdToTeam(team)) : null),
+        });
         _state.Register("GetTurret", (_, args) => new[]
         {
             StructureOf(FindEntity(TurretName(ScriptTeamIdToTeam(Number(args, 0)),

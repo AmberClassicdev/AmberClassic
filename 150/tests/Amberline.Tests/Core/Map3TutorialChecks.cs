@@ -149,6 +149,40 @@ public static class Map3TutorialChecks
     }
 
     /// <summary>
+    /// The Chaos inhibitor's fall in the Basic Tutorial: Map3's HandleDestroyedObject asks GetHQ(Team) there, with a global no shipped script
+    /// sets. The handler runs to its end, arms the inhibitor's return once and leaves both HQs as they were (EventInhibitorDisabled
+    /// opens the Chaos one).
+    /// </summary>
+    [Check("map3.tutorial-inhibitor-fall-raises-nothing")]
+    public static void TheTutorialInhibitorFallRaisesNothing()
+    {
+        var map3 = GameDataPaths.Default.ForMap(GameMaps.Tutorial);
+        var layout = MapLayout.For(map3);
+        var world = new WorldState();
+        uint next = 1;
+        var inhibitors = layout.Inhibitors.Select(row => world.Register(
+            new Entity(next++, EntityKind.Inhibitor, UnitType.Structure, row.Team, row.Position) { Name = row.Name })).ToArray();
+        var nexuses = layout.Nexuses.Select(row => world.Register(
+            new Entity(next++, EntityKind.Nexus, UnitType.Structure, row.Team, row.Position) { Name = row.Name, Protected = true })).ToArray();
+        var errors = new List<string>();
+        var returns = new List<(Entity Inhibitor, double Seconds)>();
+        var host = new LevelScriptHost(world, new AiScriptCatalog(map3))
+        {
+            OnError = failure => errors.Add(failure.Hook + ": " + failure.Message),
+            DisableMinionSpawn = (inhibitor, seconds) => returns.Add((inhibitor, seconds)),
+        };
+        host.OnLevelInit(0.0);
+        errors.Clear();
+        var bonuses = host.Number("BonusesCounter", 0.0);
+        var fallen = inhibitors.Single(inhibitor => inhibitor.Team == Team.Chaos);
+        host.OnBarracksFell(fallen);
+        TestAssert.Equal("", string.Join("; ", errors), "HandleDestroyedObject raises nothing in the tutorial");
+        TestAssert.Near(bonuses + 1.0, host.Number("BonusesCounter", 0.0), 1e-9, "and runs to its end");
+        TestAssert.True(returns.Count == 1 && ReferenceEquals(fallen, returns[0].Inhibitor), "the inhibitor's return is armed once");
+        TestAssert.True(nexuses.Length == 2 && nexuses.All(nexus => nexus.Protected), "GetHQ(Team) names no HQ: both stay as they were");
+    }
+
+    /// <summary>
     /// Batch 580: the whole Basic Tutorial, headless. The tool's stand-in player answers each lesson with the client's own packets (the
     /// summoner Heal, Volley, Recall, the shop's 0x60 and 0x87, the camera's 0x30), the ally charges the enemy turret and Master Yi the player
     /// (LevelScriptHost.DirectTutorialBots), and the match ends in Order's victory with the script's last lessons played over the ceremony.
