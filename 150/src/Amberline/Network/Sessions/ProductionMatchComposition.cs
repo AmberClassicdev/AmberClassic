@@ -1024,6 +1024,11 @@ internal static class ProductionMatchComposition
                 packet => delivery.Enqueue(packet, global: true), sessionLog)
             {
                 Spells = spells,
+                SendTo = (champion, packet) =>
+                {
+                    if (session.Participants.FirstOrDefault(seat => ReferenceEquals(seat.Hero, champion)) is { IsBot: false } seat)
+                        delivery.EnqueueForObserver(seat.PlayerId, packet, global: true);
+                },
                 PanelLine = (champion, line) =>
                 {
                     if (session.Participants.FirstOrDefault(seat => ReferenceEquals(seat.Hero, champion)) is { } seat)

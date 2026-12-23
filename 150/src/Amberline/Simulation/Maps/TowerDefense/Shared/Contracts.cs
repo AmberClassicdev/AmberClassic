@@ -66,7 +66,7 @@ public interface ITowerDefenseGame
     void Give(TowerDefensePlayer player, double amount, Entity? from = null);
 
     /// <summary>The lines at the right of the screen (wave, lives…). A key keeps its line; an empty title removes it.</summary>
-    void ShowLine(int key, string title, string detail = "");
+    void ShowLine(int key, string title, string detail = "", TowerDefensePlayer? only = null);
 
     /// <summary>
     /// The one line that stays at the top of a player's screen (wave, lives, countdown). To call at every tick: it is sent only when it
@@ -108,6 +108,8 @@ public sealed record TowerDefenseEngine(WorldState World, BbUnitCharacterModule 
 {
     /// <summary>One line for the card panel of a champion's own client (150/tools/towerdefense/hud), 128 bytes of UTF-8 at most. Modules use <see cref="ITowerDefenseGame.Ask"/>.</summary>
     public Action<Entity, string>? PanelLine { get; init; }
+    /// <summary>A packet for a champion's own client alone.</summary>
+    public required Action<Entity, PlaintextPacket> SendTo { get; init; }
     /// <summary>Other "!…" lines typed by a champion's player: true when a module took the line, which then stays out of the chat.</summary>
     public event Func<Entity, string, bool>? PanelHeard;
     internal bool Hear(Entity champion, string line) =>
