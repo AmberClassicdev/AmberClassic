@@ -5999,7 +5999,7 @@ public sealed partial class UtilityBrain : IBrain
         return CampDamage(o, camp) <= me.Health + potion - me.MaxHealth / 6.0;
     }
 
-    private double _nextGankLook = -100, _preySeen = -100;
+    private double _nextGankLook = -100, _nextGankCall = -100, _preySeen = -100;
     private bool _ownGank;
 
     /// <summary>On Summoner's Rift a jungler with a team mind weighs a gank against its camps (<see cref="BotTuning.Ganks"/>).</summary>
@@ -6230,6 +6230,14 @@ public sealed partial class UtilityBrain : IBrain
         // "favourable" is the damage plan (PlanOn: a kill, or a trade that pays, not outnumbered), not Sundial's health x level sum; not
         // during the first full clear unless ganking; the Rift only, as Sundial.
         var ganking = o.Time < _gankUntil;
+        // 1.0.0.150 (23 December 2026): the lane is told again as long as the gank lasts. The first word ended with the walk's estimate, and the laner
+        // struck half as hard as a player's laner does.
+        if (ganking && Ganks(o) && o.Time >= _nextGankCall)
+        {
+            _nextGankCall = o.Time + 0.5;
+            if (o.Enemies.Where(e => !e.Dead && Distance(e.Position, _gankPoint) < GankFollow).OrderBy(e => Distance(e.Position, _gankPoint)).FirstOrDefault() is { } hunted)
+                _events.Add(new TeamEvent("gank", 0, hunted.Id, hunted.Position, o.Time, o.Time + 2.0));
+        }
         if (o.Lanes.Count == 3 && !Tt(o) && !active && (ganking ? hp >= 0.45 : hp >= 0.55 && FullClearCamp(o) is null) &&
             !UnderEnemyTurret(o, me.Position, 300.0 - TurretMargin) && JungleFight(o, ganking) is { } rival)
         {
