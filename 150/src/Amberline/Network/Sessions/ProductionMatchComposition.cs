@@ -849,7 +849,8 @@ internal static class ProductionMatchComposition
         // DIAGNOSTICS: tool-only (Amberline.Tools match). Retail runs the bot scripts only on bot seats;
         // a headless match runs them on all ten connected seats (see BotController.Controls and
         // DuelSession.AfkTrackingDisabled).
-        session.AfkTrackingDisabled = botsControlAllSeats;
+        session.AfkTrackingDisabled = botsControlAllSeats ||
+            Amberline.Simulation.Maps.TowerDefense.TowerDefenseMode.Enabled;      // its player may well stand still and let the towers work
         var bots = new BotController(world, movement, combat, spells, shopModel, catalog,
             heroOrders, waves, effects, session.Participants, HeroOrderVisible, rng,
             controlsAllSeats: botsControlAllSeats, data: data);
