@@ -77,5 +77,8 @@
     <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
     <!-- NOT RETAIL: the scripts written for Amberline (150/scripts), copied beside the binaries as authored-scripts (GameDataPaths). -->
     <None Include="..\..\scripts\**\*.lua" LinkBase="authored-scripts" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- NOT RETAIL, personal project: the tower defense's towers, read by the server here and by 150/tools/towerdefense/pack.py for the client. -->
+    <EmbeddedResource Include="Simulation\Maps\TowerDefense\Towers\towers.json" LogicalName="TowerDefense.towers.json" />
+    <EmbeddedResource Include="Simulation\Maps\TowerDefense\Towers\fusions.json" LogicalName="TowerDefense.fusions.json" />
   </ItemGroup>
 </Project>

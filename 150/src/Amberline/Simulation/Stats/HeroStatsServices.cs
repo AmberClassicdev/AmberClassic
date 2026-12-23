@@ -206,6 +206,7 @@ public sealed class HeroStatsService
         if (CastGateOpen is { } castGateOpen)
             for (var slot = 0; slot < 4; slot++)
                 if (!castGateOpen(hero, slot)) castBits1 &= ~(1u << slot);
+        if (hero.SpellSlotsLent) castBits1 |= 0xFu;
 
         var targetable = TargetableOf(hero);
 
@@ -229,7 +230,7 @@ public sealed class HeroStatsService
         // costs it was priced with until then (Entity.HeldManaCosts), whatever the cast's hooks changed at the press.
         if (hero.HeldManaCosts is { } held)
             for (var slot = 0; slot < costs.Length && slot < held.Count; slot++) costs[slot] = held[slot];
-        if (hero.UnlimitedResource) Array.Fill(costs, 0.0);
+        if (hero.UnlimitedResource || hero.SpellSlotsLent) Array.Fill(costs, 0.0);
 
         return new HeroStatsReplicationSnapshot(
             hero.NetId, effective, baseStats.AttackDamage,
