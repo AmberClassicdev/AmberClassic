@@ -109,6 +109,8 @@ public sealed record BotTuning
     public bool Breaches { get; init; } = true;
     /// <summary>1.0.0.150 (owner, 22 December 2026: "even 37 minutes is long"): on the Rift a won fight is used, by Baron, by the base, by all who live (TeamMind.Rout).</summary>
     public bool Closes { get; init; } = true;
+    /// <summary>1.0.0.150 (23 December 2026): the same for a team of three on the Twisted Treeline, where it has its own numbers (TeamMind.Treeline.cs).</summary>
+    public bool TreelineWins { get; init; } = true;
     /// <summary>
     /// 1.0.0.150 (22 December 2026): the team's lines on a fight (<see cref="Brains.TeamMind"/>), in heroes' worth it expects to win by. It goes
     /// in at <see cref="TeamEngage"/> and stays in down to <see cref="TeamKeep"/>; it leaves at <see cref="TeamLeave"/> and keeps leaving up to
@@ -189,7 +191,22 @@ public sealed record BotTuning
     public static string ModeOf(int map, bool aram) => aram ? "aram" : map switch { 10 => "treeline", 4 => "oldtreeline", 8 => "dominion", _ => "rift" };
 
     /// <summary>What a built-in profile changes in one mode ("hard@aram"), on top of the profile.</summary>
-    private static readonly Dictionary<string, Func<BotTuning, BotTuning>> ModeChanges = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, Func<BotTuning, BotTuning>> ModeChanges = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["hard@treeline"] = Bolder,
+        ["hard@oldtreeline"] = Bolder,
+    };
+
+    /// <summary>
+    /// 1.0.0.150 (23 December 2026): three a side on the Twisted Treeline. One of its bots died 0.08 times a minute, a player in Riot's games there 0.12 to
+    /// 0.32 times: nearly every fight was left before anyone fell, and with nobody short of a hero no turret did. It goes into an even fight, stays in
+    /// longer and walks farther to one.
+    /// </summary>
+    private static BotTuning Bolder(BotTuning tuning) => tuning with
+    {
+        TeamEngage = 0.0, TeamKeep = -0.5, TeamLeave = -0.8, TeamStay = -0.5, TeamJoin = 9.0, TeamSpent = 0.2,
+        AllinHealthFloor = 0.12, RetreatLow = 0.12, OutnumberedHealth = 0.35, ThreatHealth = 0.25, FightReach = 1100.0, FightOdds = 1.7,
+    };
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
 

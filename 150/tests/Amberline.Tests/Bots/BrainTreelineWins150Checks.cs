@@ -1,0 +1,104 @@
+using Amberline.Core;
+using Amberline.Simulation.Bots.Brains;
+
+namespace Amberline.Tests.Bots;
+
+/// <summary>1.0.0.150 (23 December 2026): what a team of three does with a won fight on the Twisted Treeline (BotTuning.TreelineWins).</summary>
+public static partial class BrainChecks
+{
+    private static readonly BotTuning Lingers = BotTuning.Normal with { TreelineWins = false };
+
+    /// <summary>
+    /// Two lanes 6000 apart, a turret of theirs at 7000 on each and three healthy ones of ours at <paramref name="x"/> between them; <paramref name="dead"/> of
+    /// their three dead, the first of them back in <paramref name="back"/> seconds.
+    /// </summary>
+    private static Observation Three(int dead, double x = 5000, double back = 30.0, double top = 1300, double bottom = 1300)
+    {
+        var o = Rift(hp: 1.0, at: x);
+        o.Map = GameMaps.TwistedTreeline2012;
+        o.Time = 1500.0;
+        o.Lanes.Clear();
+        o.SideLanes[0] = [new(0, 3000), new(10000, 3000)];
+        o.SideLanes[2] = [new(0, -3000), new(10000, -3000)];
+        o.Self.Unit.Position = new Position2(x, 0);
+        o.Allies.Add(Ally(2, x, 100));
+        o.Allies.Add(Ally(3, x, -100));
+        foreach (var u in o.Allies.Append(o.Self.Unit)) (u.AttackDamage, u.MoveSpeed, u.Health, u.MaxHealth) = (220, 340, 4000, 4000);
+        foreach (var (id, lane, z, health) in new[] { (901u, 0, 3000.0, top), (902u, 2, -3000.0, bottom) })
+        {
+            var turret = Turret(id, Team.Chaos, 7000);
+            (turret.Position, turret.RoleLane, turret.Visible, turret.Health) = (new Position2(7000, z), lane, true, health);
+            o.Structures.Add(turret);
+        }
+        for (var i = 0; i < dead; i++)
+        {
+            o.DeadEnemies.Add((uint)(77 + i));
+            o.EnemyRespawns[(uint)(77 + i)] = back + i;
+        }
+        o.EnemiesDead = dead;
+        return o;
+    }
+
+    [Check("brain.150-a-team-of-three-knows-a-won-fight")]
+    public static void ATeamOfThreeKnowsAWonFight()
+    {
+        TestAssert.True(Weighed(Three(2), BotTuning.Normal).Rout, "three against one");
+        TestAssert.False(Weighed(Three(1), BotTuning.Normal).Rout, "three against two is no rout");
+        TestAssert.False(Weighed(Three(0), BotTuning.Normal).Rout, "nor is an even fight");
+        TestAssert.False(Weighed(Three(2), Lingers).Rout, "not without the rule");
+        var two = Three(2);
+        two.Allies[0].Dead = true;
+        TestAssert.True(Weighed(two, BotTuning.Normal).Rout, "two against one is");
+    }
+
+    [Check("brain.150-three-do-not-shop-in-a-won-fight")]
+    public static void ThreeDoNotShopInAWonFight()
+    {
+        static string After(BotTuning tuning)
+        {
+            var o = Three(2, 3200);
+            o.Shop = new FakeShop { Recommended = [3157, 3135] };
+            o.Self.Gold = 5000;
+            o.Mind = Weighed(o, tuning);
+            var brain = new UtilityBrain(0, NoHand with { TreelineWins = tuning.TreelineWins });
+            Run(brain, o);
+            return brain.Task;
+        }
+        TestAssert.True(After(BotTuning.Normal) is not ("recall" or "to-recall"), "it goes on with its team");
+        TestAssert.Equal("recall", After(Lingers), "without the rule it goes home to spend its gold");
+    }
+
+    [Check("brain.150-three-take-what-falls-in-the-window")]
+    public static void ThreeTakeWhatFallsInTheWindow()
+    {
+        // With one of theirs dead it is on its way to the bottom turret. That one takes longer than he is away, the top one does not.
+        static uint Then(BotTuning tuning)
+        {
+            var before = Three(0);
+            before.Time -= 1.5;
+            before.Enemies.Add(Hero(77, 9900, health: 600));
+            var mind = Weighed(before, tuning);
+            mind.See(Three(1, back: 60.0, top: 9000, bottom: 1300));
+            TestAssert.Equal(902u, mind.OrdersOf(Me).Target, "first the bottom one");
+            var o = Three(1, back: 23.0, top: 1600, bottom: 2100);
+            o.Time += 1.5;
+            mind.See(o);
+            TestAssert.True(mind.Window is > 21.0 and < 25.0, $"he is back in {mind.Window:0} s");
+            return mind.OrdersOf(Me).Target;
+        }
+        TestAssert.Equal(901u, Then(BotTuning.Normal), "the one that falls in time");
+        TestAssert.Equal(902u, Then(Lingers), "without the rule it keeps to the one that does not");
+    }
+
+    [Check("brain.150-a-team-of-three-is-bolder")]
+    public static void ATeamOfThreeIsBolder()
+    {
+        var set = BotTuning.Load(null);
+        foreach (var mode in new[] { "treeline", "oldtreeline" })
+        {
+            TestAssert.True(set["hard", mode].TeamLeave < BotTuning.Hard.TeamLeave && set["hard", mode].RetreatLow < BotTuning.Hard.RetreatLow, $"it stays in a fight longer ({mode})");
+            TestAssert.Equal(BotTuning.Normal, set["normal", mode], $"the other profiles play as they do elsewhere ({mode})");
+        }
+        foreach (var mode in new[] { "rift", "aram", "dominion" }) TestAssert.Equal(BotTuning.Hard, set["hard", mode], $"nothing changes in {mode}");
+    }
+}

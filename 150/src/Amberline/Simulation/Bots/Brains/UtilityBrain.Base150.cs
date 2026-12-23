@@ -35,7 +35,7 @@ public sealed partial class UtilityBrain
     /// its health; then the turret takes the next one.
     /// </summary>
     private bool Storms(Observation o) => Minded(o) && o.Mind!.Closes && _errand is { Kind: TeamMind.Errand.Press, Bare: true } && o.Self.Unit.HealthFraction >= 0.45 &&
-        o.Structures.FirstOrDefault(s => s.Id == _errand.Target) is { Dead: false } s && Distance(s.Position, o.Self.Unit.Position) < 1500.0 && Company(o, s) >= 3;
+        o.Structures.FirstOrDefault(s => s.Id == _errand.Target) is { Dead: false } s && Distance(s.Position, o.Self.Unit.Position) < 1500.0 && Company(o, s) >= Math.Min(3, o.Lanes.Count);
 
     /// <summary>A minion of the waves it is there for: its lane's, and within the enemy base, where the three lanes meet, any.</summary>
     private bool Waves(Observation o, UnitView m) => m.Lane == o.LaneId || _breach is not null && m.Kind == UnitKind.Minion;
