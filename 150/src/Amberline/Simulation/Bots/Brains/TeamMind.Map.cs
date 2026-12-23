@@ -489,7 +489,7 @@ public sealed partial class TeamMind
     private double Press(Observation o, List<UnitView> fit, List<LaneNow> lanes, Dictionary<uint, Orders> orders, HashSet<uint> free, out Action? apply)
     {
         apply = null;
-        var baron = Empowered(o.Self.Buffs) || o.Allies.Any(a => !a.Dead && Empowered(a.Buffs));
+        var baron = Emboldened(o);
         UnitView? best = null;
         var bestLane = -1;
         var bestScore = 0.0;
@@ -648,13 +648,19 @@ public sealed partial class TeamMind
         side.Lane != lane;
 
     /// <summary>
-    /// The nexus's turrets wait for a man more or Baron while a turret of another lane stands: five defend them, and a team that went in on even terms came
+    /// The nexus's turrets wait for a man more while a turret of another lane stands: five defend them, and a team that went in on even terms came
     /// out of it with nothing 96 times of 100. In 42 Riot games two or three of those six turrets were down when the first inhibitor fell; here, mostly none.
     /// The inhibitor itself does not wait: its strong minions are what opens the rest. With it kept back too, the team lost ten games of 16.
     /// </summary>
     private bool Later(Observation o, UnitView s, List<LaneNow> lanes) => _tuning.Widens && _steady && Lead <= 0 && s.RoleLane < 0 &&
-        !Empowered(o.Self.Buffs) && !o.Allies.Any(a => !a.Dead && Empowered(a.Buffs)) &&
+        !Emboldened(o) &&
         lanes.Any(l => l.Next is { Kind: UnitKind.Turret, RoleLane: >= 0 });
+
+    /// <summary>
+    /// The team asks less of a siege for the Baron or boss buff it has. Not on the Rift after the lane phase (BotTuning.Emboldens): what the buff gives is in the
+    /// heroes' own damage already, and Judge weighs it there.
+    /// </summary>
+    private bool Emboldened(Observation o) => (!Closes || _three || _tuning.Emboldens) && (Empowered(o.Self.Buffs) || o.Allies.Any(a => !a.Dead && Empowered(a.Buffs)));
 
     /// <summary>The structure gone for is the nexus, and it falls first whoever comes.</summary>
     private bool _ending;

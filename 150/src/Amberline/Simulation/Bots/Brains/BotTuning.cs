@@ -137,6 +137,11 @@ public sealed record BotTuning
     /// about four turrets. With this the 16 games last 27.5 minutes instead of 32.2.
     /// </summary>
     public bool Widens { get; init; } = true;
+    /// <summary>
+    /// 1.0.0.150 (23 December 2026): on the Rift a team with Baron goes for structures it would otherwise leave (TeamMind.Emboldened). Off: it spent the buff on
+    /// the way from one siege it could not hold to the next.
+    /// </summary>
+    public bool Emboldens { get; init; }
     /// <summary>1.0.0.150 (23 December 2026): the same for a team of three on the Twisted Treeline, where it has its own numbers (TeamMind.Treeline.cs).</summary>
     public bool TreelineWins { get; init; } = true;
     /// <summary>
