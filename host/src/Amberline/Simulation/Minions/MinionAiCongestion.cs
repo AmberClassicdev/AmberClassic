@@ -153,6 +153,7 @@ public sealed partial class MinionAiSystem
         if (_packets.IsReferenceReady(minion))
             _packets.SendWaypoints(minion, stored, _world.Clock.SyncId(), reason);
         Anchor(minion, stored);
+        if (reason.StartsWith("overlap-declip", StringComparison.Ordinal)) _overlapEscape[minion.NetId] = minion.AnchorPath;
     }
 
     private void ClearMovement(Entity minion, string reason)
