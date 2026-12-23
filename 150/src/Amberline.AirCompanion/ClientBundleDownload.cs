@@ -10,8 +10,9 @@ namespace Amberline.AirCompanion;
 /// published client bundle (one zip, <see cref="ClientZip"/>) instead of the host's <c>/files</c> list, which fetches tens of thousands of small files
 /// a few at a time from the host's own connection. The bundle's address, size and SHA-256 are pinned per patch line (<see cref="LineSource"/>, in the
 /// line's <c>ClientBundleDownload.Line.cs</c>); a line without one keeps the file-by-file download alone. The zip goes to the player's own folder as
-/// <c>.part</c>, continues with a range where it stopped (a Cancel, a dropped connection), and keeps its name only once its size and SHA-256 match the
-/// pin. The install then takes it as a zip the player chose (<see cref="PlayerInstall.InstallFromZip"/>), and the zip is deleted after the install.
+/// <c>.part</c>, over four connections at once (<c>ClientBundleDownload.Pieces.cs</c>) or one when the server sends no ranges, continues where it
+/// stopped (a Cancel, a dropped connection), and keeps its name only once its size and SHA-256 match the pin. The install then takes it as a zip the
+/// player chose (<see cref="PlayerInstall.InstallFromZip"/>), and the zip is deleted after the install.
 /// Any failure of the download falls back to the host's file-by-file download (the setup window decides).
 /// </summary>
 internal static partial class ClientBundleDownload
@@ -66,12 +67,13 @@ internal static partial class ClientBundleDownload
 
     /// <summary>
     /// Downloads the bundle to <paramref name="target"/> and returns it once its size and SHA-256 match <paramref name="source"/>. A complete copy already
-    /// there is kept; a <c>.part</c> continues with a range. A continued copy that does not match is fetched once more from its first byte (the file on the
+    /// there is kept; a <c>.part</c> continues. A file larger than one <paramref name="piece"/> comes over several connections, unless the server ignores
+    /// ranges. A copy put together from several requests that does not match is fetched once more from its first byte, in one request (the file on the
     /// server may have changed in between). Cancel keeps the <c>.part</c>. A copy that still does not match, or a refusal of the server, throws: the caller
     /// falls back to the host's download.
     /// </summary>
     internal static async Task<string> DownloadAsync(HttpClient client, Source source, string target, IProgress<InstallProgress>? progress,
-        CancellationToken cancel)
+        CancellationToken cancel, long piece = PieceSize)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         if (File.Exists(target))
@@ -81,11 +83,29 @@ internal static partial class ClientBundleDownload
         }
         var part = target + ".part";
         var meter = new Meter(progress, source.Size, source.Address.Host, source.Name);
-        var whole = false;
+        for (var again = false; ; again = true)
+        {
+            var several = !again && source.Size > piece && await FetchPiecesAsync(client, source, part, piece, meter, cancel);
+            if (!several) several = await FetchWholeAsync(client, source, part, meter, cancel);
+            if (Matches(part, source, progress, cancel))
+            {
+                File.Move(part, target, overwrite: true);
+                DeleteMap(part);
+                return target;
+            }
+            File.Delete(part);
+            DeleteMap(part);
+            if (!several || again) throw new InvalidDataException($"The client bundle from {source.Address.Host} does not match its pinned SHA-256.");
+        }
+    }
+
+    /// <summary>The <c>.part</c> over one connection, from its end; true when it was put together from more than one request.</summary>
+    private static async Task<bool> FetchWholeAsync(HttpClient client, Source source, string part, Meter meter, CancellationToken cancel)
+    {
         for (var attempt = 1; ; attempt++)
         {
             var have = File.Exists(part) ? new FileInfo(part).Length : 0;
-            if (have > source.Size || whole && have > 0)
+            if (have > source.Size)
             {
                 File.Delete(part);
                 have = 0;
@@ -100,11 +120,9 @@ internal static partial class ClientBundleDownload
                     if (resumed) request.Headers.Range = new RangeHeaderValue(have, null);
                     using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancel);
                     var partial = resumed && response.StatusCode == HttpStatusCode.PartialContent && response.Content.Headers.ContentRange?.From == have;
-                    if (!partial && response.StatusCode != HttpStatusCode.OK)
-                        throw new HttpRequestException($"{source.Address.Host} answered HTTP {(int)response.StatusCode} for the client bundle.", null, response.StatusCode);
+                    if (!partial && response.StatusCode != HttpStatusCode.OK) throw Refusal(source, response);
                     if (!partial) meter.Set(have = 0);
-                    if (response.Content.Headers.ContentLength is { } length && have + length != source.Size)
-                        throw new InvalidDataException($"{source.Address.Host} sends a client bundle of {have + length} bytes; the pinned one has {source.Size}.");
+                    if (response.Content.Headers.ContentLength is { } length && have + length != source.Size) throw OtherSize(source, have + length);
                     await using var file = new FileStream(part, partial ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16);
                     await using var stream = await response.Content.ReadAsStreamAsync(cancel);
                     using var stalled = CancellationTokenSource.CreateLinkedTokenSource(cancel);
@@ -119,33 +137,33 @@ internal static partial class ClientBundleDownload
                         meter.Set(have += read);
                     }
                     if (have != source.Size) throw new IOException("The download of the client bundle ended early.");
+                    resumed = partial;
                 }
+                return resumed;
             }
-            catch (Exception exception) when (!cancel.IsCancellationRequested && attempt < Attempts && exception is IOException or OperationCanceledException or
-                HttpRequestException { StatusCode: null or HttpStatusCode.TooManyRequests or >= HttpStatusCode.InternalServerError })
+            catch (Exception exception) when (!cancel.IsCancellationRequested && attempt < Attempts && Passing(exception))
             {
-                await Task.Delay(TimeSpan.FromSeconds(Math.Min(30, 1 << attempt)), cancel);
-                continue;
+                await Task.Delay(Pause(attempt), cancel);
             }
-            if (Matches(part, source, progress, cancel))
-            {
-                File.Move(part, target, overwrite: true);
-                return target;
-            }
-            File.Delete(part);
-            if (resumed && !whole)
-            {
-                whole = true;
-                continue;
-            }
-            throw new InvalidDataException($"The client bundle from {source.Address.Host} does not match its pinned SHA-256.");
         }
     }
+
+    /// <summary>Whether a failed request is worth another try: a dropped or stalled connection, a busy or failing server.</summary>
+    private static bool Passing(Exception exception) => exception is IOException or OperationCanceledException or
+        HttpRequestException { StatusCode: null or HttpStatusCode.TooManyRequests or >= HttpStatusCode.InternalServerError };
+
+    private static TimeSpan Pause(int attempt) => TimeSpan.FromSeconds(Math.Min(30, 1 << attempt));
+
+    private static HttpRequestException Refusal(Source source, HttpResponseMessage response) =>
+        new($"{source.Address.Host} answered HTTP {(int)response.StatusCode} for the client bundle.", null, response.StatusCode);
+
+    private static InvalidDataException OtherSize(Source source, long size) =>
+        new($"{source.Address.Host} sends a client bundle of {size} bytes; the pinned one has {source.Size}.");
 
     /// <summary>Deletes the bundle and its <c>.part</c> (after the install used it); a file that cannot be deleted only goes to the log.</summary>
     internal static void Remove(PlayerProfile profile, string target)
     {
-        foreach (var file in new[] { target, target + ".part" })
+        foreach (var file in new[] { target, target + ".part", MapOf(target + ".part") })
             try { File.Delete(file); }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             { PlayerInstall.Log(profile, $"bundle: {file} could not be deleted ({exception.Message})"); }
@@ -174,9 +192,14 @@ internal static partial class ClientBundleDownload
     {
         private readonly Stopwatch clock = Stopwatch.StartNew();
         private TimeSpan reported = TimeSpan.FromDays(-1);
+        private long last;
+
+        /// <summary>Adds bytes that arrived on one of several connections.</summary>
+        public void Add(long bytes) { lock (clock) Set(last + bytes); }
 
         public void Set(long done)
         {
+            last = done;
             if (progress is null || (done != total && clock.Elapsed - reported < TimeSpan.FromMilliseconds(100))) return;
             reported = clock.Elapsed;
             progress.Report(new($"Downloading {name} from {host}: {FolderMove.Gigabytes(done)} of {FolderMove.Gigabytes(total)} GB",
