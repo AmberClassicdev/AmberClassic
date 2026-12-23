@@ -144,6 +144,7 @@ internal sealed class TowerDefenseMode : ITowerDefenseGame
         unit.Armor = spawn.Armor;
         unit.SpellBlock = spawn.MagicResist;
         unit.ResistanceBaseline = (spawn.Armor, spawn.MagicResist);
+        unit.TakenAsChampion = true;
         Engine.Units.Buffs?.SetSpawnStatuses(unit, [Amberline.Scripting.BuildingBlocks.Runtime.BbSetStatus.SetGhosted]);
         var enemy = new TowerDefenseEnemy(unit, spawn);
         _enemies.Add(enemy);

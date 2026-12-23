@@ -1,11 +1,16 @@
    // Personal tower defense mode: three cards in the middle of the screen, built from chat lines that hold "[TDA]" and never shown in
    // the chat. Lines: "open|title", "card|slot|tier|icon|name", "text|slot|description", "button|slot|label" (one, under the
    // cards), "show", "close". A click sends "!td pick <slot>".
+   // The bar at the top: "bar|wave|lives|next|seconds|button" (seconds -1: no countdown), "bar" alone takes it away. It counts down by
+   // itself, and its button sends "!wave".
    static var tdRoot;
    static var tdCards = [];
    static var tdTitle = "";
    static var tdButton = null;
    static var tdOpen = false;
+   static var tdBar;
+   static var tdBarEnd = -1;
+   static var tdBarNext = "";
    static var tdTiers = [10465470,13150830,12025824];
    static function tdInit()
    {
@@ -14,7 +19,102 @@
       Riot.Hud.Main.tdRoot.onEnterFrame = function()
       {
          Riot.Hud.Main.tdPlace();
+         Riot.Hud.Main.tdBarTick();
       };
+      Riot.Hud.Main.tdBarMake();
+   }
+   static function tdBarMake()
+   {
+      var bar = _root.createEmptyMovieClip("tdBar",_root.getNextHighestDepth());
+      Riot.Hud.Main.tdBar = bar;
+      bar._visible = false;
+      Riot.Hud.Main.tdBox(bar,-210,0,420,50,460551,80,6968125,1);
+      bar.wave = Riot.Hud.Main.tdText(bar," ",-204,4,200,24,16,15786192,"left");
+      bar.lives = Riot.Hud.Main.tdText(bar," ",4,4,200,24,16,15786192,"right");
+      bar.next = Riot.Hud.Main.tdText(bar," ",-204,27,290,20,13,14211288,"left");
+      var b = bar.createEmptyMovieClip("button",bar.getNextHighestDepth());
+      b._x = 114;
+      b._y = 26;
+      b.label = Riot.Hud.Main.tdText(b," ",0,1,90,18,12,14211288,"center");
+      Riot.Hud.Main.tdBarButton(b,false);
+      b.onRollOver = function()
+      {
+         Riot.Hud.Main.tdBarButton(this,true);
+      };
+      b.onRollOut = b.onReleaseOutside = function()
+      {
+         Riot.Hud.Main.tdBarButton(this,false);
+      };
+      b.onRelease = function()
+      {
+         fscommand("Press_SendAll","!wave");
+      };
+   }
+   static function tdBarButton(b, hot)
+   {
+      b.clear();
+      Riot.Hud.Main.tdBox(b,0,0,90,20,hot ? 2371649 : 1053720,94,6968125,hot ? 2 : 1);
+   }
+   // Writes only what has changed, in the look the field was made with.
+   static function tdPut(tf, text)
+   {
+      if(tf.text == text)
+      {
+         return undefined;
+      }
+      var fmt = tf.look;
+      tf.text = text;
+      tf.setTextFormat(fmt);
+   }
+   static function tdBarHeard(part)
+   {
+      var bar = Riot.Hud.Main.tdBar;
+      if(part.length < 6)
+      {
+         bar._visible = false;
+         return undefined;
+      }
+      Riot.Hud.Main.tdPut(bar.wave,part[1]);
+      Riot.Hud.Main.tdPut(bar.lives,part[2]);
+      Riot.Hud.Main.tdBarNext = part[3];
+      var left = Number(part[4]);
+      if(left < 0)
+      {
+         Riot.Hud.Main.tdBarEnd = -1;
+      }
+      else
+      {
+         // A line a second early or late does not make the count jump.
+         var end = getTimer() + left * 1000;
+         if(Riot.Hud.Main.tdBarEnd < 0 || Math.abs(end - Riot.Hud.Main.tdBarEnd) > 1500)
+         {
+            Riot.Hud.Main.tdBarEnd = end;
+         }
+      }
+      bar.button._visible = part[5].length > 0;
+      if(part[5].length > 0)
+      {
+         Riot.Hud.Main.tdPut(bar.button.label,part[5]);
+      }
+      bar._visible = true;
+      Riot.Hud.Main.tdBarTick();
+   }
+   static function tdBarTick()
+   {
+      var bar = Riot.Hud.Main.tdBar;
+      if(!bar._visible)
+      {
+         return undefined;
+      }
+      var r = Stage.visibleRect;
+      bar._x = r.x + r.width / 2;
+      bar._y = r.y + 4;
+      var text = Riot.Hud.Main.tdBarNext;
+      if(Riot.Hud.Main.tdBarEnd >= 0)
+      {
+         text += " : " + Math.max(0,Math.ceil((Riot.Hud.Main.tdBarEnd - getTimer()) / 1000)) + " s";
+      }
+      Riot.Hud.Main.tdPut(bar.next,text);
    }
    static function tdHeard(value)
    {
@@ -40,7 +140,11 @@
          line = line.substring(0,line.length - 1);
       }
       var part = line.split("|");
-      if(part[0] == "open")
+      if(part[0] == "bar")
+      {
+         Riot.Hud.Main.tdBarHeard(part);
+      }
+      else if(part[0] == "open")
       {
          Riot.Hud.Main.tdTitle = part[1];
          Riot.Hud.Main.tdCards = [];
@@ -109,6 +213,7 @@
       fmt.color = color;
       fmt.align = align;
       tf.setTextFormat(fmt);
+      tf.look = fmt;
       return tf;
    }
    static function tdCardFace(c, hot)
