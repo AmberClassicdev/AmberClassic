@@ -21,9 +21,9 @@ internal sealed class TowerMenus
     /// A slot that gets its new spell and its rank or its cooldown in the same frame keeps the old state on the client's screen (not learned,
     /// still cooling down): ranks and cooldowns go first, the spells this long after.
     /// </summary>
-    private const double NamesDelay = 0.15;
+    private const double NamesDelay = 0.25;
     /// <summary>The floating text over the champion: the client's plain message.</summary>
-    private const byte MessageText = 24;
+    private const byte MessageText = 9;
 
     private enum Screen { Closed, Choice, Build, Branches, Orders }
 
@@ -240,7 +240,12 @@ internal sealed class TowerMenus
 
     // ---------------------------------------------------------------- What the client shows
 
-    private void Say(Menu menu, string text) => _game.Engine.SendTo(menu.Player.Champion, DominionPackets.FloatingText(menu.Player.Champion.NetId, MessageText, 0, text));
+    /// <summary>Over the selected tower, where the player looks. Without one, over the champion and, as it may be out of sight, on the menu's line too.</summary>
+    private void Say(Menu menu, string text)
+    {
+        _game.Engine.SendTo(menu.Player.Champion, DominionPackets.FloatingText((menu.Tower?.Unit ?? menu.Player.Champion).NetId, MessageText, 0, text));
+        if (menu.Tower is null) _game.ShowLine(LineKey + menu.Player.Index, text, only: menu.Player);
+    }
 
     private void Invite(Menu menu) => _game.ShowLine(LineKey + menu.Player.Index,
         menu.Chosen ? "" : $"B : choisis tes tours ({menu.Choice.Count} sur {TowerCatalog.PerGame})", only: menu.Player);
