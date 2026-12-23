@@ -11,6 +11,9 @@ namespace Amberline.Simulation.Maps.TowerDefense.Rules;
 /// </summary>
 internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
 {
+    private const int WaveLine = 0;
+    private const int LivesLine = 1;
+    private const double BoxSeconds = 6.0;
     private const double HealSeconds = 1.0;
 
     /// <summary>The character of each enemy: its look only, its numbers are the kind's.</summary>
@@ -20,14 +23,14 @@ internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
         [TdEnemyKinds.Runner] = "GiantWolf",
         [TdEnemyKinds.Swarmling] = "EliseSpiderling",
         [TdEnemyKinds.Armored] = "Golem",
-        [TdEnemyKinds.Warded] = "LesserWraith",
-        [TdEnemyKinds.Phantom] = "Ghast",
+        [TdEnemyKinds.Warded] = "MalzaharVoidling",
+        [TdEnemyKinds.Phantom] = "TwistedBlueWraith",
         [TdEnemyKinds.Flyer] = "SwainRaven",
         [TdEnemyKinds.Mender] = "Red_Minion_Wizard",
         [TdEnemyKinds.Carrier] = "Red_Minion_MechCannon",
         [TdEnemyKinds.BossJuggernaut] = "AncientGolem",
         [TdEnemyKinds.BossBroodmother] = "TT_Spiderboss",
-        [TdEnemyKinds.BossShade] = "Wraith",
+        [TdEnemyKinds.BossShade] = "Ghast",
         [TdEnemyKinds.BossTitan] = "Dragon",
     };
 
@@ -40,8 +43,9 @@ internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
     private readonly List<(int Id, TowerDefenseEnemy Enemy, bool Leaked)> _gone = [];
     private ITowerDefenseGame _game = null!;
     private TdMatch _match = null!;
-    private double _last, _nextHeal;
-    private string? _banner;
+    private double _last, _nextHeal, _nextLines;
+    private double? _boxUntil;
+    private int _warned = -1;
 
     /// <summary>What an enemy is now, a boss's phases included: a cloaked one is only for what reveals, a flying one not for ground strikes.</summary>
     public static TdTraits TraitsOf(TowerDefenseEnemy enemy) =>
@@ -62,6 +66,7 @@ internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
 
         _match = new TdMatch(mode, difficulty, game.Players.Count, game.Map.Lanes.Count, this,
             int.TryParse(Setting("WAVE"), out int wave) ? wave : 1);
+        game.Engine.PanelHeard += Hear;
         game.EnemyKilled += (enemy, _) => Gone(enemy, leaked: false);
         game.EnemyLeaked += enemy => Gone(enemy, leaked: true);
     }
@@ -117,7 +122,37 @@ internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
             Heal();
         }
 
-        ShowWave();
+        ShowState(now);
+    }
+
+    /// <summary>
+    /// What a player types in the chat: "!wave" calls the next wave, "!give 2 100" gives player 2 a hundred gold, "!send runners" buys monsters for
+    /// the other side of a duel. A line that asks for something impossible is taken all the same, and changes nothing.
+    /// </summary>
+    private bool Hear(Entity champion, string line)
+    {
+        if (_game.PlayerOf(champion) is not { } player)
+            return false;
+        string[] words = line.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        bool done;
+        switch (words)
+        {
+            case ["!wave"]:
+                done = _match.TryCallWave();
+                break;
+            case ["!give", var to, var amount] when int.TryParse(to, out int seat) && int.TryParse(amount, out int gold):
+                done = seat >= 1 && seat <= _match.Players && _match.TryGive(player.Index, seat - 1, gold);
+                break;
+            case ["!send", var what] when TdSend.All.Any(send => send.Id == "send_" + what):
+                done = _match.TrySend(player.Index, "send_" + what);
+                break;
+            default:
+                return false;
+        }
+
+        Log("td.command", ("player", player.Index), ("line", line), ("done", done));
+        Obey();
+        return true;
     }
 
     private void Gone(TowerDefenseEnemy enemy, bool leaked)
@@ -155,8 +190,8 @@ internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
                 break;
             case TdMatchEnded end:
                 _game.RaiseGameEnded(end.Winner is not null);
-                ShowBanner((_match.Mode == TdMode.Duel ? $"Player {end.Winner + 1} wins" : end.Winner is null ? "Defeat" : "Victory")
-                    + $"\nWave {end.Wave}");
+                ShowLives();
+                ShowBox(_match.Mode == TdMode.Duel ? $"Player {end.Winner + 1} wins" : end.Winner is null ? "Defeat" : "Victory", $"Wave {end.Wave}");
                 Log("td.end", ("wave", end.Wave), ("winner", end.Winner), ("lives", _match.Lives(0)));
                 break;
         }
@@ -210,29 +245,58 @@ internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
         }
     }
 
-    private void ShowWave()
+    /// <summary>
+    /// The wave and the lives stay at the right of the screen; a change there makes the client announce it, so at most one a second. The countdown
+    /// is the box's (<see cref="ShowBox"/>), ten seconds before a wave.
+    /// </summary>
+    private void ShowState(double now)
     {
         if (_match.State != TdMatchState.Playing)
             return;
-        string wave = _match.Wave == 0 ? "Get ready" : _match.Endless ? $"Wave {_match.Wave}" : $"Wave {_match.Wave} / {_match.Difficulty.Waves}";
-        string lives = _match.Mode == TdMode.Duel ? $"{_match.Lives(0)} - {_match.Lives(1)}" : $"{_match.Lives(0)}";
-        // The box fades in again at each change: steps of ten seconds, then five.
-        string next = _match.SecondsToNextWave is not { } left ? "Last wave"
-            : $"Next wave in {(left > 10 ? Math.Ceiling(left / 10) * 10 : Math.Ceiling(left / 5) * 5)} s";
-        ShowBanner($"{wave}     Lives {lives}\n{next}");
+        if (now >= _nextLines)
+        {
+            _nextLines = now + 1.0;
+            ShowLives();
+            _game.ShowLine(WaveLine, WaveName);
+        }
+
+        if (_match.SecondsToNextWave is <= 10 && _warned != _match.Wave)
+        {
+            _warned = _match.Wave;
+            ShowBox($"Wave {_match.Wave + 1} in 10 seconds", string.Join(", ", _match.NextWave.Select(group => group.Kind).Distinct().Select(NameOf)));
+        }
+
+        if (_boxUntil is { } until && now >= until)
+        {
+            _boxUntil = null;
+            _game.Engine.Send(TutorialPackets.Header(TutorialPackets.HideObjectiveTextOpcode));
+        }
     }
 
-    /// <summary>
-    /// The tutorial's objective box, at the top of the screen. The quest lines at the right (<see cref="ITowerDefenseGame.ShowLine"/>) keep the
-    /// first text they were given in the 1.0.0.150 client, so what counts down goes here.
-    /// </summary>
-    private void ShowBanner(string text)
+    private void ShowLives() => _game.ShowLine(LivesLine,
+        _match.Mode == TdMode.Duel ? $"Lives {_match.Lives(0)} - {_match.Lives(1)}" : $"Lives {_match.Lives(0)}");
+
+    private string WaveName => _match.Wave == 0 ? "Get ready" : _match.Endless ? $"Wave {_match.Wave}" : $"Wave {_match.Wave} / {_match.Difficulty.Waves}";
+
+    private static string NameOf(string kind) => kind switch
     {
-        if (text == _banner)
-            return;
-        _game.Engine.Send(TutorialPackets.Text(_banner is null
-            ? TutorialPackets.ShowObjectiveTextOpcode : TutorialPackets.RefreshObjectiveTextOpcode, text));
-        _banner = text;
+        TdEnemyKinds.Grunt => "grunts",
+        TdEnemyKinds.Runner => "fast",
+        TdEnemyKinds.Swarmling => "swarm",
+        TdEnemyKinds.Armored => "armored",
+        TdEnemyKinds.Warded => "magic resistant",
+        TdEnemyKinds.Phantom => "invisible",
+        TdEnemyKinds.Flyer => "flying",
+        TdEnemyKinds.Mender => "healers",
+        TdEnemyKinds.Carrier => "carriers",
+        _ => "BOSS",
+    };
+
+    /// <summary>The tutorial's objective box, at the top of the screen. The 1.0.0.150 client fades its text out by itself and leaves it empty.</summary>
+    private void ShowBox(string title, string detail)
+    {
+        _boxUntil = _game.Now + BoxSeconds;
+        _game.Engine.Send(TutorialPackets.Text(TutorialPackets.ShowObjectiveTextOpcode, $"{title}\n{detail}"));
     }
 
     private void Log(string name, params (string Key, object? Value)[] fields) =>
