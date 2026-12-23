@@ -115,6 +115,12 @@ public sealed record BotTuning
     /// about four turrets. With this the 16 games last 27.5 minutes instead of 32.2.
     /// </summary>
     public bool Widens { get; init; } = true;
+    /// <summary>
+    /// 1.0.0.150 (23 December 2026, owner: "the junglers no longer gank?"): on Summoner's Rift, between two camps, a jungler goes to a lane where
+    /// its team's mind expects at least <see cref="GankEdge"/> of the fight, whatever camps are up.
+    /// </summary>
+    public bool Ganks { get; init; } = true;
+    public double GankEdge { get; init; } = 0.3;
     /// <summary>1.0.0.150 (23 December 2026): the same for a team of three on the Twisted Treeline, where it has its own numbers (TeamMind.Treeline.cs).</summary>
     public bool TreelineWins { get; init; } = true;
     /// <summary>
