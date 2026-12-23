@@ -10,9 +10,11 @@ internal sealed class HeroModule : ITowerDefenseModule
     private ITowerDefenseGame _game = null!;
     private HeroItems _items = null!;
     private bool _balanced = true;
+    private int _wave = 1;
+    private double _nextStrike;
 
-    /// <summary>The number of waves of the game, which sets how fast the champion levels; the rules may give it.</summary>
-    public int Waves { get; set; } = 40;
+    /// <summary>The number of waves of the game, which sets how fast the champion levels.</summary>
+    public Func<int> Waves { get; init; } = () => 40;
 
     /// <summary>Whose tower it is, for the augments that strengthen a player's own towers; null counts it for every player.</summary>
     public Func<Entity, TowerDefensePlayer?>? TowerOwner { get; set; }
@@ -27,6 +29,7 @@ internal sealed class HeroModule : ITowerDefenseModule
         foreach (var player in game.Players) _heroes[player.Champion.NetId] = new HeroState(game, player, _items, _random, this);
 
         engine.Combat.ExperienceHeld = true;
+        engine.Combat.FixedRespawnSeconds = HeroBalance.RespawnSeconds;
         engine.Combat.DamageScale = Scale;
         engine.Shop.OpenEverywhere = true;
         engine.Shop.Bought += (hero, spent) => StateOf(hero)?.OnBought(spent);
@@ -35,13 +38,13 @@ internal sealed class HeroModule : ITowerDefenseModule
         engine.Combat.DamageDealt = (source, target, amount, kind, time) => { dealt?.Invoke(source, target, amount, kind, time); OnDealt(source, target, amount, kind); };
         engine.PanelHeard += Hear;
         game.EnemyKilled += (enemy, killer) => { if (killer is not null) StateOf(Owner(killer))?.OnKill(enemy); };
-        game.WaveStarted += _ => { foreach (var hero in _heroes.Values) hero.OnWaveStarted(); };
+        game.WaveStarted += wave => { _wave = wave; foreach (var hero in _heroes.Values) hero.OnWaveStarted(); };
         game.WaveEnded += wave =>
         {
             foreach (var hero in _heroes.Values)
             {
                 hero.OnWaveEnded();
-                hero.RaiseTo(HeroBalance.LevelAfter(wave, Waves));
+                hero.RaiseTo(HeroBalance.LevelAfter(wave, Waves()));
                 if (AugmentDraft.TierAfter(wave) is { } tier) hero.Offer(wave, tier);
             }
         };
@@ -51,6 +54,17 @@ internal sealed class HeroModule : ITowerDefenseModule
     public void Tick(double now)
     {
         foreach (var hero in _heroes.Values) hero.Tick();
+        if (now < _nextStrike) return;
+        _nextStrike = now + HeroBalance.StrikeEvery;
+        foreach (var enemy in _game.Enemies.Where(enemy => HeroBalance.Strike(enemy.Spawn.Kind, 1) > 0.0).ToArray()) StrikeBack(enemy);
+    }
+
+    /// <summary>A boss, or an enemy that shoots, hits the nearest champion in reach without stopping its walk.</summary>
+    private void StrikeBack(TowerDefenseEnemy enemy)
+    {
+        if (enemy.Unit.Alive && _game.Players.Select(player => player.Champion).Where(hero => hero.Alive && HeroState.Near(hero, enemy.Unit, HeroBalance.StrikeRange))
+                .MinBy(hero => Math.Abs(hero.Position.X - enemy.Unit.Position.X) + Math.Abs(hero.Position.Z - enemy.Unit.Position.Z)) is { } target)
+            _game.Engine.Combat.ApplyHit(enemy.Unit.NetId, target.NetId, HeroBalance.Strike(enemy.Spawn.Kind, target.Level), DamageType.Physical, DamageSourceKind.Raw);
     }
 
     private HeroState? StateOf(Entity unit) => _heroes.GetValueOrDefault(unit.NetId);
@@ -61,7 +75,7 @@ internal sealed class HeroModule : ITowerDefenseModule
         if (source is null || amount <= 0.0 || _game.EnemyOf(target) is not { } enemy) return amount;
         var owner = Owner(source);
         if (StateOf(owner) is { } hero)
-            return amount * (_balanced ? HeroBalance.Coefficient(owner.ChampionName, owner.Level) : 1.0) * hero.DamageFactor(enemy, kind);
+            return amount * (_balanced ? HeroBalance.Coefficient(owner.ChampionName, owner.Level, _wave) : 1.0) * hero.DamageFactor(enemy, kind);
         if (!_game.Towers.Contains(owner)) return amount;
         var master = TowerOwner?.Invoke(owner);
         foreach (var state in _heroes.Values)

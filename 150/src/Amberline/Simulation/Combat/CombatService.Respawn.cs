@@ -175,6 +175,7 @@ public sealed partial class CombatService
     /// </param>
     private double RespawnDuration(Entity unit, bool startsTimer = true)
     {
+        if (FixedRespawnSeconds is { } seconds) return seconds;
         // Retail: stock respawn-time getter is
         //   max(0, (FlatTimeDead + FlatTimeDeadPerLevel * level + base) *
         //          (1 - (PercentTimeDead + ScriptPercentRespawn + level * PercentTimeDeadPerLevel)))

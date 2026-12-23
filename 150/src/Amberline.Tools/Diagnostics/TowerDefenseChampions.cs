@@ -18,7 +18,7 @@ namespace Amberline.Tools.Diagnostics;
 internal sealed class TowerDefenseChampions : ITowerDefenseModule
 {
     /// <summary>Level, finished items held, enemy health and resistances: early, middle and end of a game.</summary>
-    private static readonly (int Level, int Items, double Health, double Resist)[] Stages = [(6, 0, 700, 20), (11, 2, 1800, 30), (18, 5, 4500, 45)];
+    private static readonly (int Level, int Items, double Health, double Resist)[] Stages = [(6, 0, 700, 20), (11, 1, 1800, 30), (18, 3, 4500, 45)];
     private const double PostAt = 2600, Reach = 700, Settle = 12;
 
     private readonly double _seconds;
@@ -91,6 +91,16 @@ internal sealed class TowerDefenseChampions : ITowerDefenseModule
             post.Damage += Math.Min(amount, enemy.Unit.Health);
             post.Hit.Add(enemy.Unit.NetId);
         };
+        // The other seats would fight ours: they stay dead.
+        game.Engine.Combat.FixedRespawnSeconds = 1e6;
+        foreach (var other in game.Engine.World.Heroes().Where(hero => _posts.All(post => !ReferenceEquals(post.Seat.Hero, hero))).ToArray()) game.Engine.Combat.Kill(other);
+        var died = game.Engine.Combat.UnitDied;
+        game.Engine.Combat.UnitDied = (unit, killer) =>
+        {
+            died?.Invoke(unit, killer);
+            if (_posts.Any(post => ReferenceEquals(post.Seat.Hero, unit)))
+                Console.WriteLine($"td-died {unit.ChampionName} at={game.Now:0.0} stage={_stage} by={killer?.Name}/{killer?.ChampionName}/{killer?.UnitType}");
+        };
         game.EnemyKilled += (_, killer) =>
         {
             if (Measuring && _posts.Find(post => ReferenceEquals(post.Seat.Hero, killer)) is { } post) post.Kills++;
@@ -146,7 +156,7 @@ internal sealed class TowerDefenseChampions : ITowerDefenseModule
             var hero = post.Seat.Hero!;
             // Small steps: the map's own experience table decides the level.
             _runtime!.Combat.ExperienceHeld = false;
-            while (hero.Level < stage.Level) _runtime!.Combat.AwardHeroProgress(hero, experience: 60);
+            while (hero.Level < stage.Level && hero.Alive) _runtime!.Combat.AwardHeroProgress(hero, experience: 60);
             RankUp(post, hero);
             Equip(hero, stage.Items);
             hero.Mana = hero.MaxMana;

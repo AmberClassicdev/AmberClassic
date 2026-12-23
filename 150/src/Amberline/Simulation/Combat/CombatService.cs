@@ -218,6 +218,8 @@ public sealed partial class CombatService : IEndOfGameEngine
     public Func<Entity?, Entity, double, DamageType, DamageSourceKind?, double>? DamageScale { get; set; }
     /// <summary>NOT RETAIL, personal project (tower defense mode): kills and time give no experience, the mode raises the levels itself.</summary>
     public bool ExperienceHeld { get; set; }
+    /// <summary>NOT RETAIL, personal project (tower defense mode): how long a champion stays dead, whatever the map and its level say.</summary>
+    public double? FixedRespawnSeconds { get; set; }
     /// <summary>Batch 674: every death, with its credited killer (a pet's kill is its owner's), for a map's own script (BattleTrainingScript).</summary>
     public Action<Entity, Entity?>? UnitDied { get; set; }
     /// <summary>
