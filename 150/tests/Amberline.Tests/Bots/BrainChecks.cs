@@ -758,7 +758,7 @@ public static partial class BrainChecks
         {
             var o = Lane(hp: 0.9, at: 3000);
             o.Self.Spells[0] = new SpellView { Slot = 0, Name = "blindmonkqtwo", Rank = 1, Ready = true, Targeting = 4, Range = 1300, Flags = 0x400 | 0x10000 };
-            var e = Hero(77, 3800, health: 400); e.Buffs.Add("BlindMonkSonicWave"); o.Enemies.Add(e);
+            var e = Hero(77, 3800, health: 400); e.Buffs.Add("BlindMonkQOne"); o.Enemies.Add(e);
             for (var i = 0; i < around; i++) o.Enemies.Add(Hero((uint)(80 + i), 3900 + 50 * i, health: 600));
             return o;
         }
