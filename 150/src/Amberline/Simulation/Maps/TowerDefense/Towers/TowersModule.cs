@@ -85,6 +85,15 @@ internal sealed class TowersModule : ITowerDefenseModule
 
     // ---------------------------------------------------------------- Building
 
+    /// <summary>
+    /// A tower's unit is a model only: the champion's own passive is not run on it (it expects a player's champion with its spells). The turret and
+    /// the inhibitor keep theirs.
+    /// </summary>
+    private Entity? Body(string skin, Position2 at) =>
+        skin.StartsWith("Order", StringComparison.Ordinal)
+            ? _game.Engine.Units.SpawnEncounterUnit(skin, at, Team.Order)
+            : _game.Engine.Units.Buffs?.SpawnModelOnly(skin, at, Team.Order);
+
     public Tower? TowerOf(Entity unit) => _byUnit.GetValueOrDefault(unit.NetId);
     public Tower? TowerOf(uint netId) => _byUnit.GetValueOrDefault(netId);
     public TowerDefensePlayer? OwnerOf(Entity unit) => TowerOf(unit)?.Owner;
@@ -98,7 +107,7 @@ internal sealed class TowersModule : ITowerDefenseModule
 
     public Tower? Build(TowerDefensePlayer player, TowerKind kind, Position2 at)
     {
-        if (_game.Engine.Units.SpawnEncounterUnit(kind.Skin, at, Team.Order) is not { } unit) return null;
+        if (Body(kind.Skin, at) is not { } unit) return null;
         var tower = new Tower(player, unit, new TowerBuild(kind));
         Register(tower);
         Effect("LevelUp_glb", at, unit);
@@ -125,7 +134,7 @@ internal sealed class TowersModule : ITowerDefenseModule
         // A body wider than the chosen tower's may only fit where the other one stands.
         var at = !_game.Map.CanBuild(tower.Unit.Position, fusion.Size) && _game.Map.CanBuild(partner.Unit.Position, fusion.Size)
             ? partner.Unit.Position : tower.Unit.Position;
-        if (_game.Engine.Units.SpawnEncounterUnit(fusion.First.Skin, at, Team.Order) is not { } unit) return null;
+        if (Body(fusion.First.Skin, at) is not { } unit) return null;
         var (first, second) = tower.Kind == fusion.First ? (tower, partner) : (partner, tower);
         var fused = new Tower(tower.Owner, unit, first.Build)
         {

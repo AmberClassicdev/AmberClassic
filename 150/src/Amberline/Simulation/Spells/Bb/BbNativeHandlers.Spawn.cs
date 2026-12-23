@@ -316,7 +316,7 @@ internal sealed partial class BbNativeHandlers
     /// set is what tells the clients a placemarker apart (the replicated action state, bits 14 and 15 of the 1.0.0.132 word, CharacterState.ActionWord).
     /// </summary>
     private Entity SpawnGeneric(Entity? owner, string name, string skin, Position2 position, Team team, SpawnFlags flags, Entity? redirect,
-        double visibility, string? ai = null, UnitType unitType = UnitType.Monster)
+        double visibility, string? ai = null, UnitType unitType = UnitType.Monster, bool characterScript = true)
     {
         var data = Spells.Data.Champion(skin);
         // Reconstruction (owner decision, 24 September 2026, "Q cannot finish inside terrain"): retail's landing for a ball placed in terrain is not recovered; the ball does not rest in terrain. A landing the Q child already
@@ -463,7 +463,7 @@ internal sealed partial class BbNativeHandlers
         }
         // Retail runs the character script's CharOnActivate when the character is created: the ball's gives it OrianaGhost, OrianaGhostMinion and the
         // tracker, TestCube's hides it.
-        _host.Router.ActivateSpawned(unit, skin);
+        if (characterScript) _host.Router.ActivateSpawned(unit, skin);
         return unit;
     }
 
@@ -494,9 +494,9 @@ internal sealed partial class BbNativeHandlers
     /// ones <c>BBSpawnMinion</c> gives. Reconstruction: the shipped encounter names no owner, so the unit fights for no one and carries no
     /// credit (<see cref="SpawnGeneric"/> with a null owner).
     /// </summary>
-    internal Entity SpawnEncounterUnit(string skin, Position2 position, Team team, UnitType unitType = UnitType.Monster) =>
+    internal Entity SpawnEncounterUnit(string skin, Position2 position, Team team, UnitType unitType = UnitType.Monster, bool characterScript = true) =>
         SpawnGeneric(null, skin, skin, position, team, default, null, 0.0,
-            unitType: skin is "OdinOrderTurretShrine" or "OdinChaosTurretShrine" ? UnitType.Turret : unitType);
+            unitType: skin is "OdinOrderTurretShrine" or "OdinChaosTurretShrine" ? UnitType.Turret : unitType, characterScript: characterScript);
 
     /// <summary>The character record of Orianna's ball, the one placemarker the clients are shown.</summary>
     private const string BallSkin = "OriannaBall";
