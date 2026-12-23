@@ -112,7 +112,8 @@ public static partial class ChampionLiveRegressionChecks
             var who = $"{spell} / victim {(inside ? "inside" : "outside")} {radius:0.#}";
             var lists = CastTargetLists(match.Captures[1], spell);
             TestAssert.Equal(1, lists.Count, $"{who}: the enemy seat receives one acknowledgement");
-            TestAssert.Equal(inside ? new[] { victim.NetId } : Array.Empty<uint>(), lists[0].ToArray(),
+            // 1.0.0.150: Tempest lists Lee Sin too (spells-150-area-cast-lists-the-units-its-flags-admit).
+            TestAssert.Equal(inside ? new[] { victim.NetId } : Array.Empty<uint>(), lists[0].Where(unit => unit != hero.NetId).ToArray(),
                 $"{who}: the cast lists the enemy it strikes");
             TestAssert.Near(inside ? RevealSeconds : 0.0, hero.AttackRevealRemaining[(int)Team.Chaos], 1e-9,
                 $"{who}: the hit team sees the caster for ca_RevealAttackerTimeOut");
