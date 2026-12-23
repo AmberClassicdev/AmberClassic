@@ -13,7 +13,9 @@ internal static class TowerDefenseSetup
         var rules = Extra is null && !DemoModule.Enabled ? new Rules.TowerDefenseRules() : null;
         if (rules is not null) modules.Add(rules);
         else if (Extra is null) modules.Add(new DemoModule());
-        modules.Add(rules is null ? new Hero.HeroModule() : new Hero.HeroModule { Waves = () => rules.Difficulty.Waves });
+        var towers = new Towers.TowersModule();
+        modules.Add(towers);
+        modules.Add(new Hero.HeroModule { Waves = () => rules?.Difficulty.Waves ?? 40, TowerOwner = towers.OwnerOf });
         if (Extra is { } extra) modules.Add(extra());
         return new TowerDefenseMode(engine, TowerDefenseMap.Load(Path.Combine(mapFolder, "TowerDefense.txt")), modules);
     }

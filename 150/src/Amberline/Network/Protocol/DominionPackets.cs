@@ -242,7 +242,7 @@ public static class DominionPackets
     /// </summary>
     public static PlaintextPacket FloatingText(uint targetNetId, byte type, int intParam, string text)
     {
-        var bytes = new byte[0xE + text.Length + 1];
+        var bytes = new byte[0xE + System.Text.Encoding.UTF8.GetByteCount(text) + 1];
         bytes[0] = FloatingTextOpcode;
         BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(5), targetNetId);
         bytes[9] = type;
@@ -252,11 +252,12 @@ public static class DominionPackets
             new LeaguePacketEntityReference(LeaguePacketEntityRole.World, targetNetId));
     }
 
-    // A NUL-terminated ASCII field: the text may use all but the last byte.
+    // A NUL-terminated field: the text may use all but the last byte. The game's own texts are ASCII; the tower defense's (personal project, NOT
+    // RETAIL) have French letters, in UTF-8.
     private static void Ascii(Span<byte> field, string text)
     {
-        if (text.Length >= field.Length || !System.Text.Ascii.IsValid(text)) throw new ArgumentOutOfRangeException(nameof(text));
-        System.Text.Encoding.ASCII.GetBytes(text, field);
+        if (System.Text.Encoding.UTF8.GetByteCount(text) >= field.Length) throw new ArgumentOutOfRangeException(nameof(text));
+        System.Text.Encoding.UTF8.GetBytes(text, field);
     }
 
     private static PlaintextPacket Packet(byte[] bytes)

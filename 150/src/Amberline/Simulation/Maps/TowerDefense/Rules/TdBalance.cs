@@ -40,7 +40,7 @@ public static class TdBalance
     /// <summary>
     /// The damage one gold of towers deals over one wave, armor aside. First figure, to be measured on the real towers.
     /// </summary>
-    public const double DamagePerGold = 4.0;
+    public const double DamagePerGold = 12.0;
 
     /// <summary>The part of a wave's purse that calling the next wave with the whole countdown left pays.</summary>
     public const double EarlyCallShare = 0.15;
