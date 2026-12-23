@@ -24,9 +24,12 @@ public sealed partial class MinionAiSystem
         // seed 5205: the two alternated once per auto-repeat while the unit never left its seat,
         // 3.8 s of stacked around one turret).
         // The 1.0.0.132 line stops a minion that was still walking when its swing began (StopWalkAtSwing): its route has nothing left to do.
+        // An overlap escape is the exception above: stopped, it was ordered again after every swing (a lane minion Rocket Grab had put on its
+        // target got a stop and a new escape per swing).
         if (_combat.HasCommittedWindup(minion, target))
         {
-            if (StopWalkAtSwing && (minion.Waypoints.Count > 0 || minion.Target is not null)) ClearMovement(minion, "swing-stop");
+            if (StopWalkAtSwing && (minion.Waypoints.Count > 0 || minion.Target is not null) && !EscapesOverlap(minion))
+                ClearMovement(minion, "swing-stop");
             return;
         }
         var wasPlanted = minion.Waypoints.Count == 0 && minion.Target is null;

@@ -54,6 +54,8 @@ public sealed partial class MinionAiSystem : IDisposable
     private readonly Dictionary<uint, (uint TargetNetId, double Angle)> _fanClaims = new();
     // The anchor list each minion's client was last given, to notice a route installed outside the AI.
     private readonly Dictionary<uint, List<Position2>> _anchorSeen = new();
+    // The destination of each minion's last overlap escape; it is the retained order while _lastStop still holds that point.
+    private readonly Dictionary<uint, Position2> _overlapEscape = new();
     // Minions whose displacement status holds their AI back: the stun a script puts on a minion with its forced move (Rocket Grab,
     // Condemn, Monsoon, a shockwave, Power Fist). The hold ends with the status, not with the dash (see HeldByForcedMove).
     private readonly HashSet<uint> _forcedHold = new();
@@ -304,6 +306,7 @@ public sealed partial class MinionAiSystem : IDisposable
         Prune(_nextSiegeRetry, active);
         Prune(_lastStop, active);
         Prune(_anchorSeen, active);
+        Prune(_overlapEscape, active);
         _forcedHold.RemoveWhere(id => !active.Contains(id));
         Prune(_repathAttemptsSeen, active);
         foreach (var netId in _fanClaims.Keys.Where(netId => !active.Contains(netId)).ToArray())
