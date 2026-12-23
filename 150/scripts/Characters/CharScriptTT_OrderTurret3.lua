@@ -3,7 +3,7 @@
 -- (no stealth-revealing bubble, no armor penetration, no damage ramp on champions, no bonus health per enemy champion).
 -- CreateLevelProps gives this character to the nexus turret (Turret_T1_C_01 / Turret_T2_C_01).
 -- Its blocks are the 1.0.0.132 Summoner's Rift nexus turret's (CharScriptOrderTurretAngel): TurretBonusHealth 125 a champion with a 1000 stealth-revealing
--- bubble, the champion delta, assist and damage managers, dodge piercing and 20% armor penetration. That script starts the TurretBonus growth
+-- bubble, the champion delta, assist and damage managers, dodge piercing and 30% armor penetration (Patches/CharScriptOrderTurretNormal.lua). That script starts the TurretBonus growth
 -- at once; this preload table names turretprebonus instead, and no file gives the length of that phase for a nexus turret. Choice: the
 -- timings of the inhibitor turrets in front of it (Turret Idle 960 s, then TurretBonus for 1200.1 s), which have the same preload table.
 CharOnActivateBuildingBlocks = {
@@ -18,7 +18,7 @@ CharOnActivateBuildingBlocks = {
   { Function = BBSetDodgePiercing, Params = { TargetVar = "Owner", Value = true } },
 }
 UpdateSelfBuffStatsBuildingBlocks = {
-  { Function = BBIncStat, Params = { Stat = IncPercentArmorPenetrationMod, TargetVar = "Owner", Delta = 0.2 } },
+  { Function = BBIncStat, Params = { Stat = IncPercentArmorPenetrationMod, TargetVar = "Owner", Delta = 0.3 } },
 }
 PreLoadBuildingBlocks = {
   { Function = BBPreloadSpell, Params = { Name = "turretprebonus" } },
