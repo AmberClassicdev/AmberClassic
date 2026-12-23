@@ -74,6 +74,8 @@ function Start-Session([string] $Root, $Settings, $A, $B, [string] $Mode, [int] 
     $journal = Join-Path $folder 'parties.jsonl'
     $words = @("`"$tool`"", 'match', 'duel', '--mode', $Mode, '--a', $names[0], '--b', $names[1], '--pairs', $pairs, '--series', $series,
         '--jobs', $Jobs, '--bot-tuning', "`"$tuning`"", '--journal', "`"$journal`"")
+    # "garder": the folder where the tool keeps every game in numbers, for learning (builds that know --keep only).
+    if ($Settings.garder) { $words += '--keep', "`"$(Resolve-Setting $Root $Settings.garder)`"" }
     if ($Settings.environnement) { foreach ($p in $Settings.environnement.PSObject.Properties) { Set-Item -Path "Env:$($p.Name)" -Value (Resolve-Setting $Root $p.Value) } }
     $env:TEMP = $temp; $env:TMP = $temp; $env:TMPDIR = $temp
     $dotnet = if ($Settings.dotnet -and $Settings.dotnet -ne 'dotnet') { Resolve-Setting $Root $Settings.dotnet } else { 'dotnet' }

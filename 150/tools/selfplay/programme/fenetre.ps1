@@ -145,16 +145,23 @@ $timer.add_Tick({
 $start.add_Click({
     try {
         if ($listA.SelectedIndex -eq $listB.SelectedIndex) { $null = Show-Message 'Choisis deux versions différentes.' 'OK' 'Warning'; return }
+        # "cartes" on a version: the maps where it differs from the others.
+        foreach ($v in $versions[$listA.SelectedIndex], $versions[$listB.SelectedIndex]) {
+            if ($v.cartes -and $Modes[[string] $modeList.SelectedItem] -notin @($v.cartes)) {
+                $only = @($Modes.Keys | Where-Object { $Modes[$_] -in @($v.cartes) }) -join ', '
+                $null = Show-Message "La version « $($v.nom) » ne change rien sur cette carte. Choisis : $only." 'OK' 'Warning'; return
+            }
+        }
         $problem = Get-SpaceProblem $work
         if ($problem) { $null = Show-Message "Impossible de lancer : $problem." 'OK' 'Warning'; return }
         if ((Test-LoopRunning $work) -and (Show-Message 'La boucle de nuit de Claude tourne en ce moment. Lancer quand même va la ralentir un peu, et toi aussi. Continuer ?' 'YesNo' 'Warning') -ne 'Yes') { return }
         $games = if ($byCount.Checked) { [int] $count.Value } else { 0 }
         $script:session = Start-Session $Root $settings $versions[$listA.SelectedIndex] $versions[$listB.SelectedIndex] $Modes[[string] $modeList.SelectedItem] $games ([double] $hours.Value * 60) ([int] $jobs.Value)
+        $timer.Start()
         Set-Awake $true
         foreach ($c in $choices) { $c.Enabled = $false }
         $start.Enabled = $false; $send.Enabled = $false; $stop.Enabled = $true
         $state.Text = 'Démarrage... La première partie finie apparaît après quelques minutes.'
-        $timer.Start()
     }
     catch { $null = Show-Message "Le lancement a échoué : $($_.Exception.Message)" 'OK' 'Error' }
 })
