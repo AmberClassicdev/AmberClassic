@@ -79,6 +79,15 @@ public sealed class HostFileShare(HostLoop loop, string game, string air, int re
         _on = value;
     }
 
+    /// <summary>
+    /// The shared game's files changed while the Platform runs (the autumn and winter maps, <see cref="RiftScenesDownload"/>): the list is built again after
+    /// the build under way, and hashes only what changed since. Requests wait for it, as at a start.
+    /// </summary>
+    internal void FilesChanged()
+    {
+        if (_on && _built is { } before) _built = Start(loop, game, air, launcher, full: false, before.Result);
+    }
+
     public void Map(WebApplication app)
     {
         app.MapGet(Prefix, (HttpContext context) => ServeAsync(context));
@@ -168,12 +177,17 @@ public sealed class HostFileShare(HostLoop loop, string game, string air, int re
         : $"the game folder ({HostUninstall.Size(shared.GameBytes)}) and the AIR client folder ({HostUninstall.Size(shared.AirBytes)})";
 
     // Batch 857 (the orchestrator, 17 November 2026): only the files of the locked install and of the 2011 launcher folder beside it must be private.
-    private static Building Start(HostLoop loop, string game, string air, string? launcher, bool full)
+    private static Building Start(HostLoop loop, string game, string air, string? launcher, bool full, Task? after = null)
     {
         var progress = new Progress(reusing: !full);
-        return new(Task.Run(() => Build(game, air, loop.Paths.Data, (loop.Folders.GameSha256, loop.Folders.AirSha256, loop.Folders.LauncherSha256),
+        return new(Task.Run(async () =>
+        {
+            // One build at a time writes the record; how the one before ended does not matter to this one.
+            if (after is not null) await after.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            return Build(game, air, loop.Paths.Data, (loop.Folders.GameSha256, loop.Folders.AirSha256, loop.Folders.LauncherSha256),
             HostMode.UsableLauncher(launcher, loop.Paths),
-            HostPaths.InstallFolder(loop.Paths.App) is { } install ? [install, ClientPlan.LauncherBeside(install)] : [], loop.Paths.ShareRecord, full, progress)), progress);
+            HostPaths.InstallFolder(loop.Paths.App) is { } install ? [install, ClientPlan.LauncherBeside(install)] : [], loop.Paths.ShareRecord, full, progress);
+        }), progress);
     }
 
     /// <summary>
