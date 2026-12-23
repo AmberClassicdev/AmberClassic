@@ -38,7 +38,7 @@ public sealed partial class UtilityBrain
         var left = o.Self.Gold;
         for (var i = 0; i < 4 && o.Self.Gold - left < Tuning.AbyssSpend; i++)
         {
-            var item = BrainBuilds.Next(build, owned, left, shop);
+            var item = BrainBuilds.Next(build, owned, left, shop, makingRoom: true);
             if (item == 0 || shop.Cost(item) is not double cost || cost <= 0.0 || cost > left) return false;
             left -= cost;
             owned.Add(item);
