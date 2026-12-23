@@ -205,9 +205,8 @@ public static class AirBotLobbyChecks
             games.Push = (_, _) => { };
             var folder = Path.Combine(root, "games");
             var types = new[] { AirGameDtos.BlindPickConfigId, AirGameDtos.DraftConfigId, AirGameDtos.AllRandomConfigId };
-            var cases = PlatformStoreCalendar.OpenMapIds.SelectMany(map => types.Select(type => (Map: map, Type: type)))
-                .Append((Map: PlatformStoreCalendar.TwistedTreelineMapId, Type: AirGameDtos.OldTreelineConfigId)).ToArray();
-            TestAssert.True(new[] { 1, 7, 8, 10 }.All(map => cases.Any(c => c.Map == map)), "the four stock maps are offered");
+            var cases = PlatformStoreCalendar.OpenMapIds.SelectMany(map => types.Select(type => (Map: map, Type: type))).ToArray();
+            TestAssert.True(new[] { 1, 4, 7, 8, 10 }.All(map => cases.Any(c => c.Map == map)), "the four stock maps and the old Twisted Treeline are offered");
             var number = 0;
             foreach (var (map, type) in cases)
             {
