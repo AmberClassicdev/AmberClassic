@@ -44,6 +44,9 @@ public sealed partial class Entity
     /// </summary>
     public List<Position2>? ScriptLaneRoute { get; set; }
 
+    /// <summary>Tower defense: a spell that takes enemy champions takes this unit too. Never set outside that mode.</summary>
+    public bool TakenAsChampion { get; set; }
+
     /// <summary>1.0.0.150: a unit of <c>BBSpawnMinion</c> regenerates like the other characters (<see cref="HealthRegenRate"/>).</summary>
     public bool RegeneratesAsSpawnedUnit { get; set; }
 
