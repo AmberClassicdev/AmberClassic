@@ -29,6 +29,7 @@ La logique pure (chiffres, tables, équilibrage) reste dans des classes sans dé
 - **Vies, vagues, fin** : tenues par les règles, qui appellent `RaiseWaveStarted/Ended` et `RaiseGameEnded`. Tout le monde écoute `WaveStarted`, `WaveEnded`, `GameEnded`.
 - **Combat** : `EnemyKilled(ennemi, tueur)`, `EnemyLeaked(ennemi)`, `EnemyDamaged(ennemi, source, montant, Champion|Tower|Other)`.
 - **Texte à droite de l'écran** : `ShowLine(clé, titre, détail)`. Clés 0 à 9 règles, 10 à 19 tours, 20 à 29 champion. Les textes partent tels quels au client.
+- **Cartes à choisir** : `Ask(joueur, this, titre, 1 à 3 cartes, choix => …)` et `Withdraw`. Un seul panneau par écran : les questions des différentes parts attendent leur tour. Il faut le film du chat modifié (`150/tools/towerdefense/hud`, copie prête : `/mnt/project-files/tower-defense/champion/HudChat.gfx`, à poser dans `DATA/Menu` de la copie du client).
 - **Le reste du moteur** : `Engine` (monde, personnages, déplacement, combat, envoi de paquets, journal).
 
 Les deux joueurs sont dans l'équipe `Order`, les ennemis dans `Chaos`, en coop comme en 1v1.

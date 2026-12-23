@@ -20,10 +20,12 @@ internal sealed class HeroModule : ITowerDefenseModule
         if (line.StartsWith("!td test ", StringComparison.Ordinal))
         {
             var ids = line[9..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            foreach (var text in CardPanel.Open("Vague 5 terminée : choisis un augment", AugmentCatalog.All.Where(a => ids.Contains(a.Id)).Select(a => a.Card).ToList()))
-                _game.Engine.PanelLine?.Invoke(champion, text);
+            var offered = AugmentCatalog.All.Where(a => ids.Contains(a.Id)).ToList();
+            if (_game.PlayerOf(champion) is { } player && offered.Count is > 0 and <= 3)
+                _game.Ask(player, this, "Vague 5 terminée : choisis un augment", offered.Select(a => a.Card).ToList(),
+                    slot => _game.Engine.Log?.Write("GAMEPLAY", "INFO", "td.augment", new Dictionary<string, object?> { ["id"] = offered[slot].Id }));
             return true;
         }
-        return CardPanel.Pick(line) is not null;
+        return false;
     }
 }
