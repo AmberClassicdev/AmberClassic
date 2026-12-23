@@ -139,6 +139,8 @@ public sealed partial class MinionAiSystem
             var after = Geometry.ClientWaypoints(route, bounds);
             // The minion stands held on its first leg: a route that begins with the same leg is no way round either.
             if (after.Count < 2 || DistanceSquared(before[1], after[1]) <= 1.0) continue;
+            // Nor one whose first leg runs into a body that stands against it: the planner gives the straight line to some far points.
+            if (RunsIntoStandingBody(minion, after[1])) continue;
             var routeLength = RouteLength(route);
             if (routeLength >= bestLength - 1.0) continue;
             (best, bestLength) = (route, routeLength);
@@ -152,6 +154,29 @@ public sealed partial class MinionAiSystem
             for (var index = 1; index < route.Count; index++) total += Distance(route[index - 1], route[index]);
             return total;
         }
+    }
+
+    // How far two touching bodies may overlap before a leg past them counts as blocked: the planner's own legs round a body graze it (its cells
+    // are 50 units, its route points on a 2-unit lattice).
+    private const double GrazedBody = 10.0;
+
+    private bool RunsIntoStandingBody(Entity minion, Position2 to)
+    {
+        var from = minion.Position;
+        var length = Distance(from, to);
+        if (length <= 0.0) return false;
+        foreach (var body in _world.Entities.Values)
+        {
+            if (body == minion || !body.Alive || body.Waypoints.Count > 0 ||
+                (MovementSystem.IsGhosted(body) && !body.GhostProof)) continue;
+            var reach = body.Radius + minion.Radius;
+            if (Distance(body.Position, from) > reach + minion.Radius) continue;
+            var along = ((body.Position.X - from.X) * (to.X - from.X) + (body.Position.Z - from.Z) * (to.Z - from.Z)) / length;
+            if (along <= 0.0) continue;
+            var beside = Math.Abs((body.Position.X - from.X) * (to.Z - from.Z) - (body.Position.Z - from.Z) * (to.X - from.X)) / length;
+            if (beside < reach - GrazedBody) return true;
+        }
+        return false;
     }
 
     /// <summary>

@@ -110,6 +110,8 @@ public static class AttackCadenceChecks
             foreach (var (mapId, first, recorded) in new[] { (GameMaps.Normal, 24, rift), (GameMaps.TwistedTreeline, 12, treeline) })
             {
                 using var scene = new TurretScene(mapId);
+                // No waves: with its lane's other turrets down, a wave can destroy the measured turret before the last count (304 s in).
+                scene.Runtime.Waves!.AutomaticSpawningEnabled = false;
                 scene.Diver.Position = scene.Toward(3000.0);
                 scene.Minion(450.0);
                 var others = new Queue<Entity>(scene.Runtime.World.Entities.Values
