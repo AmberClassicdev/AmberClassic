@@ -168,6 +168,19 @@ public static class BrainBuilds
         ["Galio"] = [3028, 3111, 3105, 3001, 3102, 3157],
         ["Blitzcrank"] = [3132, 3096, 3111, 3105, 3069, 3110],
         ["Nasus"] = [1054, 3078, 3111, 3110, 3069, 3109, 3026],
+        // Owner, 23 December 2026 (the clear cases, from Riot's replays): the client's list is the attack damage Evelynn of before her
+        // rework. Her four players of 1.0.0.151 bought Sorcerer's Shoes, then Lich Bane, Deathfire Grasp or Rabadon's Deathcap; the
+        // Abyssal Scepter is in the client's own Twisted Treeline list for her, the Void Staff fills the sixth place.
+        ["Evelynn"] = [3020, 3100, 3128, 3089, 3001, 3135],
+    };
+
+    /// <summary>
+    /// Owner, 23 December 2026 (the clear cases): the boots Riot's players bought on Summoner's Rift where the client's list names others
+    /// (replays 1.0.0.144 to 1.0.0.151): Ashe 9 games of 10, Ezreal 14 of 15, Miss Fortune 7 of 7, Vayne 7 of 7, Diana 8 of 9, Olaf 5 of 5.
+    /// </summary>
+    public static readonly Dictionary<string, int> RiotBoots = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Ashe"] = 3006, ["Ezreal"] = 3006, ["MissFortune"] = 3006, ["Vayne"] = 3006, ["Diana"] = 3020, ["Olaf"] = 3047,
     };
 
     private const int VoidStaff = 3135, LastWhisper = 3035, ExecutionersCalling = 3123, QuicksilverSash = 3140;
@@ -351,9 +364,14 @@ public sealed class CatalogShop(Data.ItemCatalog catalog, Core.Entity hero, Data
             lock (Cache)
             {
                 if (!Cache.TryGetValue(key, out var list))
-                    Cache[key] = list = mode == "CLASSIC" && suffix.Length == 0 && BrainBuilds.Season2.TryGetValue(hero.ChampionName, out var season2)
-                        ? season2.Where(item => catalog.Get(item) is { InStore: true } data && data.HasShippedStoreFlag).ToList()
-                        : RecommendedItems.Read(paths, catalog, hero.ChampionName, mode + suffix);
+                {
+                        Cache[key] = list = mode == "CLASSIC" && suffix.Length == 0 && BrainBuilds.Season2.TryGetValue(hero.ChampionName, out var season2)
+                            ? season2.Where(item => catalog.Get(item) is { InStore: true } data && data.HasShippedStoreFlag).ToList()
+                            : RecommendedItems.Read(paths, catalog, hero.ChampionName, mode + suffix);
+                    if (mode == "CLASSIC" && suffix.Length == 0 && BrainBuilds.RiotBoots.TryGetValue(hero.ChampionName, out var riotBoots) &&
+                        list.Any(item => BrainBuilds.IsBoots(item, this)))
+                        Cache[key] = list = list.Select(item => BrainBuilds.IsBoots(item, this) ? riotBoots : item).ToList();
+                }
                 return list;
             }
         }
