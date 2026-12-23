@@ -795,7 +795,14 @@ internal sealed class BbSpellHost : IBbHost
         }
         // Outside it the flag is rebuilt from the stats hooks every update (retail resets and re-collects them), so the
         // activation/deactivation calls of Rune Prison, Root and Intervention add nothing. Reconstruction, same rule as Inc*Mod.
-        if (HasFrame && Frame.Buff is { } running && StatsHookCalls(running.Script, "BBSetStatus", "Status", status.ToString())) return;
+        // One write is kept: a deactivation that takes CanAttack or CanMove from a pet. The stats hook it repeats has run for the last time, so nothing
+        // would rebuild the bit. MonkeyKingDecoyClone is the only shipped script that does it (DATA/Spells/MonkeyKingDecoyClone.luaobj, both statuses
+        // false in OnBuffDeactivate): Wukong's decoy lives another 1.25 s, and Pet.luaobj attacks from AI_PET_HOLDPOSITION as soon as it can, so it swung
+        // twice. In the 1.0.0.132 replays none of 595 decoys swings. RenektonSliceAndDice and RenektonDice write SetCanAttack false the same way on Renekton
+        // himself, who attacks after his dash, so a hero's write still adds nothing (Reconstruction: how retail gives him the bit back is not known).
+        if (HasFrame && Frame.Buff is { } running && StatsHookCalls(running.Script, "BBSetStatus", "Status", status.ToString()) &&
+            !(Frame.Hook == "OnBuffDeactivate" && UnitOrSelf(unit).PetState is not null &&
+              status is (BbSetStatus.SetCanAttack or BbSetStatus.SetCanMove) && !BbRuntime.Truthy(value))) return;
         // The status bit of a unit (E02): written from a buff's activation (XenZhaoSweep, Poppy's charge), any other hook of a buff (Jarvan's
         // Cataclysm, Caitlyn's trap, Renekton's dashes), a spell's own hooks (Leona's Zenith Blade, Talon's Shadow Assault, Maokai's saplings), a missile or
         // channel end (Pantheon's jump) and on units other than the running hook's (a spawned pillar, wall or sapling). BbBuffRuntime.WriteStatus
