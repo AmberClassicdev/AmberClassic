@@ -121,4 +121,21 @@ public static partial class BrainChecks
             o.Enemies.Add(Hero(88, 1850, 600)); o.Enemies.Add(Hero(89, 1900, 600));
         }), "not into two champions alone");
     }
+
+    [Check("brain.utility-150-self-centred-spells-only-in-reach")]
+    public static void SelfCentredSpellsOnlyInReach()
+    {
+        bool Casts(string name, double x)
+        {
+            var o = Rift(hp: 0.9, at: 1000);
+            var foe = Hero(88, x, 600);
+            o.Enemies.Add(foe);
+            return SelfCast(o, name, 4, foe) is not null;
+        }
+        TestAssert.True(Casts("Pulverize", 1360), "360 away: inside its 375");
+        TestAssert.False(Casts("Pulverize", 1420), "420 away: outside, though within its data radius plus the target's");
+        TestAssert.False(Casts("VladimirSanguinePool", 1600), "a pool 600 from the nearest champion touches nobody");
+        TestAssert.True(Casts("VladimirSanguinePool", 1300), "300 away: in it");
+    }
 }
+

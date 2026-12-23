@@ -4535,6 +4535,8 @@ public sealed partial class UtilityBrain : IBrain
             case SelfAoe:
                 if (Tuning.CastSense && s.Name.Equals("DianaVortex", StringComparison.OrdinalIgnoreCase))
                     return MoonfallCatches(o) ? BrainAction.Cast(s.Slot, me.Position, me.Id) : null;
+                if (Tuning.CastSense && SelfHitReach.TryGetValue(s.Name, out var hit))
+                    return Reaches(o, target, hit) ? BrainAction.Cast(s.Slot, me.Position, me.Id) : null;
                 var area = SelfAoeReach.TryGetValue(s.Name, out var reach150) ? reach150 : Math.Max(s.Radius, s.Range);
                 return !enemies ? (d <= me.AttackRange + 300.0 ? BrainAction.Cast(s.Slot, me.Position, me.Id) : null)
                     : d <= area + target.Radius ? BrainAction.Cast(s.Slot, me.Position, me.Id) : null;
