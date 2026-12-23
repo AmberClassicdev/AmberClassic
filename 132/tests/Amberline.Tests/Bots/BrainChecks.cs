@@ -5013,6 +5013,52 @@ public static class BrainChecks
         TestAssert.False(GoesTo(again, wolves), $"backed off out of sight first: still not back to its wolves at the same level ({brain3.Task})");
     }
 
+    [Check("brain.utility-no-wait-at-a-camp-that-needs-a-level")]
+    public static void UtilityDoesNotWaitAtACampThatNeedsALevel()
+    {
+        // Simulated match of 23 December 2026: Lee Sin, level 1, had gone home from his five camps; each waited for his next level, and he
+        // stood by his living wolves, without experience, from 6:00 to the end.
+        var fountain = Rift(hp: 1.0, at: 1000).OwnFountain;
+        Position2 Site(int camp) => new(fountain.X + 1500 * camp, fountain.Z);
+        const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        (string Task, List<BrainAction> Acts) Decide(int level, int[] failed, int downCamp = 0, double downFor = 0.0, bool smite = false, int failedLevel = 0)
+        {
+            var brain = new UtilityBrain(0, NoHand);
+            var failedAt = (Dictionary<int, int>)typeof(UtilityBrain).GetField("_failedAt", Any)!.GetValue(brain)!;
+            foreach (var camp in failed) failedAt[camp] = failedLevel > 0 ? failedLevel : level;
+            if (downCamp != 0)
+                ((Dictionary<int, double>)typeof(UtilityBrain).GetField("_checkedUntil", Any)!.GetValue(brain)!)[downCamp] = 700.0 + downFor;
+            var o = Rift(hp: 1.0, at: 1000);
+            o.Time = 700.0;
+            o.Jungler = true;
+            o.Self.Champion = "LeeSin";
+            o.Self.UsesMana = false;
+            o.Self.Unit.MoveSpeed = 340;
+            o.Self.Unit.Level = level;
+            o.Self.Unit.Position = new Position2(Site(2).X, Site(2).Z + 700);
+            if (smite) o.Self.Summoners = [new SummonerView { Name = "SummonerSmite", Slot = 4, Ready = false }];
+            for (var camp = 1; camp <= 5; camp++) o.Camps.Add(new CampView { Index = camp, Position = Site(camp), Own = true });
+            var acts = Run(brain, o);
+            return (brain.Task, acts);
+        }
+        bool GoesTo(List<BrainAction> acts, int camp) =>
+            acts.Any(a => a.Kind == BrainActionKind.Move && Math.Abs(a.Point.X - Site(camp).X) < 400 && Math.Abs(a.Point.Z - Site(camp).Z) < 400);
+        var stuck = Decide(1, [1, 2, 3, 4, 5]);
+        TestAssert.False(stuck.Task is "jungle-wait" or "jungle", $"five failed camps: he plays his lane ({stuck.Task})");
+        // The buffs, never tried, are not for level one, nor for level two without Smite: the same wait without an end.
+        var buffs = Decide(1, [2, 3, 5]);
+        TestAssert.False(buffs.Task is "jungle-wait" or "jungle", $"three failed camps and two buffs at level one: his lane ({buffs.Task})");
+        var second = Decide(2, [2, 3, 5]);
+        TestAssert.False(second.Task is "jungle-wait" or "jungle", $"the same at level two without Smite ({second.Task})");
+        TestAssert.Equal("jungle-wait", Decide(2, [2, 3, 5], smite: true).Task, "at level two the buff waits for his Smite only");
+        // With a camp he may take back in ten seconds, he waits at that one, not at a living one he refuses.
+        var due = Decide(1, [1, 2, 4, 5], downCamp: 3, downFor: 10.0);
+        TestAssert.Equal("jungle-wait", due.Task, "a camp due in ten seconds is waited for");
+        TestAssert.True(GoesTo(due.Acts, 3), "at its own site");
+        // A level later his camps are his again.
+        TestAssert.Equal("jungle", Decide(2, [1, 2, 3, 4, 5], failedLevel: 1).Task, "a level later, a camp");
+    }
+
     [Check("brain.utility-camp-damage-counts-cast-spells")]
     public static void UtilityCampDamageCountsOnlySpellsCastAtMonsters()
     {

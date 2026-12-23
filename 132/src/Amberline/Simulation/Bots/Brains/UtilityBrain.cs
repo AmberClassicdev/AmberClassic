@@ -5896,6 +5896,13 @@ public sealed partial class UtilityBrain : IBrain
     private bool FailedCamp(Observation o, int camp) => _failedAt.TryGetValue(camp, out var level) && o.Self.Unit.Level <= level;
 
     /// <summary>
+    /// A camp the jungler refuses until it gains a level, whatever time passes: a failed camp (<see cref="FailedCamp"/>), or a buff at
+    /// level one, or at level two without Smite (the buff rule of <see cref="Jungle"/>).
+    /// </summary>
+    private bool CampNeedsLevel(Observation o, int camp) => FailedCamp(o, camp) || (BuffCamp(o, camp) &&
+        (o.Self.Unit.Level < 2 || (o.Self.Unit.Level == 2 && !o.Self.Summoners.Any(s => s.Name == "SummonerSmite"))));
+
+    /// <summary>
     /// The Rift's camps by index, from the 1.0.0.132 inibins (BaseHP, BaseDamage, Armor, attack speed 0.625 / (1 + AttackDelayOffsetPercent),
     /// critical chance x bonus): blue and red, Ancient Golem or Lizard Elder with two Young Lizards; wolves, Giant Wolf and two Wolves;
     /// wraiths, Wraith and three Lesser Wraiths; golems, Golem and Small Golem. The biggest first, the order the jungler attacks them.
@@ -6373,7 +6380,10 @@ public sealed partial class UtilityBrain : IBrain
         {
             // No camp to take: it waits at its side's camp expected back first (sr-lane-share), not in a lane.
             _camp = 0;
-            var back = o.Camps.Where(c => c.Own && c.Index != dragon && c.Index != baron)
+            // Amber Classic (23 December 2026, simulated match: Lee Sin, level 1, had gone home from his five camps and stood by his living
+            // wolves from 6:00 on): a camp only a level opens (CampNeedsLevel) is not waited for, since waiting gives no experience. With
+            // no other camp due, it plays its lane, which does.
+            var back = o.Camps.Where(c => c.Own && c.Index != dragon && c.Index != baron && !CampNeedsLevel(o, c.Index))
                 .OrderBy(c => Math.Max(Until(_checkedUntil, c.Index), Until(_retryUntil, c.Index))).FirstOrDefault();
             if (back is null) return false;
             // Amber Classic (owner, 17 December 2026: "much more reactive, no dead time"): with its next camp more than 15 s away it
