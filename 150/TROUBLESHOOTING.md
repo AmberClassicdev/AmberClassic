@@ -413,8 +413,8 @@ the game from** the server's name:
 - **The download stopped.** If you chose **Cancel**, choose **Continue the download from** .... If the connection dropped
   (**The download from the server stopped.**), choose **Try again**. In both cases the download continues where it stopped.
 - **A downloaded file did not pass its check.** A file from the server is different from the server's own list, for example
-  because the host changed their game folder. Nothing was installed. Ask your host to choose **Save** under **Game files** again,
-  then download again.
+  because the host changed their game folder. Nothing was installed. Choose **Try again**: setup reads the list again first. If it
+  fails again, ask your host to choose **Save** under **Game files** again, then download again.
 - **... already contains other files. Choose an empty or new folder.** right after **Checking the downloaded game…**, in the
   folder setup suggests. An older version of Amberline stopped there. After your host updates Amberline, open the invite link
   again and choose **Download the game from** ... again. Setup uses the game that is already in that folder and does not

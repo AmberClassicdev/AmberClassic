@@ -1,6 +1,7 @@
 -- Rengar, Thrill of the Hunt (R), as of 1.0.0.150. NOT RETAIL: written for Amberline (150/scripts/README.md).
 -- Rengar is stealthed for Effect2 seconds, moves Effect1 % faster, gains a Ferocity every 0.75 s, and sees the enemy champions within
--- Effect3 for that time (RengarRTrack). The stealth ends when he attacks or uses Savagery, Battle Roar or Bola Strike.
+-- Effect3 for that time (RengarRTrack). The stealth ends as his attack is launched or his leap begins, or when he uses
+-- Battle Roar or Bola Strike; Savagery leaves it on (CharScriptRengar.lua).
 -- Reconstruction (a guide of October 2012): the 0.75 s Ferocity and the end on an attack; Effect4 and Effect5 are not used.
 SelfExecuteBuildingBlocks = {
   { Function = BBGetSlotSpellInfo, Params = { DestVar = "Level", SpellSlotValue = 3, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
@@ -36,6 +37,7 @@ SelfExecuteBuildingBlocks = {
 OnBuffActivateBuildingBlocks = {
   { Function = BBRequireVar, Params = { RequiredVar = "Speed", RequiredVarTable = "InstanceVars" } },
   { Function = BBSetStatus, Params = { TargetVar = "Owner", SrcValue = true, Status = SetStealthed } },
+  { Function = BBSetVarInTable, Params = { DestVar = "HuntAbility", DestVarTable = "CharVars", SrcValue = 1 } },
   -- At the buff: 0.2 again over 0.1 s (Riot, 73 of 73).
   { Function = BBPushCharacterFade, Params = { TargetVar = "Owner", FadeAmount = 0.2, fadeTime = 0.1, IDVar = "StealthFade", IDVarTable = "CharVars" } },
   -- As he disappears, as Riot's server (1.0.0.151 replays, 68 stealths): RengarRVanish on the ground where he stands (target Rengar, bound to

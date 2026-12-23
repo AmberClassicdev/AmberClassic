@@ -56,6 +56,8 @@ BuffOnUpdateActionsBuildingBlocks = {
                 { Function = BBSetVarInTable, Params = { DestVar = "FromBrush", DestVarTable = "NextBuffVars", SrcVar = "FromBrush" } },
                 -- Riot's server took the hidden state away as the leap starts (BuffRemove2 in the frame of Spell5, 1.0.0.151 replays).
                 { Function = BBSpellBuffRemove, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "RengarNewPassiveBuff" } },
+                -- And Thrill of the Hunt with it, not at the landing (1.0.0.150 and 1.0.0.151 replays).
+                { Function = BBSpellBuffRemove, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "RengarR" } },
                 { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "RengarNewPassiveBuffDash",
                     BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1,
                     Duration = 0.75, BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
