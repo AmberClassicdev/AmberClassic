@@ -827,7 +827,9 @@ public sealed partial class GameData
             champion.SpellBlock + champion.SpellBlockPerLevel * n,
             champion.HpRegen + champion.HpRegenPerLevel * n,
             champion.MpRegen + champion.MpRegenPerLevel * n,
-            1.0 + champion.AttackSpeedPerLevel / 100.0 * n,
+            // 1.0.0.150: the attack speed gain starts at level 2, unlike the other gains. Riot's 1.0.0.150/151 replays: 10 573 champion stat blocks fit
+            // AttackSpeedPerLevel x (level - 1) (740 of them in 150), 17 fit x level.
+            1.0 + champion.AttackSpeedPerLevel / 100.0 * (n - 1),
             champion.MoveSpeed, champion.AttackRange);
     }
 

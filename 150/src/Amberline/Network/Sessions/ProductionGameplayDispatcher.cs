@@ -514,6 +514,15 @@ internal sealed partial class ProductionGameplayDispatcher
                 if (request.Value.Slot >= SpellSystem.ChampionSlotCount &&
                     request.Value.Slot != SpellSystem.RecallSlot)
                 {
+                    // 1.0.0.150: an item pressed before the cast frame of a spell that cannot be cancelled waits for it like an instant spell (below).
+                    // Riot's 1.0.0.150/151 replays, 301 items used around such a spell: 8 were answered more than 60 ms before its cast frame (7
+                    // potions in 1.0.0.151 and one Zhonya's Hourglass at 63 ms), where presses answered at once would give about 70. Unlike
+                    // an instant spell it leaves a held click alone, as an item used at once does.
+                    if (HoldInstants && context.Hero.Alive && SpellWindup.IsBeforeCastFrame(context.Hero))
+                    {
+                        HoldPress(context, request.Value.Slot);
+                        return true;
+                    }
                     var used = _items.Use(context.Hero, new ItemUseRequest(
                         checked((byte)request.Value.Slot), request.Value.Position,
                         request.Value.EndPosition, request.Value.TargetNetId,
@@ -644,6 +653,11 @@ internal sealed partial class ProductionGameplayDispatcher
     private void HoldInstant(SessionGameplayContext context, int slot)
     {
         if (_windupQueued.TryGetValue(context.Hero.NetId, out var held) && held.Payload.Span[0] == 0x76) ReleaseHeld(context.Hero);
+        HoldPress(context, slot);
+    }
+
+    private void HoldPress(SessionGameplayContext context, int slot)
+    {
         if (!_heldInstants.TryGetValue(context.Hero.NetId, out var presses)) _heldInstants[context.Hero.NetId] = presses = new();
         presses.RemoveAll(press => press.Slot == slot);
         presses.Add((slot, context with { Payload = context.Payload.ToArray() }));

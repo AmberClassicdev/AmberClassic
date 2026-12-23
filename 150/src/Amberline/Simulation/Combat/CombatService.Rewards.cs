@@ -135,20 +135,31 @@ public sealed partial class CombatService
     /// Batch 771: who shares a dead camp monster's experience reward (<see cref="Entity.ExperienceReward"/>: its record's ExpGivenOnDeath and
     /// what its scripts added, BBIncPermanentExpReward). The 1.0.0.132 Summoner's Rift NeutralMinionDeath pays nothing any more (126 paid
     /// its DefaultNeutralMinionValues column through GiveExpToNearHeroesFromNeutral, HERO_EXP_RADIUS 800), so the death award pays it: the
-    /// living champions of the reward team within <see cref="NeutralExperienceShareRadius"/> (400, V1.0.0.130: "reduced the experience range
-    /// of monsters to 400 from 800"), and the champion credited with the kill wherever it stands (V1.0.0.130: the killer always receives
+    /// living champions of the reward team within the monster's own range (<see cref="NeutralExperienceRadiusOf"/>; 400 for the camps, V1.0.0.130:
+    /// "reduced the experience range of monsters to 400 from 800"), and the champion credited with the kill wherever it stands (V1.0.0.130: the killer always receives
     /// experience). Reconstruction: the server's award is not in the shipped files; the share is the map's shared-unit table with the solo
     /// factor 1.0, the split GiveExpToNearHeroesFromNeutral pays (LevelScriptHost.ShareNeutralExperience).
     /// </summary>
     private Entity[] NeutralExperienceRecipients(Entity monster, Entity? killer, Team? rewardTeam)
     {
+        var radius = NeutralExperienceRadiusOf(_gameData, monster);
         var recipients = _world.Heroes()
             .Where(hero => hero.Alive && rewardTeam is Team team && hero.Team == team &&
-                DistanceSquared(hero.Position, monster.Position) <= NeutralExperienceShareRadius * NeutralExperienceShareRadius)
+                DistanceSquared(hero.Position, monster.Position) <= radius * radius)
             .ToList();
         if (killer is { UnitType: UnitType.Hero } && killer.Team == rewardTeam && !recipients.Contains(killer)) recipients.Add(killer);
         return recipients.ToArray();
     }
+
+    /// <summary>
+    /// The range a monster's experience is shared over: its record's <c>Data*ExperienceRadius</c>, else <see cref="NeutralExperienceShareRadius"/>.
+    /// The 1.0.0.150 files give the Dragon, the Worm and TT_SpiderBoss 2000 and the camp monsters 400. Riot's 1.0.0.150/151 replays agree: of 74
+    /// champions of the killer's team standing 400 to 2000 units from a dead Dragon or Baron, 73 took a share.
+    /// </summary>
+    internal static double NeutralExperienceRadiusOf(Data.GameData data, Entity monster) =>
+        data.OptionalChampion(monster.Name) is { } record &&
+        record.Raw.TryGetValue(Data.InibinReader.KeyHash("Data*ExperienceRadius"), out var radius) && radius.IsNumeric && radius.AsDouble() > 0.0
+            ? radius.AsDouble() : NeutralExperienceShareRadius;
 
     // Map1 Constants.var gcd_PercentEXPBonusMinimum (-1) and gcd_PercentEXPBonusMaximum (5): "the lowest/highest EXPBonus
     // Percent Mod" the sum can reach. The stock client only copies them into its global data, so the clamp itself
