@@ -1,0 +1,15 @@
+{
+  "dotnet": "dotnet",
+  "outil": "builds\\NOM-DU-BUILD\\Amberline.Tools.dll",
+  "environnement": {
+    "GAME_DATA_ROOT": "donnees",
+    "AMBERLINE_EXEHOST": "exehost\\exehost.exe",
+    "AMBERLINE_AUTHORED_SCRIPTS": "scripts"
+  },
+  "parties_en_meme_temps": 10,
+  "page": "",
+  "versions": [
+    { "nom": "Difficile", "profil": "hard" },
+    { "nom": "Difficile sans esprit d'équipe", "profil": "hard", "changements": { "TeamMind": false } }
+  ]
+}

@@ -46,3 +46,10 @@ A setting can be tuned if its field in `BotTuning.cs` has `[Tunable(min, max)]`.
 - **structures**: the other side's turrets and inhibitors down at the end, whoever destroyed them. The older `towers_taken` counts only those a champion finished.
 - **cap**: not over at the time limit. Worth at most half a point, for the side ahead.
 - **score**: 0.75 to 1 for a win, by the lead in gold and structures at the end; the opposite for a loss.
+
+## The program for the owner's PC (`programme/`)
+
+A window over `match duel`: choose the map, two versions and a duration or a count, follow the score, stop, prepare a zip to send.
+To install it, copy `Parties-robots.cmd`, `MODE-EMPLOI.txt` and `programme/` (the two `.ps1`) into one folder, next to a
+`reglages.json` made from `reglages.exemple.json`. `moteur.ps1` holds the logic, `fenetre.ps1` the Windows window.
+The address of the page to open after "Préparer l'envoi" is set only in the local `reglages.json`, never in the repository.
