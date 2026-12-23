@@ -2,12 +2,12 @@ using System.Text;
 using Amberline.Simulation.Maps.TowerDefense;
 using Amberline.Simulation.Maps.TowerDefense.Hero;
 
-namespace Amberline.Tests.Core;
+namespace Amberline.Tests.TowerDefense;
 
 /// <summary>Personal project, tower defense: the augments' catalogue and draws, and the champions' balance table.</summary>
-public static class TowerDefenseHeroChecks
+public static class TdHeroChecks
 {
-    [Check("tower-defense.augment-catalogue")]
+    [Check("td.hero.augment-catalogue")]
     public static void Catalogue()
     {
         var all = AugmentCatalog.All;
@@ -17,7 +17,7 @@ public static class TowerDefenseHeroChecks
                 TestAssert.True(Encoding.UTF8.GetByteCount(line) <= 128);
     }
 
-    [Check("tower-defense.augment-draws")]
+    [Check("td.hero.augment-draws")]
     public static void Draws()
     {
         var random = new Random(1);
@@ -41,11 +41,11 @@ public static class TowerDefenseHeroChecks
         }
     }
 
-    [Check("tower-defense.hero-balance")]
+    [Check("td.hero.hero-balance")]
     public static void Balance()
     {
-        TestAssert.Equal(1.0, HeroBalance.Coefficient("nobody", 9));
-        TestAssert.Equal(HeroBalance.Coefficient("Lux", 6), HeroBalance.Coefficient("Lux", 1));
+        TestAssert.Equal(1.0, HeroBalance.Evening("nobody", 9));
+        TestAssert.Equal(HeroBalance.Evening("Lux", 6), HeroBalance.Evening("Lux", 1));
         TestAssert.Equal(1.0, HeroBalance.AreaShare(4));
         TestAssert.Near(0.5, HeroBalance.AreaShare(8), 1e-9);
         TestAssert.Equal(3, HeroBalance.LevelAfter(0));

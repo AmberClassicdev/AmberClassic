@@ -238,7 +238,7 @@ internal sealed class HeroState(ITowerDefenseGame game, TowerDefensePlayer playe
     private static bool IsBoss(TowerDefenseEnemy enemy) => enemy.Spawn.Kind.StartsWith("boss", StringComparison.OrdinalIgnoreCase);
     private static bool IsLarge(TowerDefenseEnemy enemy) => IsBoss(enemy) || enemy.Spawn.Lives > 1;
 
-    private static bool Near(Entity a, Entity b, double radius)
+    internal static bool Near(Entity a, Entity b, double radius)
     {
         var delta = a.Position - b.Position;
         return delta.X * delta.X + delta.Z * delta.Z <= radius * radius;
