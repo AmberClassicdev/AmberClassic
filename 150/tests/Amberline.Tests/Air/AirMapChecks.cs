@@ -11,7 +11,7 @@ namespace Amberline.Tests.Air;
 /// The maps of 1.0.0.150's custom games in AIR 1.70. AIR 1.70's own map table (AirGeneratedContent.swf, MapGeneratedData.fillMapData) and
 /// its CreatePracticeGameController.createGame: Summoner's Rift (1, CLASSIC), the Proving Grounds' ARAM (7, ARAM), The Crystal Scar (8,
 /// ODIN) and the new Twisted Treeline (10, CLASSIC, six players). NOT RETAIL (owner, 22 December 2026): Summoner's Rift in autumn (2) and in
-/// winter (6) are offered when the host's game folder has them; the old Twisted Treeline (4) has no tile. The normal queue plays Summoner's Rift.
+/// winter (6) are offered when the host's game folder has them, and (owner, 23 December 2026) the old Twisted Treeline (4, CLASSIC, six players) always. The normal queue plays Summoner's Rift.
 /// </summary>
 public static class AirMapChecks
 {
@@ -28,14 +28,14 @@ public static class AirMapChecks
     [Check("server.air150-map-table-launch-and-spells", Serial = true)] // Serial: it sets which maps the host has.
     public static void TheMapTableLaunchAndSpells()
     {
-        WithHostMaps([], () => TestAssert.Equal(new[] { 1, 7, 8, 10 }, PlatformStoreCalendar.OpenMapIds.ToArray(),
-            "without the autumn and winter folders gameMapEnabledDTOList names maps 1, 7, 8 and 10"));
-        WithHostMaps([6], () => TestAssert.Equal(new[] { 1, 6, 7, 8, 10 }, PlatformStoreCalendar.OpenMapIds.ToArray(), "each comes with its own folder"));
-        WithHostMaps([2, 6], () => TestAssert.Equal(new[] { 1, 2, 6, 7, 8, 10 }, PlatformStoreCalendar.OpenMapIds.ToArray(), "and both with both"));
+        WithHostMaps([], () => TestAssert.Equal(new[] { 1, 4, 7, 8, 10 }, PlatformStoreCalendar.OpenMapIds.ToArray(),
+            "without the autumn and winter folders gameMapEnabledDTOList names maps 1, 4, 7, 8 and 10"));
+        WithHostMaps([6], () => TestAssert.Equal(new[] { 1, 4, 6, 7, 8, 10 }, PlatformStoreCalendar.OpenMapIds.ToArray(), "each comes with its own folder"));
+        WithHostMaps([2, 6], () => TestAssert.Equal(new[] { 1, 2, 4, 6, 7, 8, 10 }, PlatformStoreCalendar.OpenMapIds.ToArray(), "and both with both"));
         foreach (var (map, name, display, players_) in new[]
                  {
                      (1, "SummonersRift", "Summoner's Rift", 10), (2, "SummonersRiftWinter", "Summoner's Rift (Autumn)", 10),
-                     (6, "SummonersRiftXmas", "Summoner's Rift (Winter)", 10), (7, "ProvingGroundsARAM", "The Proving Grounds", 10),
+                     (4, "TwistedTreeline", "The Twisted Treeline", 6), (6, "SummonersRiftXmas", "Summoner's Rift (Winter)", 10), (7, "ProvingGroundsARAM", "The Proving Grounds", 10),
                      (8, "CrystalScar", "The Crystal Scar", 10), (10, "TwistedTreeline", "The Twisted Treeline", 6),
                  })
         {
@@ -75,20 +75,17 @@ public static class AirMapChecks
         TestAssert.Equal("GAME_CFG_PICK_RANDOM", config["name"], "named as its resources name it");
         TestAssert.True((bool)config["allowTrades"], "teammates may trade");
 
-        // NOT RETAIL (owner, 20 December 2026): the old Twisted Treeline, offered in the pick-type list and played on LEVELS/Map4.
-        var old = AirDtos.GameTypes().Cast<AsObject>().Single(row => Convert.ToInt32(row["id"]) == AirGameDtos.OldTreelineConfigId);
-        TestAssert.Equal(AirGameDtos.OldTreelineLabel, old["pickMode"], "the list shows its pickMode, the label");
-        TestAssert.False(old["pickMode"] is "DraftModeSinglePickStrategy" or "TournamentPickStrategy" or "AllRandomPickStrategy",
-            "a pick mode the client plays as a blind pick");
-        TestAssert.Equal(0, Convert.ToInt32(old["maxAllowableBans"]), "no ban");
-        var oldLobby = new PlatformGames.Lobby(1, "Old", "", 1, 6) { MapId = 10, ConfigId = AirGameDtos.OldTreelineConfigId };
-        TestAssert.Equal((Amberline.Core.GameMaps.TwistedTreeline, (string?)null), PlatformGames.LaunchMap(oldLobby),
-            "a Twisted Treeline lobby with that config launches the old map in CLASSIC");
-        TestAssert.False(oldLobby.IsDraft || oldLobby.IsAllRandom, "and picks blind");
+        // NOT RETAIL (owner, 23 December 2026): the old Twisted Treeline is map 4's own tile, no longer a line of the pick-type list.
+        TestAssert.Equal((Amberline.Core.GameMaps.TwistedTreeline, (string?)null), PlatformGames.LaunchMap(Custom(4, "CLASSIC")),
+            "the old Twisted Treeline launches as map 4 in CLASSIC");
         TestAssert.Equal("Map4", Amberline.Data.GameDataPaths.MapFolder(Amberline.Core.GameMaps.TwistedTreeline), "from LEVELS/Map4");
+        TestAssert.Equal(AirGameDtos.SpellNamesFor(10).Values.Order(StringComparer.Ordinal).ToArray(),
+            AirGameDtos.SpellNamesFor(4).Values.Order(StringComparer.Ordinal).ToArray(), "with the new one's summoner spells");
+        TestAssert.False(AirDtos.GameTypes().Cast<AsObject>().Any(row => ((string)row["pickMode"]).Contains("Treeline", StringComparison.Ordinal)),
+            "no pick type names a map");
     }
 
-    [Check("server.air150-custom-game-maps-are-1-7-8-10", Serial = true)] // Serial: it sets which maps the host has.
+    [Check("server.air150-custom-game-maps-are-1-4-7-8-10", Serial = true)] // Serial: it sets which maps the host has.
     public static void TheCustomGameMapsAreAir170s() => WithHostMaps([], () => RunOfferAsync().GetAwaiter().GetResult());
 
     /// <summary>NOT RETAIL (owner, 22 December 2026): the autumn and winter rifts, created and searched like Summoner's Rift.</summary>
@@ -108,7 +105,7 @@ public static class AirMapChecks
             var players = Enumerable.Range(1, 3).Select(index =>
                 accounts.RegisterPublic("scenes" + index, "testing-password", "Scenes " + index)).ToArray();
             Login(sessions, "first", players[0]);
-            TestAssert.Equal(new[] { 1, 2, 6, 7, 8, 10 }, MapIds(rpc), "getGameMapSet offers both");
+            TestAssert.Equal(new[] { 1, 2, 4, 6, 7, 8, 10 }, MapIds(rpc), "getGameMapSet offers both");
             foreach (var (map, name, player) in new[] { (2, "SummonersRiftWinter", players[1]), (6, "SummonersRiftXmas", players[2]) })
             {
                 TestAssert.Equal(map, ServerOptions.Parse(["--map-id", map.ToString(System.Globalization.CultureInfo.InvariantCulture)]).MapId, $"--map-id {map} is accepted");
@@ -148,11 +145,11 @@ public static class AirMapChecks
                 accounts.RegisterPublic("maps" + index, "testing-password", "Maps " + index)).ToArray();
             Login(sessions, "first", players[0]);
 
-            TestAssert.Equal(new[] { 1, 7, 8, 10 }, MapIds(rpc), "getGameMapSet offers Summoner's Rift, the Proving Grounds, The Crystal Scar and the Twisted Treeline");
-            TestAssert.Equal(new[] { 1, 7, 8, 10 }, PlatformStoreCalendar.OpenMapIds.ToArray(), "and so does gameMapEnabledDTOList");
+            TestAssert.Equal(new[] { 1, 4, 7, 8, 10 }, MapIds(rpc), "getGameMapSet offers Summoner's Rift, the old Twisted Treeline, the Proving Grounds, The Crystal Scar and the Twisted Treeline");
+            TestAssert.Equal(new[] { 1, 4, 7, 8, 10 }, PlatformStoreCalendar.OpenMapIds.ToArray(), "and so does gameMapEnabledDTOList");
             TestAssert.Throws<ArgumentException>(() => ServerOptions.Parse(["--map-id", "5"]), "--map-id 5 is refused");
             TestAssert.Equal(4, ServerOptions.Parse(["--map-id", "4"]).MapId, "NOT RETAIL: --map-id 4, the old Twisted Treeline, is accepted");
-            foreach (var map in new[] { 2, 3, 4, 6 })
+            foreach (var map in new[] { 2, 3, 6 })
                 TestAssert.Throws<ArgumentException>(() => games.Create(players[1], "Refused " + map, "", map, 2, AirGameDtos.BlindPickConfigId, "CLASSIC", "NONE"),
                     $"map {map} is not offered");
 
@@ -165,13 +162,15 @@ public static class AirMapChecks
             TestAssert.Equal("CLASSIC", GameModeOf(treeline), "in CLASSIC");
             TestAssert.Equal(10, Convert.ToInt32(((AsObject)Searched(games, treeline)["gameMap"])["mapId"]), "the lobby search names map 10");
 
-            // NOT RETAIL (owner, 20 December 2026): the old Twisted Treeline, from the pick-type list, on the Twisted Treeline tile only.
-            var oldElsewhere = Fault(() => games.Create(players[4], "Old Treeline Rift", "", 1, 6, AirGameDtos.OldTreelineConfigId, "CLASSIC", "NONE"));
-            TestAssert.Equal("PG-0039", oldElsewhere.ErrorCode, "the old Twisted Treeline is refused on another map");
-            TestAssert.Equal((object)"Summoner's Rift", oldElsewhere.SubstitutionArguments[0], "naming that map (\"not supported on Summoner's Rift\")");
-            var oldTreeline = (AsObject)games.Create(players[4], "Old Treeline", "", 10, 6, AirGameDtos.OldTreelineConfigId, "CLASSIC", "NONE");
-            TestAssert.Equal(10, MapIdOf(oldTreeline), "its lobby stays on the Twisted Treeline tile");
-            TestAssert.Equal(AirGameDtos.OldTreelineConfigId, Convert.ToInt32(oldTreeline["gameTypeConfigId"]), "with the old Twisted Treeline's config");
+            // NOT RETAIL (owner, 23 December 2026): the old Twisted Treeline, map 4's own tile, in every pick type; six slots, bots included.
+            var oldSeven = Fault(() => games.Create(players[4], "Too Many Old", "", 4, 7, AirGameDtos.BlindPickConfigId, "CLASSIC", "NONE"));
+            TestAssert.Equal("PG-0037", oldSeven.ErrorCode, "a seventh slot on the old Twisted Treeline is refused");
+            TestAssert.Throws<ArgumentException>(() => games.Create(players[4], "Retired Config", "", 10, 6, 40, "CLASSIC", "NONE"),
+                "the pick type that used to start it is gone");
+            var oldTreeline = (AsObject)games.Create(players[4], "Old Treeline", "", 4, 6, AirGameDtos.DraftConfigId, "CLASSIC", "NONE");
+            TestAssert.Equal(4, MapIdOf(oldTreeline), "a lobby on the old Twisted Treeline reports map 4");
+            TestAssert.Equal("CLASSIC", GameModeOf(oldTreeline), "in CLASSIC");
+            TestAssert.Equal(4, Convert.ToInt32(((AsObject)Searched(games, oldTreeline)["gameMap"])["mapId"]), "the lobby search names map 4");
 
             // The Proving Grounds' ARAM: created only in ARAM (createGame's mode for map 7), launched on LEVELS/Map3 in the mode ARAM.
             TestAssert.Throws<ArgumentException>(() => games.Create(players[3], "Aram Classic", "", 7, 10, AirGameDtos.BlindPickConfigId, "CLASSIC", "NONE"),
@@ -238,7 +237,7 @@ public static class AirMapChecks
                 accounts.RegisterPublic("dominion" + index, "testing-password", "Odin " + index)).ToArray();
             Login(sessions, "first", players[0]);
 
-            TestAssert.Equal(new[] { 1, 7, 8, 10 }, MapIds(rpc), "the client is offered The Crystal Scar in custom games");
+            TestAssert.Equal(new[] { 1, 4, 7, 8, 10 }, MapIds(rpc), "the client is offered The Crystal Scar in custom games");
             var lobby = games.Create(players[0], "Crystal Scar", "", 8, 2, AirGameDtos.BlindPickConfigId, "ODIN", "NONE");
             TestAssert.Equal(8, MapIdOf(lobby), "a lobby on The Crystal Scar reports map 8");
             TestAssert.Equal("ODIN", GameModeOf(lobby), "its game DTO reports the Dominion mode");
