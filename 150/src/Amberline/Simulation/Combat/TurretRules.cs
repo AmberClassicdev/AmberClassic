@@ -213,11 +213,12 @@ public static class TurretRules
         turret.AttackWindup = selected.Windup / turret.AttackSpeedMod;
         turret.AttackTimingBaseline = new AttackTimingBaseline(1.0, selected.AttackPeriod, castFraction, shown);
         // All eight lane-turret scripts grant these; shrine spells are separate. A script-owned unit gets them from
-        // its own CharScript: IncPercentArmorPenetrationMod 0.2 of the UpdateSelfBuffStats sample and the
+        // its own CharScript: IncPercentArmorPenetrationMod 0.3 of the UpdateSelfBuffStats sample (0.2 in the 1.0.0.132 script, patches
+        // CharScript*Turret*.lua) and the
         // BBSetDodgePiercing(true) of CharOnActivate.
         if (!scriptOwned)
         {
-            turret.ArmorPenetrationPercent = tier == TurretTier.Fountain ? 0.0 : 0.2;
+            turret.ArmorPenetrationPercent = tier == TurretTier.Fountain ? 0.0 : 0.3;
             turret.DodgePiercing = tier != TurretTier.Fountain;
         }
         turret.GlobalExperienceReward = selected.GlobalExperience;
