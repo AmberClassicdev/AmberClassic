@@ -392,6 +392,13 @@ public sealed class MinimalBrain : IBrain
         return m.HealthAtAttack > 0.0 && m.HealthAtAttack <= hit;
     }
 
+    /// <summary>1.0.0.150: a lane's turret pierces 30% of the armor (TurretRules); a fountain's turret and a capture point's guardian do not.</summary>
+    internal const double TurretPierce = 0.3;
+
+    /// <summary>One shot of a structure on this much armor.</summary>
+    internal static double TurretShot(UnitView turret, double armor) =>
+        turret.AttackDamage * 100.0 / (100.0 + (turret.Shrine || turret.Guardian ? 1.0 : 1.0 - TurretPierce) * Math.Max(0.0, armor));
+
     // --- vectors ---
 
     internal static double Distance(Position2 a, Position2 b)

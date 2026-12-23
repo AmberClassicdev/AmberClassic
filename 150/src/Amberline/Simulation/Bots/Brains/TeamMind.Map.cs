@@ -207,7 +207,7 @@ public sealed partial class TeamMind
     {
         var take = TakeSeconds(s, by, with: false);
         if (s.Kind != UnitKind.Turret || by.Count == 0) return take;
-        var shots = take / 0.83 * s.AttackDamage * 1.35 * 100.0 / (100.0 + 0.8 * Math.Max(0.0, by.Average(u => u.Armor)));
+        var shots = take / 0.83 * 1.35 * MinimalBrain.TurretShot(s, by.Average(u => u.Armor));
         return shots > share * by.Sum(u => u.Health) ? 1e6 : take;
     }
 
