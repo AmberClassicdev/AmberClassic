@@ -111,7 +111,7 @@ public sealed class SelfPlay
         "       match duel --mode <mode> --a <profile> --b <profile> [--pairs N (exactly N; default: until it is clear, at most 60)] [--edge 0.2]\n" +
         "       match tune --mode <mode> [--base hard] [--settings TeamEngage,TeamKeep,...] [--explore 24] [--confirm 60] [--edge 0.2] [--reach 0.2]\n" +
         "                  [--rounds 12] [--control 40 (pairs)] [--write <bots-tuning.json>]\n" +
-        "       both: [--bot-tuning <file with the profiles>] [--journal <file.jsonl>] [--jobs <games at once, default: cores>] [--minutes <cap>] [--series 1]\n" +
+        "       both: [--bot-tuning <file with the profiles>] [--journal <file.jsonl>] [--jobs <games at once, default: cores>] [--minutes <cap>] [--series 1] [--keep <folder: every game in numbers, to learn from>]\n" +
         "modes: rift, treeline, oldtreeline, aram, dominion";
 
     private readonly SelfPlayMode _mode;
@@ -195,6 +195,7 @@ public sealed class SelfPlay
             var game = !limit.IsCancellationRequested && File.Exists(file) ? SelfPlayGame.Read(file, aIsOrder)
                 : new SelfPlayGame(aIsOrder, "crash", null, 0, 0, 0, 0, 0, 0, 0);
             if (!game.Crashed) game = game with { Look = SelfPlayLook.Read(Path.Combine(folder, "bots-report.json"), aIsOrder) };
+            if (!game.Crashed && Keep is not null) KeepGame(Path.Combine(folder, "bots-report.json"), key, draw, game);
             if (!game.Crashed) CheckSeats(Path.Combine(folder, "bots-report.json"), order, chaos);
             if (game.Crashed)
             {
@@ -213,6 +214,26 @@ public sealed class SelfPlay
             return game;
         }
         finally { try { Directory.Delete(folder, true); } catch (IOException) { } }
+    }
+
+    /// <summary>The folder where every game is kept for learning (<c>--keep</c>): one small compressed file a game; null keeps none.</summary>
+    private string? Keep { get; init; }
+
+    private static readonly JsonSerializerOptions Bare = new() { WriteIndented = false };
+
+    private void KeepGame(string report, string key, SelfPlayDraw draw, SelfPlayGame game)
+    {
+        var root = JsonNode.Parse(File.ReadAllText(report))!;
+        if (root["Trace"] is not { } trace) return;
+        Directory.CreateDirectory(Keep!);
+        var kept = new JsonObject
+        {
+            ["build"] = _build, ["mode"] = _mode.Name, ["seed"] = draw.Seed, ["roster"] = string.Join(' ', draw.Roster), ["minutes"] = game.Minutes,
+            ["winner"] = game.AWon is null ? null : game.AWon == game.AIsOrder ? "Order" : "Chaos", ["aIsOrder"] = game.AIsOrder,
+            ["plans"] = root["Plans"]?.DeepClone(), ["trace"] = trace.DeepClone(),
+        };
+        using var file = new System.IO.Compression.GZipStream(File.Create(Path.Combine(Keep!, key + ".json.gz")), System.IO.Compression.CompressionLevel.Optimal);
+        file.Write(Encoding.UTF8.GetBytes(kept.ToJsonString(Bare)));
     }
 
     /// <summary>What the match's own log says of its crash; the end of its error output when it died before writing one.</summary>
@@ -344,7 +365,7 @@ public sealed class SelfPlay
             var tuning = BotTuning.Load(Text("bot-tuning"));
             if (tuning.Error is { } error) throw new ArgumentException(error);
             BotTuning Profile(string name) => tuning.Names.Contains(name, StringComparer.OrdinalIgnoreCase) ? tuning[name, mode.Name] : throw new ArgumentException($"no profile '{name}'");
-            var play = new SelfPlay(mode, Number("minutes", mode.Minutes), (int)Number("series", 1), Math.Max(1, (int)Number("jobs", Environment.ProcessorCount)), Text("journal"));
+            var play = new SelfPlay(mode, Number("minutes", mode.Minutes), (int)Number("series", 1), Math.Max(1, (int)Number("jobs", Environment.ProcessorCount)), Text("journal")) { Keep = Text("keep") };
             void Done() { if (given.Count > 0) throw new ArgumentException($"unknown option --{given.Keys.First()}"); }
             if (args[0] is "duel" or "simulate")
             {

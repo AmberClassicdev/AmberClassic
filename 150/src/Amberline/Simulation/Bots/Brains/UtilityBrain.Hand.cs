@@ -301,7 +301,7 @@ public sealed partial class UtilityBrain
         {
             foreach (var view in perceived) view.SeenAt = old.Time;
             Glance(o, perceived);
-            Learn(o, perceived);
+            LearnFoes(o, perceived);
         }
         return perceived;
     }
