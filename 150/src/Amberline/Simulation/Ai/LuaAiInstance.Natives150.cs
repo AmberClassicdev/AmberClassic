@@ -31,6 +31,12 @@ public sealed class LuaAiHooks150
     /// <summary><c>Die(unit, damageSource)</c> on a spawned unit's host (LuluFairyAI). Null: the native does nothing.</summary>
     public Action<Entity, double>? Die { get; set; }
 
+    /// <summary>
+    /// <c>FindTargetNearPosition(point, radius)</c> for a camp monster: the enemy it can attack and see that is closest to the point.
+    /// Null: the engine keeps the shipped Leashed.luaobj's choice of target (LuaAiInstance.Leashed152.cs).
+    /// </summary>
+    public Func<Entity, Position2, double, Entity?>? FindTargetNearPosition { get; set; }
+
     /// <summary>The hooks of one engine, created on first use.</summary>
     public static LuaAiHooks150 For(ILuaAiEngine engine) => Attached.GetValue(engine, _ => new LuaAiHooks150());
 }

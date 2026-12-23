@@ -13,9 +13,9 @@ public sealed record AiScriptFailure(string Script, string Hook, string Message)
 /// dispatched into its callbacks; this is that, over the batch-139 Lua 5.1 interpreter.
 /// </summary>
 /// <remarks>
-/// Port 150: this file is the 150 copy of host's (the csproj removes that one). It differs in three places, each marked "port 150": the
-/// class is partial, the constructor also binds the natives the 1.0.0.150 AI scripts name (LuaAiInstance.Natives150.cs), and
-/// <see cref="Advance"/> raises OnFleeBegin / OnFleeEnd.
+/// Port 150: this file is the 150 copy of host's (the csproj removes that one). It differs in four places, each marked "port 150": the
+/// class is partial, the constructor also binds the natives the 1.0.0.150 AI scripts name (LuaAiInstance.Natives150.cs) and the camp
+/// monsters' closest-target rule (LuaAiInstance.Leashed152.cs), and <see cref="Advance"/> raises OnFleeBegin / OnFleeEnd.
 /// </remarks>
 public sealed partial class LuaAiInstance
 {
@@ -49,6 +49,7 @@ public sealed partial class LuaAiInstance
         // The main chunk only closes its callbacks over the globals; running it is what defines
         // OnInit, OnTargetLost, TimerFindEnemies and the rest. OnInit is the engine's to call.
         Body("main chunk", () => _state.DoChunk(script.Chunk));
+        InstallClosestTarget152(); // port 150
     }
 
     public LuaAiScript Script { get; }
