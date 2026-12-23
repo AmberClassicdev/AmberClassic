@@ -28,8 +28,7 @@ public sealed partial class MinionAiSystem
         // target got a stop and a new escape per swing).
         if (_combat.HasCommittedWindup(minion, target))
         {
-            if (StopWalkAtSwing && (minion.Waypoints.Count > 0 || minion.Target is not null) &&
-                !(_overlapEscape.TryGetValue(minion.NetId, out var escape) && ReferenceEquals(escape, minion.AnchorPath)))
+            if (StopWalkAtSwing && (minion.Waypoints.Count > 0 || minion.Target is not null) && !EscapesOverlap(minion))
                 ClearMovement(minion, "swing-stop");
             return;
         }

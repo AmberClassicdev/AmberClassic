@@ -124,6 +124,7 @@ public sealed partial class MinionAiSystem
 
     private bool IssueOverlapMove(Entity minion, Position2 destination, string reason)
     {
+        _overlapEscape[minion.NetId] = destination;
         var obstacles = LocalBodyObstacles(minion, [minion.Position, destination]);
         var localPath = LocalOverlapPath(minion, destination, obstacles);
         if (localPath is not null)
@@ -139,6 +140,10 @@ public sealed partial class MinionAiSystem
         return false;
     }
 
+    /// <summary>Whether the route the minion walks is an overlap escape (<see cref="IssueOverlapMove"/>).</summary>
+    private bool EscapesOverlap(Entity minion) => _overlapEscape.TryGetValue(minion.NetId, out var escape) &&
+        _lastStop.TryGetValue(minion.NetId, out var order) && order.Point == escape;
+
     private void EmitOverlapStopAttack(Entity minion, Position2 destination)
     {
         var sameLiveOrder = _lastStop.TryGetValue(minion.NetId, out var previous) &&
@@ -153,7 +158,6 @@ public sealed partial class MinionAiSystem
         if (_packets.IsReferenceReady(minion))
             _packets.SendWaypoints(minion, stored, _world.Clock.SyncId(), reason);
         Anchor(minion, stored);
-        if (reason.StartsWith("overlap-declip", StringComparison.Ordinal)) _overlapEscape[minion.NetId] = minion.AnchorPath;
     }
 
     private void ClearMovement(Entity minion, string reason)
