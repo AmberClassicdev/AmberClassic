@@ -66,6 +66,11 @@ public sealed record BotTuning
     /// time to enemy heroes, click intervals and lengths, commitment before turning back, a gap between two keys). False: acts go out at once.
     /// </summary>
     public bool Human { get; init; } = true;
+    /// <summary>
+    /// 1.0.0.150 (owner, 23 December 2026: "only the information a human player would really have"): a shot in the fog is not known, nor an enemy's
+    /// exact gold, nor where a walk of his ends (<c>BrainSeats.Observe</c>).
+    /// </summary>
+    public bool FairEyes { get; init; }
     /// <summary>NOT RETAIL (Amber Classic): the bots' team chat calls, "en" (default, owner 17 December 2026), "fr" or "off".</summary>
     public string Chat { get; init; } = "en";
     /// <summary>

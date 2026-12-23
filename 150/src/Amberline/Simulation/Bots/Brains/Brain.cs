@@ -297,6 +297,10 @@ public readonly record struct BrainActionResult(BrainAction Action, bool Accepte
 
 public sealed class Observation
 {
+    /// <summary>1.0.0.150 (owner, 23 December 2026): for the referee alone (<see cref="FairPlay"/>), never for a brain: the unit behind an id, and the enemy
+    /// shots shown here from a place the team did not see.</summary>
+    internal Func<uint, Entity?> Source = _ => null;
+    internal int ShotsUnseen;
     /// <summary>Game seconds since the start.</summary>
     public double Time;
     /// <summary>Amber Classic (Crystal Scar): every capture point's guardian (any team), for Garrison.</summary>
