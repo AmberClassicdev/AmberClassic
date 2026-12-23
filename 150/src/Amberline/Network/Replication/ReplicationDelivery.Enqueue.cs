@@ -40,11 +40,11 @@ public sealed partial class ReplicationDelivery
     }
 
     /// <summary>Queues a packet for one ready observer without widening its visibility.</summary>
-    public void EnqueueForObserver(ulong observerId, PlaintextPacket packet)
+    public void EnqueueForObserver(ulong observerId, PlaintextPacket packet, bool global = false)
     {
         if (observerId == 0) throw new ArgumentOutOfRangeException(nameof(observerId));
         ArgumentNullException.ThrowIfNull(packet);
-        Enqueue(new PacketReplicationMessage(packet, Global: false, ObserverId: observerId));
+        Enqueue(new PacketReplicationMessage(packet, Global: global, ObserverId: observerId));
     }
 
     public void EnqueueLifecycle(

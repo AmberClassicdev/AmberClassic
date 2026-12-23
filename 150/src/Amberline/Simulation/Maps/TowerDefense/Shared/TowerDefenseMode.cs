@@ -72,9 +72,20 @@ internal sealed class TowerDefenseMode : ITowerDefenseGame
             // The engine revives everybody at the left side's fountain: each champion goes back to its own lane.
             if (player.Champion.Alive && _dead.Remove(player)) Place(player);
             else if (!player.Champion.Alive) _dead.Add(player);
+            Stand(player.Champion);
         }
         Walk();
         foreach (var module in _modules) module.Tick(now);
+    }
+
+    /// <summary>
+    /// A champion with nothing to do shoots what comes in its range and stays where its player left it: the engine's idle champion would run
+    /// after the enemies down their path. The hold lasts until the player's next order.
+    /// </summary>
+    private static void Stand(Entity champion)
+    {
+        if (champion is { Alive: true, HeroHold: false, HeroAutoAcquire: true, AttackTarget: null, AttackMoveGoal: null, HeroPursuit: null, Waypoints.Count: 0 })
+            champion.HeroHold = true;
     }
 
     private void Start()
@@ -239,17 +250,23 @@ internal sealed class TowerDefenseMode : ITowerDefenseGame
         Engine.PanelLine?.Invoke(player.Champion, CardPanel.Bar(status));
     }
 
-    public void ShowLine(int key, string title, string detail = "")
+    public void ShowLine(int key, string title, string detail = "", TowerDefensePlayer? only = null)
     {
         if (_lines.TryGetValue(key, out var shown))
         {
             if (shown.Title == title && shown.Detail == detail) return;
             // The client keeps a quest's first text: a changed line is a new quest in the old one's place.
-            Engine.Send(DominionPackets.QuestUpdate(shown.Quest, DominionPackets.PrimaryQuest, DominionPackets.QuestHide, false));
+            Tell(DominionPackets.QuestUpdate(shown.Quest, DominionPackets.PrimaryQuest, DominionPackets.QuestHide, false));
             _lines.Remove(key);
         }
         if (title.Length == 0) return;
         _lines[key] = (++_quest, title, detail);
-        Engine.Send(DominionPackets.QuestUpdate(_quest, DominionPackets.PrimaryQuest, DominionPackets.QuestAdd, false, title, detail, ""));
+        Tell(DominionPackets.QuestUpdate(_quest, DominionPackets.PrimaryQuest, DominionPackets.QuestAdd, false, title, detail, ""));
+
+        void Tell(PlaintextPacket packet)
+        {
+            if (only is null) Engine.Send(packet);
+            else Engine.SendTo(only.Champion, packet);
+        }
     }
 }

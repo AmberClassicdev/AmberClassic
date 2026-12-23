@@ -11,6 +11,8 @@ internal sealed class DemoModule : ITowerDefenseModule
 {
     private readonly int _count = (int)Number("COUNT", 20);
     private readonly double _gap = Number("GAP", 0.6);
+    /// <summary>Its own simple towers: the towers part drives the others.</summary>
+    private readonly List<Entity> _mine = [];
     private readonly double _health = Number("HEALTH", 500);
     private readonly string[] _enemies = Setting("ENEMIES", "Red_Minion_Basic,Red_Minion_Wizard,Red_Minion_MechCannon,Wolf,LesserWraith,Golem").Split(',');
     private ITowerDefenseGame _game = null!;
@@ -33,6 +35,7 @@ internal sealed class DemoModule : ITowerDefenseModule
             tower.Speed = 0;
             tower.AttackRange = Math.Max(tower.AttackRange, 550);
             game.Towers.Add(tower);
+            _mine.Add(tower);
         }
     }
 
@@ -44,7 +47,7 @@ internal sealed class DemoModule : ITowerDefenseModule
             for (var lane = 0; lane < _game.Map.Lanes.Count; lane++)
                 _game.Spawn(new TowerDefenseSpawn("demo", _enemies[_spawned++ % _enemies.Length], lane, _health, 325));
         }
-        foreach (var tower in _game.Towers)
+        foreach (var tower in _mine)
         {
             if (tower.AttackCooldown > 0.0) continue;
             var target = _game.Enemies.FirstOrDefault(enemy => enemy.Unit.Alive && Within(tower, enemy.Unit));

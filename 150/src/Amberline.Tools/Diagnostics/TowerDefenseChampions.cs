@@ -6,6 +6,8 @@ using Amberline.Network.Sessions;
 using Amberline.Simulation;
 using Amberline.Simulation.Bots.Brains;
 using Amberline.Simulation.Maps.TowerDefense;
+using Amberline.Simulation.Maps.TowerDefense.Hero;
+using Amberline.Simulation.Maps.TowerDefense.Rules;
 using Amberline.Simulation.Spells.Bb;
 
 namespace Amberline.Tools.Diagnostics;
@@ -14,6 +16,7 @@ namespace Amberline.Tools.Diagnostics;
 /// Personal project, tower defense: what each champion deals to the same files of enemies, alone, at three points of a game. Two champions
 /// a run, one per lane; each stands on its lane, attacks what passes and casts whatever is ready, through the session's own gate.
 /// <c>match td-champions --out dir --pair Lux,Garen [--seconds 45]</c> prints one "td-champion" line per champion and stage.
+/// <c>--waves 3,12,25</c> plays those waves of a normal game instead, and prints the part of each wave's health the champion took.
 /// </summary>
 internal sealed class TowerDefenseChampions : ITowerDefenseModule
 {
@@ -29,7 +32,13 @@ internal sealed class TowerDefenseChampions : ITowerDefenseModule
     private double _stageAt, _next, _act;
     private bool _arrived;
 
-    private TowerDefenseChampions(double seconds) => _seconds = seconds;
+    private readonly int[] _waves;
+    private readonly Queue<TdPlannedSpawn> _planned = [];
+    private double _waveHealth;
+
+    private TowerDefenseChampions(double seconds, int[] waves) => (_seconds, _waves) = (seconds, waves);
+
+    private int StageCount => _waves.Length > 0 ? _waves.Length : Stages.Length;
 
     private sealed class Post(int lane, SessionParticipant seat, Position2 at)
     {
@@ -53,17 +62,19 @@ internal sealed class TowerDefenseChampions : ITowerDefenseModule
         string? output = null;
         string[] pair = [];
         var seconds = 45.0;
+        int[] waves = [];
         for (var index = 1; index + 1 < args.Length; index += 2)
             switch (args[index])
             {
                 case "--out": output = args[index + 1]; break;
                 case "--pair": pair = args[index + 1].Split(','); break;
                 case "--seconds": seconds = double.Parse(args[index + 1], CultureInfo.InvariantCulture); break;
+                case "--waves": waves = args[index + 1].Split(',').Select(int.Parse).ToArray(); break;
                 default: Console.Error.WriteLine($"unknown option {args[index]}"); return 1;
             }
         if (output is null || pair.Length != 2) { Console.Error.WriteLine("usage: match td-champions --out dir --pair A,B [--seconds 45]"); return 1; }
         Environment.SetEnvironmentVariable("AMBERLINE_TD", "1");
-        var bench = new TowerDefenseChampions(seconds);
+        var bench = new TowerDefenseChampions(seconds, waves);
         TowerDefenseSetup.Extra = () => bench;
         string[] fillers = ["Soraka", "Taric", "Janna"];
         var report = HeadlessMatch.Run(new HeadlessMatchOptions(7, output, 15, [.. pair, fillers.First(name => !pair.Contains(name)), "Ashe", "Garen", "Annie"])
@@ -109,7 +120,7 @@ internal sealed class TowerDefenseChampions : ITowerDefenseModule
         };
     }
 
-    private bool Measuring => _arrived && _stage < Stages.Length && _game.Now >= _stageAt + Settle;
+    private bool Measuring => _arrived && _stage < StageCount && (_waves.Length > 0 || _game.Now >= _stageAt + Settle);
 
     public void Tick(double now)
     {
@@ -126,7 +137,13 @@ internal sealed class TowerDefenseChampions : ITowerDefenseModule
             _arrived = true;
             NextStage();
         }
-        if (now >= _next)
+        while (_planned.TryPeek(out var planned) && now >= _stageAt + planned.At)
+        {
+            _planned.Dequeue();
+            foreach (var post in _posts)
+                _game.Spawn(new TowerDefenseSpawn(planned.Kind.Id, "Red_Minion_Basic", post.Lane, planned.Health, planned.Kind.Speed) { Armor = planned.Kind.Armor, MagicResist = planned.Kind.MagicResist });
+        }
+        if (_waves.Length == 0 && now >= _next)
         {
             _next = now + 0.6;
             var stage = Stages[_stage];
@@ -138,10 +155,15 @@ internal sealed class TowerDefenseChampions : ITowerDefenseModule
             _act = now + 0.1;
             foreach (var post in _posts) Act(post, now);
         }
-        if (now < _stageAt + Settle + _seconds) return;
+        if (_waves.Length > 0 ? _planned.Count > 0 || _game.Enemies.Count > 0 : now < _stageAt + Settle + _seconds) return;
         foreach (var post in _posts)
         {
             var hero = post.Seat.Hero!;
+            if (_waves.Length > 0)
+            {
+                Console.WriteLine(FormattableString.Invariant($"td-share {hero.ChampionName} wave={_waves[_stage]} level={hero.Level} share={post.Damage / _waveHealth:0.000} health={_waveHealth:0} seconds={now - _stageAt:0} casts={string.Join('/', post.Casts)}"));
+                continue;
+            }
             Console.WriteLine(FormattableString.Invariant($"td-champion {hero.ChampionName} stage={_stage} level={hero.Level} dps={post.Damage / _seconds:0.0} hit={post.Hit.Count} kills={post.Kills} casts={string.Join('/', post.Casts)} refused={string.Join('/', post.Refused)} mana={(hero.MaxMana > 0 ? hero.Mana / hero.MaxMana : 1):0.00} ad={hero.AttackDamage:0} ap={hero.AbilityPower:0} range={hero.AttackRange:0} ranks={string.Join("", hero.SpellRanks)} items={string.Join('+', hero.Inventory.Where(i => i is not null).Select(i => i!.ItemId))}"));
             for (var slot = 0; slot < 4; slot++)
                 if (hero.SpellRanks[slot] > 0 && (post.Casts[slot] == 0 || post.Refused[slot] > 10))
@@ -153,9 +175,18 @@ internal sealed class TowerDefenseChampions : ITowerDefenseModule
     private void NextStage()
     {
         foreach (var enemy in _game.Enemies.ToList()) _game.Engine.Combat.Kill(enemy.Unit);
-        if (++_stage >= Stages.Length) { Done = true; return; }
+        if (++_stage >= StageCount) { Done = true; return; }
         (_stageAt, _next) = (_game.Now, _game.Now);
-        var stage = Stages[_stage];
+        var stage = _waves.Length > 0 ? default : Stages[_stage];
+        if (_waves.Length > 0)
+        {
+            var wave = _waves[_stage];
+            var level = HeroBalance.LevelAfter(wave - 1);
+            stage = (level, level >= 18 ? 3 : level >= 11 ? 1 : 0, 0, 0);
+            _game.RaiseWaveStarted(wave);
+            foreach (var spawn in TdWaves.Plan(wave, TdDifficulty.Normal, 1).OrderBy(spawn => spawn.At)) _planned.Enqueue(spawn);
+            _waveHealth = _planned.Sum(spawn => spawn.Health);
+        }
         foreach (var post in _posts)
         {
             var hero = post.Seat.Hero!;

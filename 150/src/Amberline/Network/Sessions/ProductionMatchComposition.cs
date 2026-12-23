@@ -850,7 +850,8 @@ internal static class ProductionMatchComposition
         // DIAGNOSTICS: tool-only (Amberline.Tools match). Retail runs the bot scripts only on bot seats;
         // a headless match runs them on all ten connected seats (see BotController.Controls and
         // DuelSession.AfkTrackingDisabled).
-        session.AfkTrackingDisabled = botsControlAllSeats;
+        session.AfkTrackingDisabled = botsControlAllSeats ||
+            Amberline.Simulation.Maps.TowerDefense.TowerDefenseMode.Enabled;      // its player may well stand still and let the towers work
         var bots = new BotController(world, movement, combat, spells, shopModel, catalog,
             heroOrders, waves, effects, session.Participants, HeroOrderVisible, rng,
             controlsAllSeats: botsControlAllSeats, data: data);
@@ -1024,6 +1025,11 @@ internal static class ProductionMatchComposition
                 packet => delivery.Enqueue(packet, global: true), sessionLog)
             {
                 Spells = spells, Shop = shopModel, Items = catalog, Stats = stats, Data = data,
+                SendTo = (champion, packet) =>
+                {
+                    if (session.Participants.FirstOrDefault(seat => ReferenceEquals(seat.Hero, champion)) is { IsBot: false } seat)
+                        delivery.EnqueueForObserver(seat.PlayerId, packet, global: true);
+                },
                 PanelLine = (champion, line) =>
                 {
                     if (session.Participants.FirstOrDefault(seat => ReferenceEquals(seat.Hero, champion)) is { } seat)
@@ -1031,6 +1037,7 @@ internal static class ProductionMatchComposition
                 },
             }, GameData.Default.Paths.Under("LEVELS", GameData.Default.Paths.MapName)) : null;
         if (towerDefense is not null) chat.PanelHeard = (seat, line) => seat.Hero is { } champion && towerDefense.Engine.Hear(champion, line);
+        if (towerDefense is not null) session.ModeInput = (seat, packet) => seat.Hero is { } champion && towerDefense.Engine.Read(champion, packet);
         if (towerDefense is not null) ((Amberline.Simulation.Ai.IEndOfGameEngine)combat).SetBarracksSpawnEnabled(false);
         // The bot script would walk a bot's champion back from its own lane to the left one: in a tower defense nothing plays a bot's seat.
         if (towerDefense is not null) foreach (var seat in session.Participants.Where(seat => seat.IsBot)) bots.SetSeatScripted(seat.PlayerId, true);

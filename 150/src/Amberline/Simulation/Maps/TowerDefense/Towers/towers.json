@@ -1,0 +1,292 @@
+{
+  "towers": [
+    {
+      "id": "Ashe", "skin": "Ashe", "icon": "Ashe/Ashe_Square_0.dds", "title": "Ashe", "cost": 250, "type": "physical", "mode": "attack",
+      "text": "Archère. Chaque flèche ralentit sa cible.",
+      "stats": { "damage": 22, "speed": 1.0, "range": 600, "slow": 0.2, "slowTime": 1.5 },
+      "fx": { "hit": "bowmaster_BasicAttack_tar", "extra": "bowMaster_volley_mis" },
+      "ultimate": { "name": "Flèche de cristal", "icon": "Bowmaster_EnchantedArrow.dds", "cooldown": 60, "target": "first", "radius": 400, "damage": 15, "stun": 2.5, "slow": 0.5, "slowTime": 3, "fx": "bowmaster_enchantedArrow_tar", "anim": "Spell4" },
+      "branches": [
+        { "name": "Volée", "icon": "Bowmaster_Volley.dds", "levels": [
+          ["Flèche double", 150, { "targets": 1 }], ["Tir groupé", 300, { "targets": 1, "damage": 0.2 }],
+          ["Volée", 800, { "targets": 3, "damage": 0.3 }], ["Pluie de flèches", 2600, { "targets": 5, "damage": 0.8, "range": 75 }] ] },
+        { "name": "Givre", "icon": "Bowmaster_IceArrow.dds", "levels": [
+          ["Pointes froides", 120, { "slow": 0.1, "slowTime": 0.5 }], ["Froid mordant", 260, { "slow": 0.1, "weaken": 0.1 }],
+          ["Gel profond", 850, { "stun": 0.7, "stunEvery": 5, "damage": 0.5 }], ["Zéro absolu", 2800, { "splash": 225, "stun": 0.5, "stunEvery": 4, "damage": 1.0 }] ] },
+        { "name": "Œil de faucon", "icon": "Bowmaster_Hawkshot.dds", "levels": [
+          ["Vue perçante", 130, { "range": 100, "detect": 1 }], ["Tir concentré", 280, { "critical": 0.2, "range": 75 }],
+          ["Cadence", 750, { "speed": 0.6 }], ["Tir mortel", 2700, { "critical": 0.25, "criticalDamage": 1.0, "speed": 0.5 }] ] }
+      ]
+    },
+    {
+      "id": "Caitlyn", "skin": "Caitlyn", "icon": "Caitlyn/Caitlyn_Square_0.dds", "title": "Caitlyn", "cost": 450, "type": "physical", "mode": "attack",
+      "text": "Tireuse d'élite. Tire de très loin, lentement et fort.",
+      "stats": { "damage": 75, "speed": 0.45, "range": 1100 },
+      "fx": { "hit": "caitlyn_headshot_tar", "extra": "caitlyn_peaceMaker_tar", "trap": "caitlyn_yordleTrap_idle_green", "trapHit": "caitlyn_yordleTrap_trigger" },
+      "ultimate": { "name": "Tir ajusté", "icon": "Caitlyn_AceintheHole.dds", "cooldown": 50, "target": "strongest", "radius": 0, "damage": 40, "fx": "caitlyn_ace_tar", "anim": "Spell4" },
+      "branches": [
+        { "name": "Précision", "icon": "Caitlyn_Headshot.dds", "levels": [
+          ["Lunette", 220, { "critical": 0.2 }], ["Balles lourdes", 450, { "damage": 0.4 }],
+          ["Tir à la tête", 1300, { "critical": 0.2, "criticalDamage": 1.0, "damage": 0.3 }], ["Tueuse de géants", 3800, { "percent": 0.04, "damage": 1.0 }] ] },
+        { "name": "Perforation", "icon": "Caitlyn_PiltoverPeacemaker.dds", "levels": [
+          ["Pointe d'acier", 200, { "shred": 0.15 }], ["Ricochet", 420, { "targets": 1 }],
+          ["Balle traversante", 1200, { "targets": 3, "shred": 0.15 }], ["Tir en enfilade", 3600, { "targets": 5, "damage": 0.8, "speed": 0.3 }] ] },
+        { "name": "Pièges", "icon": "Caitlyn_YordleSnapTrap.dds", "levels": [
+          ["Longue-vue", 180, { "detect": 1, "range": 150 }], ["Filet", 400, { "slow": 0.3, "slowTime": 1.5 }],
+          ["Piège à mâchoires", 1100, { "trapEvery": 6, "trapDamage": 1.5, "trapStun": 1.5 }], ["Terrain miné", 3300, { "trapEvery": 3, "trapDamage": 2.0, "trapStun": 0.5, "speed": 0.4 }] ] }
+      ]
+    },
+    {
+      "id": "Tristana", "skin": "Tristana", "icon": "Tristana/Tristana_Square.dds", "title": "Tristana", "cost": 350, "type": "physical", "mode": "attack",
+      "text": "Canonnière. Tire vite sur une seule cible.",
+      "stats": { "damage": 16, "speed": 1.8, "range": 550 },
+      "fx": { "hit": "TristanaBasicAttack_tar", "splash": "tristana_explosiveShot_tar", "extra": "TristanaBasicAttack_tar" },
+      "ultimate": { "name": "Tir destructeur", "icon": "Tristana_BusterShot.dds", "cooldown": 45, "target": "first", "radius": 450, "damage": 20, "push": 700, "fx": "tristana_bustershot_tar", "anim": "Spell4" },
+      "branches": [
+        { "name": "Tir rapide", "icon": "Tristana_RapidFire.dds", "levels": [
+          ["Mécanisme huilé", 180, { "speed": 0.25 }], ["Double chargeur", 380, { "speed": 0.3 }],
+          ["Tir rapide", 1100, { "speed": 0.7 }], ["Tempête de plomb", 3300, { "speed": 0.9, "damage": 0.4 }] ] },
+        { "name": "Explosifs", "icon": "Tristana_ExplosiveShot.dds", "levels": [
+          ["Petite charge", 200, { "splash": 125 }], ["Poudre noire", 420, { "splash": 50, "damage": 0.25 }],
+          ["Obus explosif", 1150, { "splash": 50, "burn": 0.3, "burnTime": 3 }], ["Grosse artillerie", 3400, { "splash": 100, "damage": 1.3, "stun": 0.3, "stunEvery": 8 }] ] },
+        { "name": "Chasse", "icon": "Tristana_DrawAbead.dds", "levels": [
+          ["Canon long", 150, { "range": 75 }], ["Visée", 320, { "range": 75, "critical": 0.15 }],
+          ["Chasseuse de primes", 1000, { "bounty": 4, "critical": 0.15 }], ["Coup de grâce", 3000, { "execute": 0.12, "damage": 0.8, "range": 100 }] ] }
+      ]
+    },
+    {
+      "id": "Ziggs", "ground": 1, "skin": "Ziggs", "icon": "Ziggs/Ziggs_Square.dds", "title": "Ziggs", "cost": 500, "type": "magic", "mode": "attack",
+      "text": "Artificier. Ses bombes touchent toute une zone.",
+      "stats": { "damage": 40, "speed": 0.55, "range": 700, "splash": 200, "splashShare": 0.7 },
+      "fx": { "hit": "ZiggsBasicAttack_tar", "splash": "ZiggsQExplosion", "extra": "ZiggsQExplosion", "trap": "ZiggsEMine", "trapHit": "ZiggsE_tar" },
+      "ultimate": { "name": "Bombe géante", "icon": "ZiggsR.dds", "cooldown": 70, "target": "first", "radius": 600, "damage": 18, "fx": "ZiggsR_Nova", "anim": "Spell4" },
+      "branches": [
+        { "name": "Grosses bombes", "icon": "ZiggsQ.dds", "levels": [
+          ["Mèche courte", 230, { "damage": 0.3 }], ["Souffle élargi", 460, { "splash": 60, "damage": 0.2 }],
+          ["Bombe lourde", 1350, { "damage": 0.9, "splash": 40 }], ["Démolition", 4000, { "damage": 1.6, "splash": 75, "stun": 0.4, "stunEvery": 3 }] ] },
+        { "name": "Rebonds", "icon": "ZiggsW.dds", "levels": [
+          ["Petites charges", 210, { "speed": 0.2 }], ["Bombe jumelle", 440, { "targets": 1 }],
+          ["Tapis de bombes", 1250, { "targets": 2, "speed": 0.25 }], ["Bombardement", 3900, { "targets": 3, "speed": 0.5, "range": 100 }] ] },
+        { "name": "Champ de mines", "icon": "ZiggsE.dds", "levels": [
+          ["Mines", 260, { "trapEvery": 8, "trapDamage": 1.0, "trapSplash": 150 }], ["Éclats", 480, { "trapDamage": 0.6, "trapSlow": 0.3 }],
+          ["Mines à la chaîne", 1300, { "trapEvery": 4, "trapDamage": 0.6 }], ["Zone interdite", 3700, { "trapEvery": 2, "trapDamage": 1.2, "trapSplash": 75 }] ] }
+      ]
+    },
+    {
+      "id": "Annie", "skin": "Annie", "icon": "Annie/Annie_Square.dds", "title": "Annie", "cost": 400, "type": "magic", "mode": "attack",
+      "text": "Brûle de près tout ce qui entoure sa cible.",
+      "stats": { "damage": 30, "speed": 0.8, "range": 450, "splash": 175, "splashShare": 0.8 },
+      "fx": { "hit": "AnnieBasicAttack_tar", "splash": "Incinerate_buf", "extra": "DisintegrateHit_tar" },
+      "ultimate": { "name": "Colère de l'ours", "icon": "Annie_GuardianIncinerate.dds", "cooldown": 60, "target": "first", "radius": 450, "damage": 18, "stun": 1.5, "burn": 2, "burnTime": 4, "fx": "infernalguardian_tar", "anim": "Spell4" },
+      "branches": [
+        { "name": "Pyromanie", "icon": "Annie_Brilliance.dds", "levels": [
+          ["Étincelle", 200, { "stun": 0.5, "stunEvery": 7 }], ["Coup de chaud", 420, { "stunEvery": 6, "damage": 0.2 }],
+          ["Pyromanie", 1200, { "stun": 0.5, "stunEvery": 5, "damage": 0.3 }], ["Panique", 3500, { "stun": 0.25, "stunEvery": 3, "damage": 0.8 }] ] },
+        { "name": "Incinération", "icon": "Annie_Incinerate.dds", "levels": [
+          ["Flammes larges", 200, { "splash": 50 }], ["Braises", 420, { "burn": 0.25, "burnTime": 3 }],
+          ["Incinération", 1200, { "damage": 0.8, "splash": 50 }], ["Fournaise", 3600, { "damage": 1.4, "burn": 0.35, "speed": 0.3 }] ] },
+        { "name": "Désintégration", "icon": "Annie_Disintegrate.dds", "levels": [
+          ["Feu concentré", 190, { "damage": 0.3 }], ["Portée accrue", 400, { "range": 100, "shred": 0.1 }],
+          ["Désintégration", 1150, { "damage": 1.0, "bounty": 3 }], ["Réduit en cendres", 3500, { "percent": 0.03, "damage": 1.0, "execute": 0.08 }] ] }
+      ]
+    },
+    {
+      "id": "Brand", "skin": "Brand", "icon": "Brand/Brand_Square.dds", "title": "Brand", "cost": 450, "type": "magic", "mode": "attack",
+      "text": "Laisse une brûlure qui continue après le coup.",
+      "stats": { "damage": 22, "speed": 0.75, "range": 575, "burn": 0.6, "burnTime": 3 },
+      "fx": { "hit": "BrandBasicAttack_tar", "splash": "BrandPOF_tar", "extra": "BrandConflagration_tar" },
+      "ultimate": { "name": "Brasier", "icon": "BrandPyroclasm.dds", "cooldown": 60, "target": "zone", "radius": 700, "damage": 12, "burn": 3, "burnTime": 5, "fx": "BrandConflagration_tar", "anim": "Spell4" },
+      "branches": [
+        { "name": "Combustion", "icon": "BrandSear.dds", "levels": [
+          ["Feu tenace", 200, { "burnTime": 1.5 }], ["Feu vif", 420, { "burn": 0.4 }],
+          ["Immolation", 1250, { "burn": 0.8, "burnTime": 1 }], ["Feu éternel", 3700, { "burn": 1.6, "burnTime": 3, "damage": 0.6 }] ] },
+        { "name": "Colonne de feu", "icon": "BrandPillarOfFlame.dds", "levels": [
+          ["Projections", 230, { "splash": 125 }], ["Lave", 450, { "splash": 50, "damage": 0.3 }],
+          ["Colonne de feu", 1300, { "splash": 75, "damage": 0.6 }], ["Éruption", 3900, { "splash": 100, "damage": 1.2, "speed": 0.4 }] ] },
+        { "name": "Propagation", "icon": "BrandConflagration.dds", "levels": [
+          ["Flammèches", 210, { "targets": 1 }], ["Feu contagieux", 430, { "targets": 1, "range": 50 }],
+          ["Embrasement", 1250, { "targets": 2, "weaken": 0.12 }], ["Incendie général", 3700, { "targets": 4, "weaken": 0.1, "damage": 0.7 }] ] }
+      ]
+    },
+    {
+      "id": "Anivia", "skin": "Anivia", "icon": "Anivia/Cryophoenix_Square.dds", "title": "Anivia", "cost": 500, "type": "magic", "mode": "pulse",
+      "text": "Souffle un froid qui touche tous les ennemis à portée.",
+      "stats": { "damage": 14, "speed": 0.5, "range": 425, "slow": 0.35, "slowTime": 2 },
+      "fx": { "nova": "cryo_FlashFrost_tar", "hit": "cryo_ice_impact", "anim": "Spell3" },
+      "ultimate": { "name": "Tempête glaciale", "icon": "Cryophoenix_GlacialStorm.dds", "cooldown": 60, "target": "zone", "radius": 700, "damage": 15, "slow": 0.6, "slowTime": 5, "stun": 1.5, "fx": "cryo_FlashFrost_tar", "anim": "Spell4" },
+      "branches": [
+        { "name": "Blizzard", "icon": "Cryophoenix_FrigidOrb.dds", "levels": [
+          ["Vent froid", 230, { "range": 50 }], ["Air glacé", 470, { "slow": 0.1, "range": 50 }],
+          ["Blizzard", 1300, { "slow": 0.1, "speed": 0.5 }], ["Ère glaciaire", 3900, { "range": 100, "speed": 0.6, "damage": 1.0 }] ] },
+        { "name": "Gel", "icon": "Cryophoenix_Crystallize.dds", "levels": [
+          ["Givre", 250, { "stun": 0.5, "stunEvery": 5 }], ["Prise de glace", 480, { "stunEvery": 4 }],
+          ["Cristal", 1400, { "stun": 0.5, "damage": 0.5 }], ["Congélation", 4200, { "stun": 0.5, "stunEvery": 3, "damage": 0.8 }] ] },
+        { "name": "Morsure", "icon": "Cryophoenix_DeepFreeze.dds", "levels": [
+          ["Éclats", 240, { "damage": 0.5 }], ["Fragilité", 480, { "weaken": 0.1 }],
+          ["Morsure du froid", 1350, { "damage": 1.2, "weaken": 0.05 }], ["Mille aiguilles", 4000, { "damage": 2.0, "shred": 0.25 }] ] }
+      ]
+    },
+    {
+      "id": "Morgana", "skin": "Morgana", "icon": "Morgana/Morgana_Square_0.dds", "title": "Morgana", "cost": 400, "type": "magic", "mode": "attack",
+      "text": "Immobilise sa cible tous les quatre coups.",
+      "stats": { "damage": 24, "speed": 0.7, "range": 575, "stun": 0.8, "stunEvery": 4 },
+      "fx": { "hit": "DarkBinding_tar", "splash": "TormentedSoil_tar", "extra": "DarkBinding_tar" },
+      "ultimate": { "name": "Chaînes d'âmes", "icon": "FallenAngel_Purgatory.dds", "cooldown": 60, "target": "zone", "radius": 650, "damage": 12, "stun": 3, "fx": "SoulShackle_tar", "anim": "Spell4" },
+      "branches": [
+        { "name": "Entraves", "icon": "FallenAngel_DarkBinding.dds", "levels": [
+          ["Lien solide", 200, { "stun": 0.4 }], ["Liens rapides", 420, { "stunEvery": 3 }],
+          ["Double entrave", 1250, { "targets": 1, "stun": 0.4 }], ["Prison d'ombre", 3700, { "targets": 2, "stunEvery": 2, "damage": 0.6 }] ] },
+        { "name": "Sol tourmenté", "icon": "FallenAngel_TormentedSoil.dds", "levels": [
+          ["Terre noire", 210, { "splash": 150 }], ["Sol brûlant", 430, { "burn": 0.4, "burnTime": 3 }],
+          ["Sol tourmenté", 1250, { "splash": 75, "damage": 0.8 }], ["Terre maudite", 3800, { "splash": 75, "burn": 0.8, "percent": 0.015, "damage": 0.8 }] ] },
+        { "name": "Malédiction", "icon": "FallenAngel_Empathize.dds", "levels": [
+          ["Mauvais œil", 200, { "weaken": 0.1 }], ["Armure rongée", 430, { "shred": 0.2 }],
+          ["Malédiction", 1200, { "weaken": 0.12, "speed": 0.4 }], ["Déchéance", 3600, { "weaken": 0.1, "shred": 0.25, "targets": 2 }] ] }
+      ]
+    },
+    {
+      "id": "Blitzcrank", "ground": 1, "skin": "Blitzcrank", "icon": "Blitzcrank/Steamgolem_Square.dds", "title": "Blitzcrank", "cost": 450, "type": "physical", "mode": "attack",
+      "text": "Son poing renvoie sa cible en arrière sur le chemin.",
+      "stats": { "damage": 40, "speed": 0.5, "range": 300, "push": 250, "pushEvery": 4 },
+      "fx": { "hit": "Powerfist_tar", "splash": "StaticField_hit", "extra": "StaticField_hit" },
+      "ultimate": { "name": "Champ statique", "icon": "Blitzcrank_StaticField.dds", "cooldown": 55, "target": "zone", "radius": 600, "damage": 10, "push": 500, "stun": 1, "fx": "StaticField_nova", "anim": "Spell4" },
+      "branches": [
+        { "name": "Grappin", "icon": "Blitzcrank_RocketGrab.dds", "levels": [
+          ["Bras long", 200, { "range": 125 }], ["Poigne", 430, { "push": 150 }],
+          ["Grappin", 1300, { "pushEvery": 3, "range": 150 }], ["Retour à l'envoyeur", 3900, { "push": 400, "pushEvery": 2, "damage": 0.6 }] ] },
+        { "name": "Poing d'acier", "icon": "Blitzcrank_PowerFist.dds", "levels": [
+          ["Poing lourd", 200, { "damage": 0.4 }], ["Choc", 420, { "stun": 0.4, "stunEvery": 3 }],
+          ["Poing d'acier", 1250, { "damage": 1.2 }], ["Marteau-pilon", 3700, { "damage": 1.5, "splash": 200, "stun": 0.4 }] ] },
+        { "name": "Surtension", "icon": "Blitzcrank_Overdrive.dds", "levels": [
+          ["Moteur chaud", 200, { "speed": 0.3 }], ["Arc électrique", 430, { "targets": 1 }],
+          ["Surtension", 1250, { "speed": 0.6, "targets": 1 }], ["Orage", 3700, { "targets": 4, "speed": 0.5, "damage": 0.5 }] ] }
+      ]
+    },
+    {
+      "id": "Teemo", "skin": "Teemo", "icon": "Teemo/Teemo_Square_0.dds", "title": "Teemo", "cost": 400, "type": "magic", "mode": "attack",
+      "text": "Voit les invisibles et pose des champignons sur le chemin.",
+      "stats": { "damage": 14, "speed": 1.0, "range": 500, "detect": 1, "trapEvery": 8, "trapDamage": 2.0, "trapSplash": 175 },
+      "fx": { "hit": "Toxicshot_tar", "extra": "Toxicshot_tar", "trapSkin": "TeemoMushroom", "trapHit": "ShroomMine" },
+      "ultimate": { "name": "Tapis de champignons", "icon": "Teemo_Bombardment.dds", "cooldown": 60, "target": "zone", "radius": 700, "damage": 14, "slow": 0.5, "slowTime": 4, "burn": 2, "burnTime": 4, "fx": "ShroomMine", "anim": "Spell4" },
+      "branches": [
+        { "name": "Champignons", "icon": "Teemo_Mechnobot.dds", "levels": [
+          ["Récolte", 220, { "trapEvery": 6 }], ["Gros champignon", 450, { "trapDamage": 1.0, "trapSplash": 50 }],
+          ["Spores", 1250, { "trapEvery": 4, "trapDamage": 1.0, "trapSlow": 0.4 }], ["Champ de champignons", 3800, { "trapEvery": 2, "trapDamage": 3.0 }] ] },
+        { "name": "Poison", "icon": "Teemo_PoisonedDart.dds", "levels": [
+          ["Dard empoisonné", 180, { "burn": 0.5, "burnTime": 4 }], ["Venin", 400, { "burn": 0.5 }],
+          ["Toxine", 1200, { "burn": 1.0, "weaken": 0.1 }], ["Peste", 3600, { "burn": 2.0, "targets": 3 }] ] },
+        { "name": "Éclaireur", "icon": "Teemo_MoveQuick.dds", "levels": [
+          ["Pied léger", 180, { "speed": 0.25 }], ["Longue-vue", 380, { "range": 125 }],
+          ["Dards rapides", 1150, { "speed": 0.8 }], ["Chef de patrouille", 3500, { "auraSpeed": 0.15, "auraRange": 500, "speed": 0.8, "damage": 0.8 }] ] }
+      ]
+    },
+    {
+      "id": "Heimerdinger", "skin": "Heimerdinger", "icon": "Heimerdinger/Heimerdinger_Square.dds", "title": "Heimerdinger", "cost": 550, "type": "magic", "mode": "attack",
+      "text": "Construit une petite tourelle à côté de lui.",
+      "stats": { "damage": 18, "speed": 0.8, "range": 525, "pets": 1, "petDamage": 0.7 },
+      "fx": { "hit": "heimerdinger_basicAttack_tar", "splash": "heimerdinger_CH1_grenade_tar", "extra": "heimerdinger_hexTech_missile_tar", "pet": "HeimerTYellow", "petHit": "heimerdinger_turret_standard_tar" },
+      "ultimate": { "name": "Surchauffe", "icon": "Heimerdinger_UPGRADE.dds", "cooldown": 60, "target": "self", "haste": 1.5, "hasteTime": 10, "fx": "heimerdinger_upgrade_buf", "anim": "Spell4" },
+      "branches": [
+        { "name": "Tourelles", "icon": "Heimerdinger_H28GEvolutionTurret.dds", "levels": [
+          ["Meilleur acier", 240, { "petDamage": 0.3 }], ["Seconde tourelle", 600, { "pets": 1 }],
+          ["Troisième tourelle", 1600, { "pets": 1, "petDamage": 0.4 }], ["Usine", 4300, { "pets": 2, "petDamage": 1.0 }] ] },
+        { "name": "Roquettes", "icon": "Heimerdinger_HextechMicroRockets.dds", "levels": [
+          ["Roquette double", 220, { "targets": 1 }], ["Têtes chercheuses", 450, { "targets": 1, "range": 50 }],
+          ["Salve", 1300, { "targets": 2, "damage": 0.6 }], ["Barrage", 3800, { "targets": 4, "damage": 0.9 }] ] },
+        { "name": "Grenade", "icon": "Heimerdinger_CH1ConcussionGrenade.dds", "levels": [
+          ["Grenade", 220, { "splash": 150 }], ["Choc", 450, { "stun": 0.4, "stunEvery": 6 }],
+          ["Grenade lourde", 1300, { "damage": 0.9, "splash": 75 }], ["Onde de choc", 3800, { "damage": 1.2, "stun": 0.6, "stunEvery": 4 }] ] }
+      ]
+    },
+    {
+      "id": "Karthus", "skin": "Karthus", "icon": "Karthus/Lich_Square.dds", "title": "Karthus", "cost": 900, "type": "magic", "mode": "global",
+      "text": "Touche à intervalles réguliers tous les ennemis de la carte.",
+      "stats": { "damage": 16, "speed": 0.2, "range": 400 },
+      "fx": { "hit": "LayWaste_tar", "nova": "FallenOne_cas", "anim": "Spell1" },
+      "ultimate": { "name": "Requiem", "icon": "Lich_DeathRay.dds", "cooldown": 90, "target": "all", "damage": 15, "fx": "FallenOne_nova", "anim": "Spell4_Loop" },
+      "branches": [
+        { "name": "Requiem", "icon": "Lich_DeathRay.dds", "levels": [
+          ["Voix grave", 400, { "damage": 0.4 }], ["Chant funèbre", 850, { "damage": 0.4 }],
+          ["Requiem", 2400, { "damage": 1.0 }], ["Fin des temps", 7000, { "damage": 1.5, "percent": 0.02 }] ] },
+        { "name": "Cadence", "icon": "Lich_Defile.dds", "levels": [
+          ["Couplet", 380, { "speed": 0.25 }], ["Refrain", 800, { "speed": 0.3 }],
+          ["Chœur des morts", 2300, { "speed": 0.6 }], ["Chant sans fin", 6800, { "speed": 0.9, "damage": 0.5 }] ] },
+        { "name": "Mur de douleur", "icon": "Lich_WallOfPain.dds", "levels": [
+          ["Frisson", 350, { "slow": 0.1, "slowTime": 2 }], ["Affaiblissement", 780, { "shred": 0.1 }],
+          ["Mur de douleur", 2200, { "slow": 0.1, "shred": 0.1, "detect": 1 }], ["Faucheuse", 6500, { "execute": 0.1, "weaken": 0.1, "damage": 0.6 }] ] }
+      ]
+    },
+    {
+      "id": "Sona", "skin": "Sona", "icon": "Sona/Sona_Square.dds", "title": "Sona", "cost": 500, "type": "magic", "mode": "attack",
+      "text": "Sa musique renforce les tours proches.",
+      "stats": { "damage": 14, "speed": 0.7, "range": 500, "auraDamage": 0.1, "auraRange": 400 },
+      "fx": { "hit": "SonaBasicAttack_tar", "extra": "SonaHymnofValor_tar", "aura": "SonaHymnofValor_aura" },
+      "ultimate": { "name": "Crescendo", "icon": "Sona_Crescendo.dds", "cooldown": 60, "target": "zone", "radius": 750, "damage": 8, "stun": 2.5, "fx": "SonaPowerChord_tar", "anim": "Spell4" },
+      "branches": [
+        { "name": "Hymne", "icon": "Sona_HymnofValor.dds", "levels": [
+          ["Accord majeur", 250, { "auraDamage": 0.05 }], ["Hymne", 520, { "auraDamage": 0.07 }],
+          ["Hymne héroïque", 1500, { "auraDamage": 0.13 }], ["Symphonie", 4500, { "auraDamage": 0.2, "auraRange": 150 }] ] },
+        { "name": "Tempo", "icon": "Sona_SongofDiscord.dds", "levels": [
+          ["Métronome", 250, { "auraSpeed": 0.08 }], ["Allegro", 520, { "auraSpeed": 0.07 }],
+          ["Presto", 1500, { "auraSpeed": 0.15 }], ["Virtuose", 4500, { "auraSpeed": 0.25, "auraRange": 100 }] ] },
+        { "name": "Écho", "icon": "Sona_AriaofPerseverance.dds", "levels": [
+          ["Longue corde", 200, { "auraRange": 50 }], ["Oreille fine", 420, { "auraRange": 25, "detect": 1, "auraDetect": 1 }],
+          ["Accord puissant", 1200, { "damage": 2.0, "targets": 2 }], ["Récital", 3800, { "auraRange": 100, "damage": 2.0, "targets": 3 }] ] }
+      ]
+    },
+    {
+      "id": "TwistedFate", "skin": "TwistedFate", "icon": "TwistedFate/TwistedFate_Square_0.dds", "title": "Twisted Fate", "cost": 550, "type": "magic", "mode": "attack",
+      "text": "Rapporte de l'or à la fin de chaque vague.",
+      "stats": { "damage": 16, "speed": 0.8, "range": 525, "income": 40 },
+      "fx": { "hit": "TwistedFateBasicAttack_hit", "splash": "CardmasterStackAttack_tar", "extra": "CardmasterStackAttack_tar" },
+      "ultimate": { "name": "Coup de chance", "icon": "Cardmaster_Destiny.dds", "cooldown": 90, "target": "gold", "gold": 400, "fx": "DestinyEye", "anim": "Spell4" },
+      "branches": [
+        { "name": "Banque", "icon": "Cardmaster_gold.dds", "levels": [
+          ["Petite mise", 250, { "income": 20 }], ["Mise doublée", 550, { "income": 45 }],
+          ["Casino", 1600, { "income": 130 }], ["Jackpot", 4500, { "income": 350 }] ] },
+        { "name": "Dés pipés", "icon": "Cardmaster_SealFate.dds", "levels": [
+          ["Pickpocket", 220, { "bounty": 1 }], ["Main leste", 450, { "bounty": 1, "speed": 0.3 }],
+          ["Dés pipés", 1300, { "bounty": 3, "damage": 0.8 }], ["Main gagnante", 3600, { "bounty": 5, "damage": 1.2, "speed": 0.5 }] ] },
+        { "name": "Cartes", "icon": "Cardmaster_red.dds", "levels": [
+          ["Carte rouge", 220, { "splash": 150 }], ["Carte jaune", 460, { "stun": 0.5, "stunEvery": 5 }],
+          ["Joker", 1350, { "targets": 2, "damage": 0.7 }], ["Quinte royale", 3900, { "targets": 3, "damage": 1.3, "stunEvery": 3 }] ] }
+      ]
+    },
+    {
+      "id": "Turret", "skin": "OrderTurretNormal", "size": 110, "icon": "OrderTurretNormal/OrderTurretNormal_Square.dds", "title": "Tourelle", "cost": 800, "type": "physical", "mode": "attack",
+      "text": "Lourde et lente à tirer. Perce les armures, faite pour les boss.",
+      "stats": { "damage": 150, "speed": 0.4, "range": 750, "shred": 0.2 },
+      "fx": { "hit": "Order_Turret_Beam_tar", "splash": "tristana_explosiveShot_tar", "extra": "Order_Turret_Beam_tar" },
+      "ultimate": { "name": "Tir de siège", "icon": "Summoner_fortify.dds", "cooldown": 50, "target": "strongest", "radius": 250, "damage": 22, "fx": "ZiggsR_Nova" },
+      "branches": [
+        { "name": "Siège", "icon": "Summoner_smite.dds", "levels": [
+          ["Gros calibre", 380, { "damage": 0.3 }], ["Obus perforants", 800, { "shred": 0.2, "damage": 0.2 }],
+          ["Canon de siège", 2300, { "damage": 1.0, "percent": 0.02 }], ["Briseuse de titans", 6800, { "damage": 1.6, "percent": 0.05 }] ] },
+        { "name": "Surchauffe", "icon": "Summoner_haste.dds", "levels": [
+          ["Refroidissement", 350, { "speed": 0.25 }], ["Tir continu", 760, { "speed": 0.35 }],
+          ["Surchauffe", 2200, { "speed": 0.8 }], ["Rayon", 6500, { "speed": 1.2, "damage": 0.4 }] ] },
+        { "name": "Bastion", "icon": "Summoner_rally.dds", "levels": [
+          ["Tour de guet", 330, { "range": 125, "detect": 1 }], ["Obus à éclats", 760, { "splash": 175 }],
+          ["Bastion", 2100, { "auraDamage": 0.12, "auraRange": 400, "splash": 50 }], ["Forteresse", 6000, { "auraDamage": 0.13, "auraSpeed": 0.15, "damage": 0.8, "range": 100 }] ] }
+      ]
+    },
+    {
+      "id": "Inhibitor", "skin": "OrderInhibitor", "size": 130, "icon": "Summoner_Exhaust.dds", "title": "Inhibiteur", "cost": 700, "type": "magic", "mode": "field",
+      "text": "N'attaque pas. Les ennemis proches sont ralentis et subissent plus de dégâts.",
+      "stats": { "damage": 20, "speed": 1.0, "range": 400, "slow": 0.15, "weaken": 0.12 },
+      "fx": { "nova": "Order_Inhibit_Gem_Flash" },
+      "ultimate": { "name": "Super-inhibition", "icon": "Summoner_suppression.dds", "cooldown": 75, "target": "zone", "radius": 700, "damage": 0, "stun": 4, "fx": "Order_Inhibit_Crystal_Shatter" },
+      "branches": [
+        { "name": "Pesanteur", "icon": "Summoner_flash.dds", "levels": [
+          ["Air lourd", 300, { "slow": 0.07 }], ["Boue", 650, { "slow": 0.08 }],
+          ["Pesanteur", 1900, { "slow": 0.12, "range": 50 }], ["Puits de gravité", 5500, { "slow": 0.18, "range": 75 }] ] },
+        { "name": "Fragilité", "icon": "Summoner_Exhaust.dds", "levels": [
+          ["Faille", 320, { "weaken": 0.05 }], ["Armure fendue", 680, { "shred": 0.15 }],
+          ["Fragilité", 2000, { "weaken": 0.12 }], ["Point de rupture", 5800, { "weaken": 0.2, "shred": 0.25 }] ] },
+        { "name": "Rayonnement", "icon": "Summoner_Clairvoyance.dds", "levels": [
+          ["Lumière", 280, { "detect": 1, "range": 50 }], ["Radiation", 650, { "burn": 1.0 }],
+          ["Rayonnement", 1900, { "burn": 2.0, "range": 50 }], ["Cœur instable", 5600, { "burn": 5.0, "range": 75 }] ] }
+      ]
+    }
+  ]
+}

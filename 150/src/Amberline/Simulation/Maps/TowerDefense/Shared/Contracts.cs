@@ -66,7 +66,7 @@ public interface ITowerDefenseGame
     void Give(TowerDefensePlayer player, double amount, Entity? from = null);
 
     /// <summary>The lines at the right of the screen (wave, lives…). A key keeps its line; an empty title removes it.</summary>
-    void ShowLine(int key, string title, string detail = "");
+    void ShowLine(int key, string title, string detail = "", TowerDefensePlayer? only = null);
 
     /// <summary>
     /// The one line that stays at the top of a player's screen (wave, lives, countdown). To call at every tick: it is sent only when it
@@ -107,17 +107,25 @@ public interface ITowerDefenseGame
 public sealed record TowerDefenseEngine(WorldState World, BbUnitCharacterModule Units, MovementSystem Movement, CombatService Combat,
     Action<PlaintextPacket> Send, ISessionLogSink? Log)
 {
-    public required Spells.SpellSystem Spells { get; init; }
     public required Items.ShopService Shop { get; init; }
     public required Data.ItemCatalog Items { get; init; }
     public required Stats.HeroStatsService Stats { get; init; }
     public required Data.GameData Data { get; init; }
     /// <summary>One line for the card panel of a champion's own client (150/tools/towerdefense/hud), 128 bytes of UTF-8 at most. Modules use <see cref="ITowerDefenseGame.Ask"/>.</summary>
     public Action<Entity, string>? PanelLine { get; init; }
+    /// <summary>A packet for a champion's own client alone.</summary>
+    public required Action<Entity, PlaintextPacket> SendTo { get; init; }
     /// <summary>Other "!…" lines typed by a champion's player: true when a module took the line, which then stays out of the chat.</summary>
     public event Func<Entity, string, bool>? PanelHeard;
     internal bool Hear(Entity champion, string line) =>
         PanelHeard?.GetInvocationList().Cast<Func<Entity, string, bool>>().Any(heard => heard(champion, line)) ?? false;
+
+    /// <summary>Effects, damage of a chosen type, slows and stuns.</summary>
+    public required Amberline.Simulation.Spells.SpellSystem Spells { get; init; }
+    /// <summary>A packet of a champion's own client as it came (132 numbers), before the game reads it: true when a module took it.</summary>
+    public event Func<Entity, byte[], bool>? Input;
+    internal bool Read(Entity champion, byte[] packet) =>
+        Input?.GetInvocationList().Cast<Func<Entity, byte[], bool>>().Any(read => read(champion, packet)) ?? false;
 }
 
 /// <summary>One part of the mode. Start runs once, when the champions are in the world; Tick at every step after it (30 a second).</summary>
