@@ -1978,7 +1978,8 @@ public static partial class BrainChecks
             adaptShop.Items[3006] = (1000, [1001]); adaptShop.Items[3072] = (3500, []); adaptShop.Items[3046] = (2800, []);
             List<int> marksman = [3031, 3006, 3072, 3046];
             var versus = BrainBuilds.Adapt(marksman, ChampionClass.Marksman, ["Malphite", "Rammus", "Soraka", "Malzahar", "Annie"], 0, adaptShop).ToList();
-            TestAssert.True(versus.Contains(3035) && versus.Contains(3123) && versus.Contains(3140), $"Last Whisper, Executioner's, QSS ({string.Join(",", versus)})");
+            // Owner, 23 December 2026: the answer is limited to two items, so that the champion's build stays its own.
+            TestAssert.True(versus.Contains(3035) && versus.Contains(3123) && !versus.Contains(3140), $"Last Whisper and Executioner's, two answers ({string.Join(",", versus)})");
             TestAssert.True(versus.IndexOf(3035) > versus.IndexOf(3031) && versus.IndexOf(3035) > versus.IndexOf(3006), $"after the first core item and the boots ({string.Join(",", versus)})");
             var plain = BrainBuilds.Adapt(marksman, ChampionClass.Marksman, ["Annie", "Lux", "Ashe", "Garen", "Ezreal"], 0, adaptShop);
             TestAssert.False(plain.Contains(3035) || plain.Contains(3123) || plain.Contains(3140), $"nothing to answer, nothing added ({string.Join(",", plain)})");
@@ -1995,11 +1996,25 @@ public static partial class BrainChecks
         shop.Items[3143] = (3000, []);
         TestAssert.Equal("3089,3143,3047,3157,3135,3116", string.Join(",", BrainBuilds.Adapt([3020, 3089, 3157, 3135, 3116, 3003], ChampionClass.Tank,
             ["Garen", "Ashe", "Darius"], 0, shop)), "a tank against physical damage: Randuin's Omen after its first item, Ninja Tabi");
+        TestAssert.Equal("3089,3047,3157,3135,3116,3003", string.Join(",", BrainBuilds.Adapt([3020, 3089, 3157, 3135, 3116, 3003], ChampionClass.Fighter,
+            ["Garen", "Ashe", "Darius"], 0, shop, champion: "Khazix")), "an assassin answers physical damage with its boots alone");
+        {
+            var twin = new FakeShop();
+            twin.Items[3134] = (1337, [1036, 1036]); twin.Items[1036] = (415, []); twin.Items[1029] = (300, []); twin.Items[3143] = (3000, [1029]);
+            TestAssert.Equal(1036, BrainBuilds.Next([3134, 3143], [1036, 0, 0], 500, twin), "the second Long Sword of a Brutalizer");
+            TestAssert.Equal(0, BrainBuilds.Next([3134, 3143], [1036, 0, 0], 350, twin), "short of it: the gold is kept, not spent on the next item");
+        }
         TestAssert.Equal(ChampionClass.Marksman, BrainBuilds.ClassOf("vayne"), "Sundial's class table");
         TestAssert.Equal(ChampionClass.Mage, BrainBuilds.ClassOf("Veigar"), "Veigar, missing from Sundial's table, is a mage");
         var recommended = new FakeShop { Recommended = [3020, 3157] };
         TestAssert.Equal("3020,3157,3089,3135,3116,3003", string.Join(",", BrainBuilds.Build(ChampionClass.Mage, recommended)),
             "the client's recommended items first, a short list filled from the class");
+        {
+            var mixed = new FakeShop { Recommended = [3031, 3072] };
+            mixed.Items[3031] = (3800, []); mixed.Items[3072] = (3500, []); mixed.Items[3071] = (2865, []);
+            var filled = BrainBuilds.Build(ChampionClass.Mage, mixed);
+            TestAssert.True(filled.Contains(3071) && !filled.Contains(3089), $"an attack damage list is not filled with ability power ({string.Join(",", filled)})");
+        }
         TestAssert.Equal(3020, BrainBuilds.Next(build, [0, 0, 0, 0, 0, 0, 0], 600, shop), "boots whole");
         TestAssert.Equal(1001, BrainBuilds.Next(build, [0, 0, 0, 0, 0, 0, 0], 400, shop), "short of them: Boots of Speed");
         TestAssert.Equal(1026, BrainBuilds.Next(build, [3020, 0, 0, 0, 0, 0, 0], 1000, shop), "the costliest component it can pay");

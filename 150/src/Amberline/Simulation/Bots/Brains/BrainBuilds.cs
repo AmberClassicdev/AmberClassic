@@ -95,12 +95,26 @@ public static class BrainBuilds
     /// The build: the client's recommended items for the champion when it ships them (the 1.0.0.132 shop's own), else the first
     /// six of its class's candidates the shop sells.
     /// </summary>
-    public static IReadOnlyList<int> Build(ChampionClass c, IBrainShop shop) =>
+    public static IReadOnlyList<int> Build(ChampionClass c, IBrainShop shop)
+    {
+        // The places a short list leaves are filled with the list's own kind of damage, not the class's: Evelynn's list is attack
+        // damage and was completed with Rabadon's Deathcap, Shaco's Twisted Treeline list is ability power and got a Black Cleaver.
+        int ability = shop.Recommended.Count(AbilityItems.Contains), attack = shop.Recommended.Count(AttackItems.Contains);
+        if (c == ChampionClass.Mage && attack >= 2 && ability == 0) c = ChampionClass.Fighter;
+        else if (c == ChampionClass.Fighter && ability >= 3 && attack == 0) c = ChampionClass.Mage;
+        return
         // A short recommendation (the Crystal Scar's lists name four or five finished items) is filled up from its class's candidates.
         // One pair of boots: a class candidate's boots only when the list names none (Akali's Mercury's Treads and the mage list's
         // Sorcerer's Shoes took two of the six places, one of them dropped later, a bag of five).
         Cap(shop.Recommended.Concat(Candidates(c).Where(item => shop.Cost(item) is not null &&
             !(IsBoots(item, shop) && shop.Recommended.Any(named => IsBoots(named, shop))))).Distinct(), shop);
+    }
+
+    // The finished items (and Doran's and Prospector's starters) that say which damage a list is for.
+    private static readonly HashSet<int> AbilityItems = [3089, 3157, 3135, 3116, 3003, 3001, 3100, 3146, 3027, 3128, 3136, 3165, 3090, 3188,
+        1056, 1063];
+    private static readonly HashSet<int> AttackItems = [3071, 3072, 3031, 3142, 3134, 3181, 3156, 3004, 3035, 3044, 3022, 3078, 3026, 3046,
+        3104, 3122, 3154, 1055, 1062];
 
     /// <summary>
     /// A starting item: a Doran's item, or a basic item (no recipe, not boots) of 500 gold or less, such as the Regrowth Pendant, the
@@ -163,6 +177,17 @@ public static class BrainBuilds
         { "Irelia", "Olaf", "Yorick", "Alistar", "Taric", "Sona", "Nidalee", "FiddleSticks", "Fiddlesticks", "Nunu", "Sion", "Kayle", "Janna" };
     private static readonly HashSet<string> Suppressors = new(StringComparer.OrdinalIgnoreCase) { "Malzahar", "Warwick", "Skarner", "Urgot" };
 
+    /// <summary>
+    /// The fighters whose players bought no front liner's item in the Summoner's Rift replays (1.0.0.144 to 1.0.0.151): Kha'Zix 0 games
+    /// of 5, Shaco 0 of 4, Tryndamere 0 of 1. Talon and Master Yi are here by their role (one Talon game, with a Thornmail; no Master
+    /// Yi game).
+    /// </summary>
+    private static readonly HashSet<string> Assassins = new(StringComparer.OrdinalIgnoreCase)
+        { "Khazix", "Shaco", "Talon", "MasterYi", "Tryndamere" };
+    private const int MawOfMalmortius = 3156;
+    /// <summary>The most items the enemy team adds to a build.</summary>
+    private const int Answers = 2;
+
     /// <summary>Boots of Speed or an upgrade of them.</summary>
     public static bool IsBoots(int item, IBrainShop shop) => item == BootsOfSpeed || shop.Components(item).Contains(BootsOfSpeed);
 
@@ -178,8 +203,13 @@ public static class BrainBuilds
     /// Enemies are counted by class: mages and supports magic, the rest physical; "mostly" is two thirds.
     /// </summary>
     public static IReadOnlyList<int> Adapt(IReadOnlyList<int> build, ChampionClass c, IReadOnlyList<string> enemies, int deaths, IBrainShop shop,
-        IReadOnlyList<int>? owned = null)
+        IReadOnlyList<int>? owned = null, string? champion = null)
     {
+        // Owner, 23 December 2026 ("they must adapt, not ruin their build"): the champion's own items first, the answer to the enemy
+        // after them and limited. An assassin is classed Fighter but takes no front liner's item: its answer is its boots, and after
+        // four deaths Guardian Angel against physical damage or the Maw of Malmortius against magic.
+        var assassin = c == ChampionClass.Fighter && champion is not null && Assassins.Contains(champion);
+        var added = 0;
         var list = build.ToList();
         bool Sold(int item) => shop.Cost(item) is not null;
         // Owner, 17 December 2026: a component of the first core item, then the boots, then the rest of that item. Its boots follow
@@ -201,7 +231,8 @@ public static class BrainBuilds
         var mostlyMagic = enemies.Count > 0 && magic * 3 >= enemies.Count * 2;
         void Put(int item, int index)
         {
-            if (!Sold(item) || list.Contains(item)) return;
+            if (added >= Answers || !Sold(item) || list.Contains(item)) return;
+            added++;
             list.Insert(Math.Clamp(index, 0, list.Count), item);
         }
         int After(Func<int, bool> what) { var i = list.FindIndex(item => what(item)); return i < 0 ? list.Count : i + 1; }
@@ -210,11 +241,24 @@ public static class BrainBuilds
             var boots = list.FindIndex(item => IsBoots(item, shop));
             var wanted = mostlyPhysical ? NinjaTabi : MercurysTreads;
             if (boots >= 0 && Sold(wanted) && !list.Contains(wanted)) list[boots] = wanted;
+            if (assassin)
+            {
+                if (deaths >= 4)
+                {
+                    var answer = mostlyPhysical ? GuardianAngel : MawOfMalmortius;
+                    // Its own list may name the item late (Kha'Zix's Maw): it moves up, it is not an added item.
+                    if (list.Remove(answer)) added--;
+                    Put(answer, After(item => !IsBoots(item, shop) && !Starters.Contains(item)) + 1);
+                }
+            }
+            else
+            {
             var resist = mostlyPhysical
                 ? (c == ChampionClass.Fighter && !Sold(RanduinsOmen) ? Thornmail : Sold(RanduinsOmen) ? RanduinsOmen : SunfireCape)
                 : (c == ChampionClass.Fighter && Sold(SpiritVisage) ? SpiritVisage : BansheesVeil);
             var at = c == ChampionClass.Fighter && deaths < 3 ? After(item => IsBoots(item, shop)) : After(item => !IsBoots(item, shop) && !Starters.Contains(item));
             Put(resist, at);
+            }
         }
         else if (c is ChampionClass.Mage or ChampionClass.Marksman && deaths >= 4)
         {
@@ -253,23 +297,30 @@ public static class BrainBuilds
 
     /// <summary>
     /// The next purchase (Sundial's next_purchase): the first build item it does not own; whole if the gold covers it, else its
-    /// costliest component (searched down the recipe) it does not own and can pay; 0 for none.
+    /// costliest component (searched down the recipe) it does not own and can pay; with none, the gold is kept (boots apart); 0 for none.
     /// </summary>
     public static int Next(IReadOnlyList<int> build, IReadOnlyList<int> owned, double gold, IBrainShop shop)
     {
+        // The first item it cannot pay a part of keeps the gold: after it, only boots are bought (owner, 23 December 2026).
+        var saving = false;
         // A second pair of boots never: with finished boots in the bag no other boots, nor a Boots of Speed, is bought.
         var hasBoots = owned.Any(item => item != BootsOfSpeed && IsBoots(item, shop));
         foreach (var item in build)
         {
             if (owned.Contains(item) || (hasBoots && IsBoots(item, shop))) continue;
+            // Already built into something it owns (the Brutalizer of a Youmuu's Ghostblade): not bought again.
+            if (owned.Any(held => held != 0 && AllComponents(held, shop).Contains(item)) && !IsStarter(item, shop)) continue;
+            if (saving && !(item == BootsOfSpeed || IsBoots(item, shop))) continue;
             if (shop.Cost(item) is double cost && cost <= gold) return item;
             var best = 0;
             var bestCost = 0.0;
             var stack = new Stack<int>(shop.Components(item));
+            // Each owned item fills one place of the recipe: a Brutalizer is two Long Swords.
+            var held = owned.ToList();
             while (stack.Count > 0)
             {
                 var part = stack.Pop();
-                if (owned.Contains(part) || (hasBoots && part == BootsOfSpeed)) continue;
+                if (held.Remove(part) || (hasBoots && part == BootsOfSpeed)) continue;
                 if (shop.Cost(part) is double partCost && partCost <= gold && partCost > bestCost)
                 {
                     best = part;
@@ -277,8 +328,8 @@ public static class BrainBuilds
                 }
                 foreach (var sub in shop.Components(part)) stack.Push(sub);
             }
-            // Amber Classic: nothing of this item affordable yet, the gold goes to the next one (its boots, a cheaper item).
             if (best != 0) return best;
+            saving = true;
         }
         return 0;
     }
