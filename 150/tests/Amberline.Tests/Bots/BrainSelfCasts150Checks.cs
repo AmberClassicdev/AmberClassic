@@ -96,4 +96,29 @@ public static partial class BrainChecks
             TestAssert.False((bool)Call(new UtilityBrain(0, NoHand), "RecastNow", o, s, false)!, name + " is not pressed");
         }
     }
+
+    [Check("brain.utility-150-resonating-strike-onto-what-is-marked")]
+    public static void ResonatingStrikeOntoWhatIsMarked()
+    {
+        bool Casts(Action<Observation> scene, bool escaping = false)
+        {
+            var o = Rift(hp: 0.9, at: 1000);
+            o.Self.Spells[0] = new SpellView { Slot = 0, Name = "BlindMonkQTwo", Rank = 1, Ready = true, Targeting = 4, Range = 1300, Flags = 0x1EC04 };
+            scene(o);
+            var acts = new List<BrainAction>();
+            Call(new UtilityBrain(0, NoHand), "Resonate", o, o.Self.Spells[0], 0, escaping, acts);
+            return acts.Count > 0;
+        }
+        static UnitView Marked(UnitView u, string mark = "BlindMonkQOne") { u.Buffs.Add(mark); return u; }
+        TestAssert.True(Casts(o => o.Enemies.Add(Marked(Hero(88, 1800, 600)))), "a marked champion");
+        TestAssert.True(Casts(o => o.Enemies.Add(Marked(Hero(88, 1800, 600), "BlindMonkQOneChaos"))), "the Chaos mark");
+        TestAssert.True(Casts(o => o.Minions.Add(Marked(Minion(300, Team.Chaos, 1800)))), "a marked minion");
+        TestAssert.False(Casts(o => o.Minions.Add(Marked(Minion(300, Team.Chaos, 1800))), escaping: true), "not while retreating");
+        TestAssert.False(Casts(o => o.Minions.Add(Minion(300, Team.Chaos, 1800))), "nothing marked");
+        TestAssert.False(Casts(o =>
+        {
+            o.Minions.Add(Marked(Minion(300, Team.Chaos, 1800)));
+            o.Enemies.Add(Hero(88, 1850, 600)); o.Enemies.Add(Hero(89, 1900, 600));
+        }), "not into two champions alone");
+    }
 }

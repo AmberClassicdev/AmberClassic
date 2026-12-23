@@ -3584,6 +3584,11 @@ public sealed partial class UtilityBrain : IBrain
                 if (detonated) return true;
                 continue;
             }
+            if (Resonate(o, s, slot, escaping, acts) is bool resonated)
+            {
+                if (resonated) return true;
+                continue;
+            }
             if (ChargedShot(o, s, slot, focusTarget, acts) is bool released)
             {
                 if (released) return true;
@@ -3887,6 +3892,31 @@ public sealed partial class UtilityBrain : IBrain
     /// Defensive Ball Curl: never, it runs out. LeBlanc's leblancslidereturn takes her back to where Distortion began: only on her way
     /// out (retreating, or under 35% health). Xerath's XerathLocusOfPowerToggle leaves Locus of Power: Toggle's business.
     /// </summary>
+    /// <summary>
+    /// Lee Sin's Resonating Strike flies to what his Sonic Wave marked (BlindMonkQOne, BlindMonkQOneChaos), not while retreating, out of a
+    /// turret, and with no more champions of the other side within 800 than of his within 1000, one over. A marked champion comes first and
+    /// wants over 50% health. A marked monster or minion counts too: in the 150 replays 991 of 1,530 marks were on those, and 75% of them
+    /// were followed (owner, 23 December 2026: every robot understands its spells). Null: not this spell; else whether it was cast.
+    /// </summary>
+    private bool? Resonate(Observation o, SpellView s, int slot, bool escaping, List<BrainAction> acts)
+    {
+        if (!s.Name.Equals("BlindMonkQTwo", StringComparison.OrdinalIgnoreCase)) return null;
+        var me = o.Self.Unit;
+        if (!s.Ready || s.Rank == 0 || o.Time - _slotTried[slot] < 0.5 || o.Time - _slotRefused[slot] < 2.0) return false;
+        static bool Marked(UnitView u) => !u.Dead && (u.Buffs.Contains("BlindMonkQOne") || u.Buffs.Contains("BlindMonkQOneChaos"));
+        bool Into(UnitView u) => !UnderEnemyTurret(o, u.Position, 0.0) &&
+            o.Enemies.Count(e => !e.Dead && e.Kind == UnitKind.Hero && Distance(e.Position, u.Position) < 800.0) <=
+            1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, u.Position) < 1000.0);
+        var hero = o.Enemies.FirstOrDefault(e => e.Kind == UnitKind.Hero && Marked(e));
+        var go = hero is not null ? me.HealthFraction >= 0.5 && Into(hero)
+            : !escaping && o.Monsters.Concat(o.Minions.Where(m => m.Team != me.Team)).Any(u => Marked(u) && Into(u));
+        if (!go) return false;
+        acts.Add(BrainAction.Cast(slot, me.Position, me.Id));
+        _slotTried[slot] = o.Time;
+        Task = $"cast-{slot}";
+        return true;
+    }
+
     private bool RecastNow(Observation o, SpellView s, bool escaping)
     {
         var me = o.Self.Unit;
@@ -3894,15 +3924,8 @@ public sealed partial class UtilityBrain : IBrain
         {
             "defensiveballcurlcancel" => false,
             "leblancslidereturn" => escaping || me.HealthFraction < 0.35,
-            // Lee Sin's Resonating Strike flies to the champion his Sonic Wave marked: only onto one alone (no more of its side within 800
-            // than his) that he can finish or fight (over 50% health), out of a turret.
-            "blindmonkqtwo" => o.Enemies.FirstOrDefault(e => !e.Dead && e.Kind == UnitKind.Hero &&
-                    (e.Buffs.Contains("BlindMonkQOne") || e.Buffs.Contains("BlindMonkQOneChaos"))) is { } marked &&
-                me.HealthFraction >= 0.5 && !UnderEnemyTurret(o, marked.Position, 0.0) &&
-                o.Enemies.Count(e => !e.Dead && e.Kind == UnitKind.Hero && Distance(e.Position, marked.Position) < 800.0) <=
-                1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, marked.Position) < 1000.0),
-            // Toggle presses it.
-            "xerathlocusofpowertoggle" => false,
+            // Toggle presses Locus of Power, Resonate the Strike.
+            "xerathlocusofpowertoggle" or "blindmonkqtwo" => false,
             // Owner, 23 December 2026 (spell check of every robot): the second press cuts the spin short. The robots pressed it after
             // about a second, Judgment half the time and Cyclone most of the time; Riot's players did 26 times in 484 and once in 54.
             "garenbladestormleave" or "monkeykingspintowinleave" => !Tuning.CastSense,
