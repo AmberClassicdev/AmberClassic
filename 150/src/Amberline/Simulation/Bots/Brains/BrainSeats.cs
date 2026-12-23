@@ -584,7 +584,7 @@ public sealed class BrainSeats
         People.Where(person => person.Hero is not null).Select(person => new BrainPersonRow(person.Name, person.ChampionName, person.Team.ToString(),
             person.Hero!.LaneMinionsKilled, person.Hero.NeutralMinionsKilled)).ToList())
         {
-            Positions = _positions.ToList(), Camps = CampRows(), Fair = Referee ? _fair.Rows() : null, Trace = Referee && final ? _trace.Taken : null,
+            Positions = _positions.ToList(), Camps = CampRows(), Fair = Referee ? _fair.Rows() : null, Trace = Referee && final ? _trace.Taken(ItemGold) : null,
             Plans = _minds.Values.SelectMany(mind => mind.PlansSoFar(_combat.CurrentTime)).OrderBy(plan => plan.From).ToList(),
         };
 
@@ -710,6 +710,7 @@ public sealed class BrainSeats
         ForgetSight();
         if (Referee)
         {
+            if (!_hearsDeaths) { _hearsDeaths = true; _combat.UnitDied += (unit, killer) => _trace.Died(_combat.CurrentTime, unit, killer); }
             _fair.Look(now, _world, _seats.Values.Select(seat => seat.Participant), Sees);
             _trace.Look(now, _world, (team, unit) => _seats.Values.FirstOrDefault(seat => seat.Participant.Team == team) is { } viewer && Sees(viewer.Participant, unit),
                 hero => _minds.TryGetValue(hero.Team, out var mind) ? mind.OrdersOf(hero.NetId) : default, () => (BossBack(true, now), BossBack(false, now)));
@@ -792,8 +793,12 @@ public sealed class BrainSeats
     /// <summary>1.0.0.150: a referee counts what the brains know and do against what a person could (<see cref="FairPlay"/>): the simulation's, not a live match's.</summary>
     public bool Referee { get; init; }
 
+    /// <summary>1.0.0.150: an item's full cost, for the referee's record of the match; none: the record has no prices.</summary>
+    public Func<int, double>? ItemGold { get; init; }
+
     private readonly FairPlay _fair = new();
     private readonly MatchTrace _trace = new();
+    private bool _hearsDeaths;
 
     private double BossBack(bool dragon, double now)
     {

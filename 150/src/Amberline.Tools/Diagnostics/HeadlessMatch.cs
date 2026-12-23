@@ -1038,6 +1038,12 @@ public static class HeadlessMatch
             {
                 Height = point => navigation.HeightAt(point),
                 Referee = true,
+                ItemGold = id =>
+                {
+                    // The record of a finished match is worth more than the price of one odd item.
+                    try { return Amberline.Simulation.Inventory.TotalCost(catalog, id); }
+                    catch (InvalidDataException) { return 0.0; }
+                },
                 SeesPoint = (team, point) => VisibilityRules.ProvidersReveal(Runtime.Dependencies.VisionEnvironment,
                     VisibilityRules.EnumerateTeamProviders(Runtime.World, team, Runtime.Delivery.Balls, Runtime.Dependencies.AdditionalProviders), point),
                 // As ProductionMatchComposition: without the map the brains play every map as Summoner's Rift.

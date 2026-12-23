@@ -195,7 +195,7 @@ public sealed class SelfPlay
             var game = !limit.IsCancellationRequested && File.Exists(file) ? SelfPlayGame.Read(file, aIsOrder)
                 : new SelfPlayGame(aIsOrder, "crash", null, 0, 0, 0, 0, 0, 0, 0);
             if (!game.Crashed) game = game with { Look = SelfPlayLook.Read(Path.Combine(folder, "bots-report.json"), aIsOrder) };
-            if (!game.Crashed && Keep is not null) KeepGame(Path.Combine(folder, "bots-report.json"), key, draw, game);
+            if (!game.Crashed && Keep is not null) KeepGame(Path.Combine(folder, "bots-report.json"), key, draw, game, a.Name, b.Name);
             if (!game.Crashed) CheckSeats(Path.Combine(folder, "bots-report.json"), order, chaos);
             if (game.Crashed)
             {
@@ -221,15 +221,15 @@ public sealed class SelfPlay
 
     private static readonly JsonSerializerOptions Bare = new() { WriteIndented = false };
 
-    private void KeepGame(string report, string key, SelfPlayDraw draw, SelfPlayGame game)
+    private void KeepGame(string report, string key, SelfPlayDraw draw, SelfPlayGame game, string a, string b)
     {
         var root = JsonNode.Parse(File.ReadAllText(report))!;
         if (root["Trace"] is not { } trace) return;
         Directory.CreateDirectory(Keep!);
         var kept = new JsonObject
         {
-            ["build"] = _build, ["mode"] = _mode.Name, ["seed"] = draw.Seed, ["roster"] = string.Join(' ', draw.Roster), ["minutes"] = game.Minutes,
-            ["winner"] = game.AWon is null ? null : game.AWon == game.AIsOrder ? "Order" : "Chaos", ["aIsOrder"] = game.AIsOrder,
+            ["format"] = trace["Format"]?.DeepClone(), ["build"] = _build, ["mode"] = _mode.Name, ["seed"] = draw.Seed, ["roster"] = string.Join(' ', draw.Roster), ["minutes"] = game.Minutes,
+            ["winner"] = game.AWon is null ? null : game.AWon == game.AIsOrder ? "Order" : "Chaos", ["aIsOrder"] = game.AIsOrder, ["a"] = a, ["b"] = b,
             ["plans"] = root["Plans"]?.DeepClone(), ["trace"] = trace.DeepClone(),
         };
         using var file = new System.IO.Compression.GZipStream(File.Create(Path.Combine(Keep!, key + ".json.gz")), System.IO.Compression.CompressionLevel.Optimal);
