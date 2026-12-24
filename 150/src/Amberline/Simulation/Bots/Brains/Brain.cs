@@ -345,6 +345,9 @@ public sealed class Observation
     public int EnemiesDead;
     /// <summary>The shop's prices and recipes, as its client knows them; null: no build purchases.</summary>
     public IBrainShop? Shop;
+
+    /// <summary>BotTuning.Gen1, for what is reckoned from the observation alone.</summary>
+    internal bool Gen1;
     /// <summary>The previous decision's acts.</summary>
     public List<BrainActionResult> Results = new();
     /// <summary>The jungle monsters its team sees, alive; <see cref="UnitView.Lane"/> holds the camp's number.</summary>

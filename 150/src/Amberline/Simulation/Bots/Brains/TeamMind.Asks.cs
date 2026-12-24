@@ -266,8 +266,8 @@ public sealed partial class TeamMind
         if (us.Count == 0) return -9.0;
         if (them.Count + maybe.Count == 0) return 9.0;
         if (turret && o.Structures.FirstOrDefault(s => s.Team != _team && !s.Dead && s.Kind == UnitKind.Turret && Distance(s.Position, at) < s.AttackRange + 300.0) is { } t)
-            them.Add(Turret(t));
-        foreach (var t2 in o.Structures.Where(s => s.Team == _team && !s.Dead && s.Kind == UnitKind.Turret && Distance(s.Position, at) < s.AttackRange + 200.0)) us.Add(Turret(t2));
+            them.Add(Guard(t));
+        foreach (var t2 in o.Structures.Where(s => s.Team == _team && !s.Dead && s.Kind == UnitKind.Turret && Distance(s.Position, at) < s.AttackRange + 200.0)) us.Add(Guard(t2));
         return Expect(us, them, maybe);
     }
 
@@ -420,7 +420,7 @@ public sealed partial class TeamMind
         var minions = o.Minions.Count(m => m.Team != _team && !m.Dead && Distance(m.Position, s.Position) < 1800.0);
         if (raiders.Count == 0 && minions < 3) return No(kept is null ? "empty" : "done");
         var held = new List<Fighter>();
-        if (s.Kind == UnitKind.Turret) held.Add(Turret(s));
+        if (s.Kind == UnitKind.Turret) held.Add(Guard(s));
         var here = ours.Where(u => !u.Dead && Distance(u.Position, s.Position) < 1500.0 && (u.Player || Busy(o, u) is not null)).ToList();
         held.AddRange(here.Select(u => Strength(u)));
         var them = raiders.Select(e => Strength(e)).ToList();
