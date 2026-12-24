@@ -46,12 +46,17 @@ def words(game, kept, net):
     return out
 
 
+def ended(game, us):
+    """1: won, 0: lost; between them for a game the time limit cut."""
+    return 0.5 if game.winner is None else float(game.winner == us)
+
+
 def worth(game, said, us, at, after):
-    """What the judge's word for `us` gained from second `at` on; a match over by then has its result."""
+    """What the judge's word for `us` gained from second `at` on; a match over by then has its result, one cut by the time limit its last word."""
     time_ = game.col('time')
     now = said[us][0][max(0, int(np.searchsorted(time_, at, 'right')) - 1)]
     then = int(np.searchsorted(time_, at + after, 'left'))
-    return now, (said[us][0][then] if then < len(time_) else float(game.winner == us)) - now
+    return now, (said[us][0][then] if then < len(time_) else ended(game, us) if game.winner else said[us][0][-1]) - now
 
 
 def collect(games, kept, net, after):
@@ -78,7 +83,7 @@ def collect(games, kept, net, after):
             now, moved = worth(game, said, us, row['Time'], after)
             at = max(0, int(np.searchsorted(game.col('time'), row['Time'], 'right')) - 1)
             here = len(found.moved)
-            found.moved.append(moved); found.before.append(now); found.won.append(float(game.winner == us) - now)
+            found.moved.append(moved); found.before.append(now); found.won.append(ended(game, us) - now)
             found.minute.append(row['Time'] / 60.0); found.draw.append(game.draw)
             found.situation.append(np.append(said[us][1][at], now))
             found.stay_chance.append(probs[0]); found.stay_taken.append(row['Chosen'] == -1); found.stay_rule.append(row['Would'] == -1)
@@ -185,7 +190,8 @@ def learn(args):
     kept, net = judge.read(args.judge)
     if kept['view'] != 'team':
         sys.exit('the judge must be one that knows what its team knows (--view team)')
-    games = [g for g in judge.load(args.folders, kept['mode']) if g.winner is not None]
+    # Those cut by the time limit too: whether a game ends in time hangs on the decisions, so that leaving them out would flatter those that end games.
+    games = judge.load(args.folders, kept['mode'])
     d = collect(games, kept, net, args.after)
     draws = sorted(set(d.draw))
     if len(draws) < 2 * args.folds:
