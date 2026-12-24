@@ -304,9 +304,16 @@ public sealed partial class SpellSystem
         // The unit the client cannot click (the same clauses BbSpellTargeting.Admits applies to a scan: this spell carries no
         // AffectUntargetable). Invulnerability is deliberately not among them — the cast's own Teleport_Target sets it and
         // BUFF_RENEW_EXISTING is the shipped script's answer to a target that is still locked.
-        if (target.Protected || target.AnyBuffOrStatus(buff => buff.Payload.Untargetable) ||
-            target.NotTargetableTo(hero)) return false;
-        return ShippedFlagsAdmit(hero, "SummonerTeleport", target);
+        if (target.AnyBuffOrStatus(buff => buff.Payload.Untargetable) || target.NotTargetableTo(hero)) return false;
+        // Port 150: Protected (a turret behind a standing one) is not a clause either: that guard is for the enemy only. Riot's 1.0.0.150
+        // spectator replays replicate the inner, inhibitor and nexus turrets from 10 s on as mIsTargetable 1 with
+        // mIsTargetableToTeamFlags 0x1000000 (not targetable to the enemy), the state our clients are sent too, and in the 1.0.0.151
+        // replays Teleport lands on Turret_T2_L_01_A, Turret_T2_C_03_A and Turret_T2_C_04_A while the turret in front of each still
+        // attacks. The shared gate (BbSpellTargeting.Targetable) refuses Protected for every caster, so only the spell's flags are read
+        // here; that gate's other two clauses are the line above.
+        var flags = BbSpellTargeting.Flags(_data.Spell("SummonerTeleport"));
+        if (target.IsWard && ((long)flags & WardOptInFlag) == 0) return false;
+        return BbSpellTargeting.RejectTarget(hero, target, BbSpellTargeting.Names(flags)) is null;
     }
 
     private static double SummonerCastRange(string spellName) => spellName switch
