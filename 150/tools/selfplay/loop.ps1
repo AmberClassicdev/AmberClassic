@@ -44,9 +44,9 @@ function Why-Stop {
 function Clear-Temp { Get-ChildItem -LiteralPath $temp -Force -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue }
 
 Say "start: until $Until, at most $MaxGB GB here, $MinFreeGB GB left free, $Jobs games at once"
-$rounds = @{}; $failed = @{}
+$rounds = @{}; $failed = @{}; $errors = 0; $why = $null; $play = $null
 try {
-    while (-not ($why = Why-Stop)) {
+    while (-not $why) { try { while (-not ($why = Why-Stop)) {
         $lines = @(Get-Content -LiteralPath (Join-Path $Root 'queue.txt') -ErrorAction SilentlyContinue | Where-Object { $_ -match '\S' -and $_ -notmatch '^\s*#' })
         $series = $lines | ForEach-Object {
             $part = @($_.Split('|') | ForEach-Object { $_.Trim() })
@@ -77,10 +77,20 @@ try {
         if ($why) { break }
         if ($play.ExitCode -eq 0) { New-Item -ItemType File -Force -Path (Join-Path $results "$name.done") | Out-Null; Say "done $name" }
         else { $failed[$next.Name] = 1 + [int]$failed[$next.Name]; Say "FAILED $name (exit $($play.ExitCode)): $(Get-Content -LiteralPath "$said.err" -Tail 1)" }
+    } }
+        catch {
+            # The loop's own error, not a game's: told, and it goes on with the same series (finished games are not played twice).
+            $errors++
+            try { Say "ERROR $errors in the loop, line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" } catch { }
+            if ($play -and -not $play.HasExited) { $play.Kill($true); $null = $play.WaitForExit(30000) }
+            if ($errors -ge 20) { $why = '20 errors in the loop' } else { Start-Sleep -Seconds 10 }
+        }
     }
     Say "stop: $why"
 }
 finally {
+    # Neither an hour, a file nor a limit: its window was closed or it was interrupted.
+    if (-not $why) { try { Say 'stop: interrupted from outside (window closed, Ctrl+C or the like)' } catch { } }
     if ($play -and -not $play.HasExited) { $play.Kill($true) }
     Clear-Temp
     $lock.Dispose()
