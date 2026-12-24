@@ -585,6 +585,7 @@ public sealed class BrainSeats
             person.Hero!.LaneMinionsKilled, person.Hero.NeutralMinionsKilled)).ToList())
         {
             Positions = _positions.ToList(), Camps = CampRows(), Fair = Referee ? _fair.Rows() : null, Trace = Referee && final ? _trace.Taken(ItemGold) : null,
+            Choices = Referee && final ? new TeamChoiceRows(TeamMind.OptionColumns, _minds.Values.SelectMany(mind => mind.ChoicesSoFar(_combat.CurrentTime)).OrderBy(choice => choice.Time).ToList()) : null,
             Plans = _minds.Values.SelectMany(mind => mind.PlansSoFar(_combat.CurrentTime)).OrderBy(plan => plan.From).ToList(),
         };
 
@@ -871,6 +872,7 @@ public sealed class BrainSeats
             _seats.Values.Where(seat => seat.Participant.Team == team).Select(seat => (seat.Brain as UtilityBrain)?.Tuning).FirstOrDefault(tuning => tuning is not null))
         {
             Draw = _seats.Values.Where(seat => seat.Participant.Team == team).Select(seat => seat.Brain).OfType<UtilityBrain>().FirstOrDefault()?.StyleSeed ?? 0,
+            Records = Referee,
         };
         return mind;
     }
@@ -1945,6 +1947,9 @@ public sealed record BrainReport(int Map, double Time, bool Final, string Tuning
 
     /// <summary>1.0.0.150: the simulation's finished match in numbers, to learn from (<see cref="MatchTrace"/>).</summary>
     public MatchTraceRows? Trace { get; init; }
+
+    /// <summary>1.0.0.150 (owner, 24 December 2026): the teams' decisions, each with what else could be had, to learn from (<see cref="TeamMind.ChoicesSoFar"/>).</summary>
+    public TeamChoiceRows? Choices { get; init; }
 
     /// <summary>1.0.0.150 (owner, 23 December 2026): whether the bots knew or did anything a person could not (<see cref="FairPlay"/>).</summary>
     public IReadOnlyDictionary<string, BrainFairRow>? Fair { get; init; }
