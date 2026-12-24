@@ -159,6 +159,18 @@ public static class CombatPackets
     /// <summary>Patch 150: ForceSpellCast alone, Riot's stop of a standing swing for a unit that walks away (STOPREASON_MOVING).</summary>
     public const byte WalkAwayFlags = 0x02;
     public const byte LandedAttackFlags = 0x00;
+    /// <summary>
+    /// Patch 150: KeepAnimating with ForceStop, Riot's stop of a unit-target spell without a missile whose target died in its windup. In the
+    /// 1.0.0.151 to 1.0.0.154 spectator replays 53 of 55 such casts got it, on the frame of the death or the next one (the other two are a
+    /// basic attack's); in the 1.0.0.150 ones no such cast was found.
+    /// </summary>
+    public const byte TargetDiedFlags = 0x05;
+    /// <summary>
+    /// Patch 150: ForceStop with DestroyMissile, Riot's stop at the cast frame of a unit-target spell whose living target can no longer be seen or
+    /// aimed at: 159 casts of the 1.0.0.150 to 1.0.0.154 replays, in 99 of them the target left the sight, or gained a stealth or
+    /// untargetable buff (Akali's shroud, Vladimir's pool), inside the windup.
+    /// </summary>
+    public const byte TargetLostFlags = 0x14;
 
     public static PlaintextPacket NpcInstantStopAttack(uint attackerNetId, byte flags)
     {
@@ -168,6 +180,20 @@ public static class CombatPackets
         writer.Write(flags);
         writer.Flush();
         return Packet(stream, LeaguePacketReliability.Reliable, Hero(attackerNetId));
+    }
+
+    /// <summary>
+    /// Patch 150: the stop of a windup that lost its target. ForceStop, so the client's own cancel rule (CantCancelWhileWindingUp) cannot refuse it.
+    /// The spell had already replaced the unit's swing, so the attack state it ends is cleared as <see cref="StopAttack"/> clears it.
+    /// </summary>
+    public static PlaintextPacket LostTargetStop(Entity unit, bool atCastFrame)
+    {
+        ArgumentNullException.ThrowIfNull(unit);
+        AttackWire150.End(unit);
+        unit.ClientAttackArmed = false;
+        unit.ClientSwingDropped = false;
+        unit.ClientSwingMissileNetId = 0;
+        return NpcInstantStopAttack(unit.NetId, atCastFrame ? TargetLostFlags : TargetDiedFlags);
     }
 
     /// <summary>
