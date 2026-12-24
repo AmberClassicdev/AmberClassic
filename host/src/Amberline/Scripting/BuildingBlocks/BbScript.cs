@@ -48,13 +48,8 @@ public sealed record BbScript(
         return null;
     }
 
-    public BbEventTable? Event(string hook)
-    {
-        // Asked of every script buff at every step: no closure, no enumerator.
-        for (var index = 0; index < Events.Count; index++)
-            if (string.Equals(Events[index].Hook, hook, StringComparison.Ordinal)) return Events[index];
-        return null;
-    }
+    public BbEventTable? Event(string hook) =>
+        Events.FirstOrDefault(e => string.Equals(e.Hook, hook, StringComparison.Ordinal));
 
     /// <summary>Every block, depth first in file order, tagged with its event hook (<see cref="PreLoadHook"/> for preloads).</summary>
     public IEnumerable<(string Hook, BbBlock Block)> Walk()

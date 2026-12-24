@@ -684,12 +684,9 @@ public sealed partial class NavigationGrid
     public bool CampMarkerLineOfSightTest(Position2 viewer, double viewerSelectionRadius, double viewerPathfindingRadius,
         Position2 marker)
     {
-        float dx = (float)viewer.X - (float)marker.X, dz = (float)viewer.Z - (float)marker.Z;
-        // Too far on the flat is too far with the heights, which cost a search outward where a cell holds none.
-        if (!(dx * dx + dz * dz < 1000000f)) return false;
         var viewerY = (float)HeightAt(viewer);
         var markerY = (float)HeightAt(marker);
-        var dy = viewerY - markerY;
+        float dx = (float)viewer.X - (float)marker.X, dy = viewerY - markerY, dz = (float)viewer.Z - (float)marker.Z;
         if (!(dx * dx + dy * dy + dz * dz < 1000000f)) return false;
         return ColumnLineOfSight(viewer, viewerY, viewerSelectionRadius, BrushIdAt(viewer, viewerSelectionRadius) is not null,
             marker, markerY, 0.0, (float)(viewerPathfindingRadius + 200.0), targetInBrush: false);
