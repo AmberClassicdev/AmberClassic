@@ -122,7 +122,28 @@ public sealed partial class UtilityBrain
     }
 
     /// <summary>The team is after this boss and holds to it: nobody weighs it again on his own.</summary>
-    private bool Called(int camp) => Tuning.Rework && _errand.Kind == TeamMind.Errand.Boss && _errand.Target == camp;
+    private bool Called(int camp) => (Tuning.Rework || Tuning.Finishes) && _errand.Kind == TeamMind.Errand.Boss && _errand.Target == camp;
+
+    /// <summary>
+    /// Everyone the team sent for this boss who still can is at the pit, or all but one after a moment there (BotTuning.Finishes): it begins. The team has
+    /// weighed the kill with their spells and those who may come, and calls them off when that changes; weighed again here by basic attacks alone, for
+    /// three at least, they stood before it for up to a minute.
+    /// </summary>
+    private bool Mustered(Observation o, UnitView boss)
+    {
+        if (!Tuning.Finishes || !Called(_camp) || o.Mind is not { } mind || o.Lanes.Count != 3) return false;
+        var (sent, there) = (0, 0);
+        foreach (var u in o.Allies.Append(o.Self.Unit))
+        {
+            if (u.Dead || mind.OrdersOf(u.Id) is not { Kind: TeamMind.Errand.Boss } order || order.Target != _errand.Target) continue;
+            sent++;
+            if (Distance(u.Position, boss.Position) < 1600.0) there++;
+        }
+        if (there < 2) return false;
+        if (there == sent) return true;
+        if (_pitWait < _campSince) _pitWait = o.Time;
+        return there >= sent - 1 && o.Time - _pitWait > 4.0;
+    }
 
     /// <summary>What it likes: a farmer looks at the next minion a little longer than the others, a roamer a little less.</summary>
     private void Taste(Observation o)

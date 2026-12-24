@@ -177,6 +177,11 @@ public sealed record BotTuning
     /// them with nobody there yet. Off: as before. Being measured.
     /// </summary>
     public bool Finishes { get; init; }
+    /// <summary>
+    /// 1.0.0.150 (24 December 2026): on the Rift after the lane phase no more go to Dragon than it takes (TeamMind.Party): the nearest who kill it in time and
+    /// hold it against those who may come; the others stay with their waves. Off: all who can be there go, four or five of them. Being measured.
+    /// </summary>
+    public bool SmallParty { get; init; }
     /// <summary>1.0.0.150 (23 December 2026): the same for a team of three on the Twisted Treeline, where it has its own numbers (TeamMind.Treeline.cs).</summary>
     public bool TreelineWins { get; init; } = true;
     /// <summary>

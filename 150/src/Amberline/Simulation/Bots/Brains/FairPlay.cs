@@ -71,7 +71,8 @@ public sealed class FairPlay
             if (target.Kind != EntityKind.Hero || !_inSight.TryGetValue((hero.Team, target.NetId), out var sight) || now - sight.Since > 3.0 ||
                 !_answered.Add((seat.PlayerId, target.NetId, sight.Since))) continue;
             tally.Reactions.Add(now - sight.Since);
-            if (now - sight.Since < Quickest) tally.Quick++;
+            // Two looks are a twentieth of a second apart: it may have been in sight that much longer than it was seen to be.
+            if (now - sight.Since < Quickest - 0.05) tally.Quick++;
         }
     }
 
