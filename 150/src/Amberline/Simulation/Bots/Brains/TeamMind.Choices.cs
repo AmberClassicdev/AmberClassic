@@ -9,7 +9,7 @@ namespace Amberline.Simulation.Bots.Brains;
 /// </summary>
 /// <param name="Would">The option the rules take; -1: none, the team keeps to its lanes.</param>
 /// <param name="Chosen">The option taken, -1 as above.</param>
-/// <param name="Drawn">Whether a draw took the place of the rules (<see cref="BotTuning.Lots"/>). What is drawn is held for thirty seconds.</param>
+/// <param name="Drawn">Whether a draw took the place of the rules (<see cref="BotTuning.Lots"/>). What is drawn is held for thirty seconds, an option until it can be done.</param>
 /// <param name="Probs">The chance each had before the draw: none, then the options in their order.</param>
 public sealed record TeamChoiceRow(string Team, double Time, int Would, int Chosen, bool Drawn, IReadOnlyList<double> Probs, IReadOnlyList<double[]> Options,
     IReadOnlyList<string> Targets)
@@ -32,6 +32,10 @@ public sealed class TeamAdvice
     private readonly int[] _columns;
     private readonly double[] _mean, _scale;
     private readonly double _clip;
+
+    /// <summary>How far off its word may be: the rules stand unless it says more than that against them. 0: it is taken at its word.</summary>
+    public double Doubt { get; }
+
     private readonly (double[][] Weights, double[] Bias)[] _layers;
 
     /// <summary>The file at <paramref name="path"/>, read once; it throws on one that is not fit for a match.</summary>
@@ -50,6 +54,7 @@ public sealed class TeamAdvice
         // Weights as numpy keeps them: a row for each number that comes in, a column for each that goes out.
         _layers = root.GetProperty("layers").EnumerateArray()
             .Select(layer => (layer.GetProperty("weights").EnumerateArray().Select(Numbers).ToArray(), Numbers(layer.GetProperty("bias")))).ToArray();
+        Doubt = root.TryGetProperty("doubt", out var doubt) ? doubt.GetDouble() : 0.0;
         var width = _columns.Length;
         if (_mean.Length != width || _scale.Length != width || _layers.Length == 0) throw new InvalidDataException("sizes that do not fit");
         foreach (var (weights, bias) in _layers)
@@ -107,7 +112,7 @@ public sealed partial class TeamMind
 
     // ---- The draw, for games to learn from ----
 
-    private const double Slot = 40.0, Held = 30.0, Bolder = 0.4;
+    private const double Slot = 40.0, Held = 30.0, HeldAtMost = 120.0, Bolder = 0.4;
 
     /// <summary>The option a draw imposes until then; a target of 0: none.</summary>
     private (Errand Kind, uint Target, double Until)? _forced;
@@ -119,7 +124,8 @@ public sealed partial class TeamMind
 
     /// <summary>
     /// The rules' choice; and, every forty seconds in games played to learn from, with the chance <see cref="BotTuning.Lots"/> a draw instead: half the time none,
-    /// half the time one of those the rules take or would take with slightly better odds. What is drawn is held.
+    /// half the time one of those the rules take or would take with slightly better odds. What is drawn is held for thirty seconds, an option until it can be done:
+    /// one given up on the way would only show what the walk costs.
     /// </summary>
     private void Decide(Observation o, List<UnitView> fit, List<LaneNow> lanes, ref Dictionary<uint, Orders> orders, ref HashSet<uint> free)
     {
@@ -167,7 +173,7 @@ public sealed partial class TeamMind
                 _options.Select(x => x.Facts).ToList(), _options.Select(x => x.Name).ToList()));
             if (drawn)
             {
-                _forced = chosen < 0 ? (Errand.None, 0u, o.Time + Held) : (_options[chosen].Kind, _options[chosen].Target, o.Time + Held);
+                _forced = chosen < 0 ? (Errand.None, 0u, o.Time + Held) : (_options[chosen].Kind, _options[chosen].Target, o.Time + Math.Clamp(_options[chosen].Facts[DoneAt] + 15.0, Held, HeldAtMost));
                 if (chosen != would)
                 {
                     (_press, _pressLane, _pressWorth, _pressUntil, _pressSure, _pressBare, _ending, _groupLane, _groupSince, _boss, _bossUntil, _bossSure) = before;
@@ -195,9 +201,9 @@ public sealed partial class TeamMind
         (told[^2], told[^1]) = (Math.Round(Math.Log(Math.Max(1e-6, score)), 3), allowed ? 1.0 : 0.0);
         if (_advice is not null)
         {
-            // What was learned may take one the settings would not, by a margin of odds, and drops one that is worse than nothing.
+            // What was learned may take one the settings would not, by a margin of odds, and drops one that is worse than nothing, both only when it is sure enough.
             var better = _advice.Advantage(told);
-            allowed = better > 0.0 && Within(told);
+            allowed = better > (allowed ? -_advice.Doubt : _advice.Doubt) && Within(told);
             score *= Math.Exp(Math.Clamp(better * 10.0, -3.0, 3.0));
             told[^1] = allowed ? 1.0 : 0.0;
         }

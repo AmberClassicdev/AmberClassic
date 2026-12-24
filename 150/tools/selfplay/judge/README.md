@@ -57,7 +57,11 @@ leaving them out would flatter the decisions that end games.
 
 `advice.json`: `features` (names out of `Columns`), `mean`, `scale`, `clip`, `layers` (`weights` inputs x outputs, `bias`, `relu`). For an option's facts x:
 clip((x - mean) / scale), then each layer x * weights + bias, and max(0, .) where `relu` is true. The number that comes out is what the option adds to staying in
-the lanes, as a share of the chance to win.
+the lanes, as a share of the chance to win. `doubt`, in the same measure: how far off that number usually is. The rules stand where it says less than that against them, so
+that the bots do not give up a thing for good, or do one thing only, on a guess.
+
+A lot is held until what it chose can be done (30 to 120 seconds), and its worth is read after 150: a Baron takes some 50 seconds to walk to and kill, and what was
+given up half way or judged too early only shows the cost. `learn` also tells what each kind was worth by the time it is asked.
 
 # Round after round
 
