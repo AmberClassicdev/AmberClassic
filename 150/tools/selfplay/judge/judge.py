@@ -44,6 +44,8 @@ class Game:
         shared = [i for i, name in enumerate(self.columns) if not name.endswith((':assists', ':seen', ':seencount', ':seenx', ':seenz')) and ':item' not in name]
         self.played = hashlib.sha256(json.dumps([self.columns[i] for i in shared]).encode() + self.rows[:, shared].tobytes()).hexdigest()
         self.epics = trace.get('Epics') or []
+        # What the teams chose between and why (advise.py): only in games played to learn from.
+        self.choices = raw.get('choices')
         self.prices = {int(k): v for k, v in (trace.get('Prices') or {}).items()}
 
     @property

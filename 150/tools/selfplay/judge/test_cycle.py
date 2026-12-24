@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""Checks of cycle.py with made-up games and duels:  python3 test_cycle.py"""
+import argparse, os, sys, tempfile
+import cycle
+
+OPTIONS = argparse.Namespace(games=10, parts=3, memory=2, most=50, edge=0.1, profile='{"base":"hard"}', lots='{"Lots":0.3}', rounds=None, free=0.0, pause=0.0, jobs=1, tool='none')
+
+
+class Made(cycle.Cycle):
+    """Lessons, duels and controls as written beforehand; what was asked for is noted."""
+
+    def __init__(self, folder, lessons, duels, controls=(), rounds=1, fail=()):
+        super().__init__(folder, argparse.Namespace(**{**vars(OPTIONS), 'rounds': rounds}))
+        self.lessons_, self.duels, self.controls, self.did, self.fail = list(lessons), list(duels), list(controls), [], list(fail)
+
+    def play(self, part):
+        self.did.append(f'play {part}')
+        if self.fail and self.fail.pop(0):
+            raise RuntimeError('made to fail')
+        os.makedirs(self.at(f'round-{self.state["round"]:03d}', 'games'), exist_ok=True)
+        return 10 * (part + 1)
+
+    def teach(self):
+        proven = self.lessons_.pop(0)
+        return {'advice': f'advice-{self.state["round"]}', 'proven': proven, 'decisions': 100, 'gain': [0.01, 0.001 if proven else -0.01, 0.02]}
+
+    def meet(self, name, a, b, series, most):
+        self.did.append(f'{name} {a}-{b}')
+        return (self.duels if name == 'duel' else self.controls).pop(0), 'figures'
+
+
+def check(what, good):
+    print(('ok    ' if good else 'WRONG ') + what)
+    return good
+
+
+def main():
+    good = True
+    with tempfile.TemporaryDirectory() as root:
+        new = lambda name, *rest, **more: Made(os.path.join(root, name), *rest, **more)
+        c = new('a', [True], [cycle.BETTER]); c.run()
+        good &= check('a proven advice that wins its duel becomes the best', c.state['best'] == 'advice-1' and c.did == ['play 0', 'duel new-best'])
+        for word in (cycle.WORSE, cycle.UNCLEAR):
+            c = new('b' + word[-3:], [True], [word]); c.run()
+            good &= check(f'one that does not win ({word}) is not kept', c.state['best'] is None)
+        c = new('c', [False, False, True], [cycle.BETTER]); c.run()
+        good &= check('nothing proven: more games first', c.did == ['play 0', 'play 1', 'play 2', 'duel new-best'] and c.state['best'] == 'advice-1')
+        c = new('d', [False] * 3, []); c.run()
+        good &= check('never proven: no duel, the best stays', c.did == ['play 0', 'play 1', 'play 2'] and c.state['best'] is None)
+        c = new('e', [True, True], [cycle.BETTER, cycle.BETTER], [cycle.WORSE], rounds=2); c.run()
+        good &= check('a second best that is behind the bots of the start is taken back', c.state['best'] == 'advice-1' and c.did[-1] == 'control new-start')
+        c = new('f', [True], [cycle.BETTER], fail=[True, False]); c.run()
+        good &= check('an error is told and the step done again', c.state['best'] == 'advice-1' and c.did == ['play 0', 'play 0', 'duel new-best'])
+        c = new('g', [True], [cycle.BETTER], fail=[True] * 3); c.run()
+        good &= check('three errors in a row end it, nothing changed', c.state['best'] is None and c.state['round'] == 1)
+        # Stopped after the lesson, taken up again: the games are not played again.
+        c = new('h', [True], [cycle.BETTER])
+        c.meet = lambda *_: (_ for _ in ()).throw(cycle.Stopped('here'))
+        c.run()
+        again = new('h', [], [cycle.BETTER]); again.run()
+        good &= check('stopped in the duel, it goes on with the duel', again.did == ['duel new-best'] and again.state['best'] == 'advice-1')
+        c = new('i', [True] * 4, [cycle.UNCLEAR] * 4, rounds=4); c.run()
+        left = [r for r in range(1, 5) if os.path.isdir(c.at(f'round-{r:03d}', 'games'))]
+        good &= check('games too old to learn from are cleared, the last are kept', left == [3, 4])
+        # The real way out: a child is run, heard, and ended by the stop file.
+        c = new('j', [], [])
+        good &= check('what a program says is heard', c.call([sys.executable, '-c', 'print("A is better")'], c.at('x.txt')).strip() == cycle.BETTER)
+        open(c.at('stop'), 'w').close()
+        try:
+            c.call([sys.executable, '-c', 'import time; time.sleep(60)'], c.at('y.txt'))
+            good &= check('the stop file ends it', False)
+        except cycle.Stopped:
+            good &= check('the stop file ends it', True)
+    sys.exit(0 if good else 1)
+
+
+if __name__ == '__main__':
+    main()
