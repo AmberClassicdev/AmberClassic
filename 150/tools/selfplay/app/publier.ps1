@@ -7,7 +7,7 @@ to be copied as it is to the file server. Nothing is sent from here.
     pwsh publier.ps1 publier -Cle ...\cle-privee.pem -Sortie <folder> [-Precedent <last manifeste.json>]
         [-Juge <judge .json>] [-RobotsWindows <folder>] [-RobotsLinux <folder>] [-LogicielWindows <exe>] [-LogicielLinux <file>] [-NumeroLogiciel n]
 
-A robots folder holds outil\ (published self-contained), scripts\ and exehost\. What is not given stays as in -Precedent. Without -Cle the
+A robots folder holds outil\ (published self-contained), scripts\, exehost\ and generations.json. What is not given stays as in -Precedent. Without -Cle the
 manifest is written unsigned, for the action signer on the machine that holds the key.
 #>
 param(
@@ -96,6 +96,7 @@ try {
         $folder = Full $folder
         if (-not (Test-Path -LiteralPath (Join-Path $folder "outil/$program"))) { throw "outil/$program manque dans $folder" }
         if (-not (Test-Path -LiteralPath (Join-Path $folder 'scripts'))) { throw "scripts manque dans $folder" }
+        if (-not (Test-Path -LiteralPath (Join-Path $folder 'generations.json'))) { throw "generations.json manque dans $folder" }
         Add-Part 'robots' $system (Next 'robots' $system) $folder
     }
     foreach ($software in @(@('windows', $LogicielWindows, 'PartiesRobots.exe'), @('linux', $LogicielLinux, 'PartiesRobots'))) {

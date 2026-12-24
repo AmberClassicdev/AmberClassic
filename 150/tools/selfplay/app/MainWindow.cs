@@ -25,6 +25,9 @@ public sealed class MainWindow : Window
     private readonly Dictionary<string, Journal> _journals = new();
     private readonly Dictionary<Panel, string> _shown = new();
     private readonly FileStream? _lock;
+    private Generations _generations = null!;
+    private List<Version> _versions = new();
+    private int _robots = -1;
     private Session? _session;
     private DateTime _checked, _resumeAsked;
     private (DateTime At, int Games)? _loopPace;
@@ -46,7 +49,7 @@ public sealed class MainWindow : Window
     private readonly ComboBox _watchMap = new(), _watchA = new(), _watchB = new(), _oldA = new(), _oldB = new();
     private readonly string?[] _picks = new string?[10];
     private readonly WrapPanel _blue = new() { ItemSpacing = 6, LineSpacing = 6 }, _purple = new() { ItemSpacing = 6, LineSpacing = 6 };
-    private readonly TextBlock _version = Ui.Text("", Ui.Soft, 13), _watchProblem = Ui.Text(), _step = Ui.Text("", Brushes.White, 16, true);
+    private readonly TextBlock _version = Ui.Text("", Ui.Soft, 13), _watchProblem = Ui.Text(), _step = Ui.Text("", Brushes.White, 16, true), _changeA = Ui.Text("", Ui.Soft, 13), _changeB = Ui.Text("", Ui.Soft, 13);
     private readonly Button _watchStart, _homeRandom;
     private readonly StackPanel _preparing = new() { Spacing = 12 }, _past = new() { Spacing = 20 };
     private readonly Border _choices, _progress;
@@ -57,7 +60,7 @@ public sealed class MainWindow : Window
     private readonly Button _start;
     private readonly TextBlock _startNote = Ui.Text("", Ui.Soft);
     // Results
-    private readonly StackPanel _loopResults = new() { Spacing = 16 }, _ownResults = new() { Spacing = 16 };
+    private readonly StackPanel _loopResults = new() { Spacing = 16 }, _ownResults = new() { Spacing = 16 }, _list = new() { Spacing = 8 };
     private readonly TextBlock _sent = Ui.Text();
 
     private static NumericUpDown Number(int min, int max, int value, string format) =>
@@ -94,16 +97,13 @@ public sealed class MainWindow : Window
         Champions.Find(_set);
 
         foreach (var box in new[] { _map, _watchMap }) { box.ItemsSource = Maps.Select(m => m.Label).ToList(); box.SelectedIndex = 0; }
-        _a.ItemsSource = _b.ItemsSource = _set.Versions.Select(v => v.Changes is { Count: > 0 } ? v.Name : Watch.Who("rift", v.Profile)).ToList();
-        (_a.SelectedIndex, _b.SelectedIndex) = (0, 1);
         _jobs.Value = Machine.DefaultJobs(_set.Jobs);
         foreach (var box in new[] { _watchA, _watchB }) { box.ItemsSource = new[] { "Difficile", "Normal", "Facile" }; box.SelectedIndex = 0; }
-        foreach (var box in new[] { _oldA, _oldB }) { box.ItemsSource = new[] { "Nouveaux robots", "Anciens robots" }; box.SelectedIndex = 0; }
 
         _nowBox = Ui.Box(Ui.Heading("Série en cours"), _now);
-        _versusBox = Ui.Box(Ui.Heading("Nouveaux robots contre anciens"), _versus);
+        _versusBox = Ui.Box(Ui.Heading("Comparaison des générations"), _versus);
         _choices = Ui.Box(Ui.Heading("Choisir la partie"), Ui.Halves(Field("Carte", _watchMap), Ui.Text("Une case vide est tirée au hasard. Clique dessus pour choisir un champion.", Ui.Soft, 13), 2, 3),
-            Ui.Halves(Team("Équipe bleue", Ui.Blue, _oldA, _watchA, _blue), Team("Équipe violette", Ui.Purple, _oldB, _watchB, _purple)),
+            Ui.Halves(Team("Équipe bleue", Ui.Blue, _oldA, _watchA, _blue, _changeA), Team("Équipe violette", Ui.Purple, _oldB, _watchB, _purple, _changeB)),
             _version, Ui.Row(_watchStart, Ui.Press("Vider les cases", () => { Array.Clear(_picks); Slots(); })), _watchProblem);
         _progress = Ui.Box(_step, _preparing);
         _progress.BorderBrush = Ui.Title;
@@ -121,7 +121,7 @@ public sealed class MainWindow : Window
         Page("Résultats", Ui.Box(Ui.Heading("Lire un score"), new ScoreBar(0.65, 0.07),
                 Ui.Text("Bleu : la part des parties gagnées par la première version. Orange : par l'autre. Le trait blanc est à 50 %, l'égalité. La zone claire est la marge d'erreur : tant qu'elle touche le trait, rien n'est prouvé."),
                 Ui.Text("Ces scores comparent des robots entre eux. Ils ne disent pas comment ils jouent contre des joueurs.", Ui.Soft)),
-            _loopResults, Ui.Box(Ui.Heading("Tes séries"), _ownResults),
+            Ui.Box(Ui.Heading("Les générations de robots"), _list), _loopResults, Ui.Box(Ui.Heading("Tes séries"), _ownResults),
             Ui.Row(Ui.Press("Préparer l'envoi des résultats", () => Try(Send))), _sent);
         if (!Loop.Exists(_set.Work)) _loopResults.IsVisible = false;
 
@@ -154,6 +154,8 @@ public sealed class MainWindow : Window
         Open(Math.Clamp(tab, 0, _pages.Count - 1));
 
         _watchMap.SelectionChanged += (_, _) => { Array.Clear(_picks); Slots(); };
+        foreach (var box in new[] { _oldA, _oldB }) box.SelectionChanged += (_, _) => Changes();
+        LoadGenerations();
         Slots();
         _timer.Tick += (_, _) => Try(Tick);
         Closing += (_, e) =>
@@ -235,19 +237,53 @@ public sealed class MainWindow : Window
         };
     }
 
-    private Control Team(string title, IBrush colour, ComboBox kind, ComboBox level, WrapPanel slots) => new Border
+    private Control Team(string title, IBrush colour, ComboBox kind, ComboBox level, WrapPanel slots, TextBlock change) => new Border
     {
         BorderBrush = colour, BorderThickness = new Thickness(0, 2, 0, 0), Background = Ui.Dark, Padding = new Thickness(12, 10),
-        Child = Ui.Column(10, Ui.Text(title, colour, 15, true), Ui.Halves(Field("Robots", kind), Field("Niveau", level), 3, 2), slots),
+        Child = Ui.Column(10, Ui.Text(title, colour, 15, true), Ui.Halves(Field("Robots", kind), Field("Niveau", level), 3, 2), change, slots),
     };
+
+    /// <summary>The robots at hand, read again when an update has brought others.</summary>
+    private void LoadGenerations()
+    {
+        if (_robots == Update.Robots(_set.Folder)) return;
+        _robots = Update.Robots(_set.Folder);
+        _generations = Generations.Of(_set, _robots);
+        // The versions of reglages.json that hold settings of their own come after the generations.
+        _versions = [.. _generations.Versions, .. _set.Versions.Where(v => v.Changes is not null)];
+        var names = _versions.Select(v => v.Name).ToList();
+        _a.ItemsSource = names;
+        _b.ItemsSource = names.ToList();
+        (_a.SelectedIndex, _b.SelectedIndex) = (0, Math.Min(3, names.Count - 1));
+        foreach (var box in new[] { _oldA, _oldB }) { box.ItemsSource = _generations.Playable.Select(g => g.Name).ToList(); box.SelectedIndex = 0; }
+        _list.Children.Clear();
+        foreach (var g in _generations.All.Where(g => g.Change.Length > 0).OrderByDescending(g => g.Number))
+            _list.Children.Add(Ui.Column(2, Ui.Text(g.Name + (g.Number == _generations.Package ? " (celle des nouvelles parties)" : ""), Brushes.White, 14, true), Ui.Text(g.Change, Ui.Soft, 13)));
+        ((Control)_list.Parent!.Parent!).IsVisible = _list.Children.Count > 0;
+        Changes();
+    }
+
+    private Generation Chosen(ComboBox box) => _generations.Playable[Math.Max(0, box.SelectedIndex)];
+
+    private void Changes()
+    {
+        var rift = Maps[_watchMap.SelectedIndex].Mode == "rift";
+        (_changeA.Text, _changeB.Text) = (rift ? Chosen(_oldA).Change : "", rift ? Chosen(_oldB).Change : "");
+        (_changeA.IsVisible, _changeB.IsVisible) = (_changeA.Text.Length > 0, _changeB.Text.Length > 0);
+        (_changeA.MinHeight, _changeB.MinHeight) = (36, 36);
+    }
+
+    private string Profile(ComboBox generation, ComboBox level) =>
+        _generations.Profile(Maps[_watchMap.SelectedIndex].Mode == "rift" ? Chosen(generation) : _generations.Playable[0], level.SelectedIndex);
 
     /// <summary>The places of both teams; a click opens the champions.</summary>
     private void Slots()
     {
         var side = Maps[_watchMap.SelectedIndex].Side;
-        // The rework is for the Rift only: elsewhere there is one kind of robots.
+        // The generations differ on the Rift only: elsewhere there is one kind of robots.
         _oldA.IsEnabled = _oldB.IsEnabled = Maps[_watchMap.SelectedIndex].Mode == "rift";
         if (!_oldA.IsEnabled) _oldA.SelectedIndex = _oldB.SelectedIndex = 0;
+        Changes();
         foreach (var (panel, team, colour) in new[] { (_blue, 0, Ui.Blue), (_purple, 1, Ui.Purple) })
         {
             panel.Children.Clear();
@@ -288,7 +324,7 @@ public sealed class MainWindow : Window
     }
 
     /// <summary>Two teams face to face, as on the loading screen.</summary>
-    private static Control Faces(Watched match, double size)
+    private Control Faces(Watched match, double size)
     {
         Control Side(IEnumerable<string> names, IBrush colour, string who)
         {
@@ -296,7 +332,7 @@ public sealed class MainWindow : Window
             row.Children.AddRange(names.Select(n => Champions.Portrait(n, size, colour)));
             return Ui.Column(4, Ui.Text(who, colour, 13), row);
         }
-        return Ui.Halves(Side(match.Blue, Ui.Blue, Watch.Who(match.Mode, match.A)), Side(match.Purple, Ui.Purple, Watch.Who(match.Mode, match.B)));
+        return Ui.Halves(Side(match.Blue, Ui.Blue, _generations.Who(match.Mode, match.A, match.Generation)), Side(match.Purple, Ui.Purple, _generations.Who(match.Mode, match.B, match.Generation)));
     }
 
     private Control PastMatch(Watched match, double size)
@@ -304,14 +340,14 @@ public sealed class MainWindow : Window
         var result = Ui.Text();
         result.IsVisible = false;
         var tell = Ui.Press("Voir le résultat", () => (result.Text, result.IsVisible) = (match.Result(), true));
-        var again = Ui.Press("Revoir", () => Try(() => Watching(() => _watch.Start(_set, null, null, null, null, match.Folder))));
+        var again = Ui.Press("Revoir", () => Try(() => Watching(() => _watch.Start(_set, null, null, null, null, match, _generations))));
         again.IsEnabled = !_watch.Running;
         return Ui.Column(8, Ui.Text($"{MapName(match.Mode)}, le {match.When:dd/MM à HH:mm}", Ui.Soft, 13), Faces(match, size), Ui.Row(again, tell, result));
     }
 
     private static IEnumerable<Control> Card(Series s)
     {
-        yield return Ui.Text($"{s.A} contre {char.ToLowerInvariant(s.B[0])}{s.B[1..]}", Brushes.White, 15, true);
+        yield return Ui.Text($"{s.A} contre {(s.B.StartsWith("Gen ", StringComparison.Ordinal) ? s.B : char.ToLowerInvariant(s.B[0]) + s.B[1..])}", Brushes.White, 15, true);
         if (s.Score.Pairs >= Summary.EnoughPairs && !s.Mirror)
         {
             var (share, margin) = (s.Score.Share!.Value, s.Score.Margin!.Value);
@@ -355,7 +391,8 @@ public sealed class MainWindow : Window
         try
         {
             using var reader = new StreamReader(new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
-            return string.Join(' ', reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries).TakeLast(3));
+            // What the tool says of its own usage comes after the reason.
+            return string.Join(' ', reader.ReadToEnd().Split("\nusage:")[0].Split('\n', StringSplitOptions.RemoveEmptyEntries).TakeLast(3));
         }
         catch (IOException) { return ""; }
     }
@@ -374,22 +411,27 @@ public sealed class MainWindow : Window
         var cpu = _machine.Processor();
         _load.Text = $"Processeur {(cpu is { } c ? $"{c:0} %" : "...")}   Mémoire libre {free:0.0} Go sur {total:0.0}   Disque libre {Files.FreeGB(_set.Work):0} Go";
         _update.Text = _updates.Said;
-        _version.Text = Watch.Version(_set) + (Maps[_watchMap.SelectedIndex].Mode == "rift" ? "" : " La refonte ne vaut que pour la Faille : ici il n'y a qu'une sorte de robots.");
+        LoadGenerations();
+        _version.Text = Watch.Version(_set, _generations) + (Maps[_watchMap.SelectedIndex].Mode == "rift" ? "" : " Les générations ne diffèrent que sur la Faille : ici il n'y a qu'une sorte de robots.");
 
         var running = LoopRunning;
         var loop = LoopSeries(running);
         var own = new List<Series>();
         foreach (var folder in Session.Folders(_set).Reverse().Take(30))
             if (Session.ReadChoice(folder) is { } choice)
-                own.Add(new Series(Shown(choice.A, choice.Mode), Shown(choice.B, choice.Mode), choice.Mode, $"le {Path.GetFileName(folder)[8..10]}/{Path.GetFileName(folder)[5..7]} à {Path.GetFileName(folder)[11..16].Replace('-', ':')}",
-                    Summary.Of(Games(Path.Combine(folder, "parties.jsonl"))), choice.Games, false, _session?.Folder == folder, Old(choice.B) && !Old(choice.A)));
+                own.Add(new Series(Shown(choice.A, choice), Shown(choice.B, choice), choice.Mode, $"le {Path.GetFileName(folder)[8..10]}/{Path.GetFileName(folder)[5..7]} à {Path.GetFileName(folder)[11..16].Replace('-', ':')}",
+                    Summary.Of(Games(Path.Combine(folder, "parties.jsonl"))), choice.Games, false, _session?.Folder == folder, Compared(choice)));
 
         // Home
         var unfinished = Session.Unfinished(_set);
         var playing = _session is not null ? own.FirstOrDefault(s => s.Playing) : loop.FirstOrDefault(s => s.Playing);
-        _state.Text = _session is not null || running ? "Des parties tournent" : "Aucune partie ne tourne";
+        var stuck = _session is null && running ? Loop.Stuck(_set.Work) : null;
+        _state.Text = stuck is not null ? "Les parties semblent bloquées" : _session is not null || running ? "Des parties tournent" : "Aucune partie ne tourne";
+        _state.Foreground = stuck is not null ? Ui.Bad : Brushes.White;
         var paused = Loop.Exists(_set.Work);
-        _stateNote.Text = _session is { } live ? Pace(live) : running ? LoopPace(loop) + " Fermer ce logiciel ne les arrête pas."
+        _stateNote.Text = _session is { } live ? Pace(live)
+            : stuck is { } since ? $"Rien de nouveau depuis {since:HH:mm}. Si une fenêtre « Parties de robots » est ouverte, clique sur sa barre de titre et appuie sur Échap. Sinon, arrête puis reprends."
+            : running ? LoopPace(loop) + " Fermer ce logiciel ne les arrête pas."
             : paused ? "Les séries prévues sur ce PC sont arrêtées. « Reprendre » les continue où elles en étaient."
             : unfinished is not null ? "Ta dernière série n'est pas finie. « Reprendre » la continue." : "Lance une série pour comparer deux versions des robots, ou regarde une partie.";
         _stop.IsVisible = _session is not null || running;
@@ -401,7 +443,7 @@ public sealed class MainWindow : Window
         // The series being played is shown just above.
         var versus = own.Concat(loop).Where(s => s.AgainstOld && s.Score.Played > 0 && !s.Playing).Take(3).ToList();
         _versusBox.IsVisible = versus.Count > 0 || playing is not { AgainstOld: true };
-        Cards(_versus, versus, "Aucune série de ce type n'a encore été jouée.");
+        Cards(_versus, versus, "Aucune génération n'a encore été comparée à une plus ancienne.");
 
         // Results
         if (paused) Fill(_loopResults, string.Join('\n', loop.Select(Key)), () => [Ui.Box([Ui.Heading("Séries prévues sur ce PC"), .. loop.Select(s => (Control)Ui.Column(6, Card(s).ToArray()))])]);
@@ -425,11 +467,20 @@ public sealed class MainWindow : Window
         ShowWatch();
     }
 
-    /// <summary>A version of reglages.json in the program's words; one with changes of its own keeps its name.</summary>
-    private string Shown(string version, string mode) =>
-        _set.Versions.FirstOrDefault(v => v.Name == version) is { Changes: not { Count: > 0 } } known ? Watch.Who(mode, known.Profile) : version;
-    private bool Old(string version) => _set.Versions.FirstOrDefault(v => v.Name == version)?.Profile is { } profile && IsOld(profile);
-    private static bool IsOld(string profile) => profile.StartsWith("old", StringComparison.Ordinal) || profile == "fairold";
+    private readonly Dictionary<int, Generations> _packages = new();
+    private Generations PackageOf(int robots) => _packages.TryGetValue(robots, out var known) ? known : _packages[robots] = Generations.Of(_set, robots);
+    /// <summary>The generation a series of this program plays as its package's own.</summary>
+    private int? Playing(Choice c) => c.Robots > 0 ? PackageOf(c.Robots).Package : _generations.Build(Path.GetFileName(Path.GetDirectoryName(_set.Resolve(_set.Tool))) ?? "");
+    /// <summary>A version of reglages.json in the program's words; a generation, or one with settings of its own, keeps its name.</summary>
+    private string Shown(string version, Choice c) =>
+        _set.Versions.FirstOrDefault(v => v.Name == version) is { Changes: null } known ? _generations.Who(c.Mode, known.Profile, Playing(c)) : version;
+    /// <summary>Whether a newer generation is the first version and an older one the other.</summary>
+    private bool Compared(Choice c)
+    {
+        int? Number(string version) => _set.Versions.FirstOrDefault(v => v.Name == version) is { Changes: null } known ? _generations.Older(known.Profile, null) ? -1 : Playing(c) ?? 0
+            : _generations.All.FirstOrDefault(g => version.StartsWith(g.Name + " (", StringComparison.Ordinal))?.Number;
+        return Number(c.A) > Number(c.B);
+    }
 
     private List<Series> LoopSeries(bool running)
     {
@@ -439,9 +490,10 @@ public sealed class MainWindow : Window
         foreach (var s in Loop.Queue(_set.Work))
         {
             var playing = current is not null && (current == s.Name || current.StartsWith(s.Name + "-", StringComparison.Ordinal));
+            var number = _generations.Build(s.Build);
             var score = Summary.Of(Loop.Journals(_set.Work, s).SelectMany(Games).ToList());
-            list.Add(new Series(Watch.Who(s.Mode, s.A), Watch.Who(s.Mode, s.B), s.Mode, s.Done ? "finie" : playing ? "en cours" : score.Played > 0 ? "en pause" : s.Forever ? "à la suite, sans fin" : "à venir",
-                score, s.Forever ? 0 : s.Pairs * 2, s.A == s.B, playing, IsOld(s.B) && !IsOld(s.A)));
+            list.Add(new Series(_generations.Who(s.Mode, s.A, number), _generations.Who(s.Mode, s.B, number), s.Mode, s.Done ? "finie" : playing ? "en cours" : score.Played > 0 ? "en pause" : s.Forever ? "à la suite, sans fin" : "à venir",
+                score, s.Forever ? 0 : s.Pairs * 2, s.A == s.B, playing, _generations.Older(s.B, number) && !_generations.Older(s.A, number)));
         }
         return list;
     }
@@ -468,12 +520,14 @@ public sealed class MainWindow : Window
 
     private void Run((string Folder, Choice Choice)? old)
     {
-        var names = _set.Versions.Select(v => v.Name).ToList();
+        // A series taken up again keeps the robots it began with, and so their versions.
+        var versions = old is { } own ? PackageOf(own.Choice.Robots).Versions.Concat(_set.Versions).ToList() : _versions;
+        var names = versions.Select(v => v.Name).ToList();
         var (a, b) = old is { } o ? (names.IndexOf(o.Choice.A), names.IndexOf(o.Choice.B)) : (_a.SelectedIndex, _b.SelectedIndex);
         if (a < 0 || b < 0) throw new InvalidOperationException("Les versions de cette série ne sont plus dans reglages.json.");
         if (a == b) throw new InvalidOperationException("Choisis deux versions différentes.");
         var mode = old?.Choice.Mode ?? Maps[_map.SelectedIndex].Mode;
-        foreach (var version in new[] { _set.Versions[a], _set.Versions[b] })
+        foreach (var version in new[] { versions[a], versions[b] })
             if (version.Maps.Length > 0 && !version.Maps.Contains(mode))
                 throw new InvalidOperationException($"La version « {version.Name} » ne change rien sur cette carte. Choisis : {string.Join(", ", Maps.Where(m => version.Maps.Contains(m.Mode)).Select(m => m.Label))}.");
         if (LoopRunning) throw new InvalidOperationException("Des parties tournent déjà.");
@@ -481,7 +535,7 @@ public sealed class MainWindow : Window
         var hours = (double)(_hours.Value ?? 1);
         var games = old?.Choice.Games ?? (_byCount.IsChecked == true ? (int)(_count.Value ?? 32) : 0);
         var minutes = old?.Choice.Minutes ?? (hours == 0 ? 1e9 : hours * 60);
-        _session = Session.Start(_set, _set.Versions[a], _set.Versions[b], mode, games, minutes, old?.Choice.Jobs ?? (int)(_jobs.Value ?? 1), old?.Folder);
+        _session = Session.Start(_set, versions[a], versions[b], mode, games, minutes, old?.Choice.Jobs ?? (int)(_jobs.Value ?? 1), old?.Folder);
         _checked = DateTime.Now;
         _closing = false;
         Say("");
@@ -547,10 +601,10 @@ public sealed class MainWindow : Window
         // With no champion chosen the tool draws the teams itself.
         var chosen = _picks.Take(2 * map.Side).ToList();
         var roster = chosen.All(p => p is null) ? null : Champions.Complete(chosen, map.Side, Random.Shared);
-        Watching(() => _watch.Start(_set, map.Mode, Watch.Profile(map.Mode, _oldA.SelectedIndex == 1, _watchA.SelectedIndex), Watch.Profile(map.Mode, _oldB.SelectedIndex == 1, _watchB.SelectedIndex), roster, null));
+        Watching(() => _watch.Start(_set, map.Mode, Profile(_oldA, _watchA), Profile(_oldB, _watchB), roster, null, _generations));
     }
 
-    private void RandomWatch() => Watching(() => _watch.Start(_set, Maps[Random.Shared.Next(Maps.Length)].Mode, Watch.Profile("rift", false, 0), Watch.Profile("rift", false, 0), null, null));
+    private void RandomWatch() => Watching(() => _watch.Start(_set, Maps[Random.Shared.Next(Maps.Length)].Mode, _generations.Profile(_generations.Playable[0], 0), _generations.Profile(_generations.Playable[0], 0), null, null, _generations));
 
     private void ShowWatch()
     {

@@ -1,0 +1,151 @@
+{
+  "robots": 4,
+  "reglages": {
+    "old": 0,
+    "fairold": 0,
+    "first": 2,
+    "aim": 3,
+    "noaim": 4
+  },
+  "generations": [
+    {
+      "numero": 0,
+      "nom": "Anciens robots",
+      "change": "Les robots d'avant la refonte, avec cinq corrections (achats, sorts, tourelles, Baron) que le serveur en ligne n'a pas : ce ne sont donc pas les Gen 1.",
+      "constructions": [],
+      "niveaux": {
+        "difficile": {
+          "base": "hard"
+        },
+        "normal": {
+          "base": "normal"
+        },
+        "facile": {
+          "base": "easy"
+        }
+      }
+    },
+    {
+      "numero": 2,
+      "change": "Première refonte : attention et temps de réaction limités, un but choisi en équipe et gardé jusqu'au bout, des personnalités différentes.",
+      "constructions": [
+        "refonte1",
+        "refonte2",
+        "2c1e6cfa"
+      ],
+      "niveaux": {
+        "difficile": {
+          "base": "hard",
+          "Rework": true,
+          "FairEyes": true,
+          "HoldsAim": true,
+          "AimPatience": 0,
+          "DodgeReaction": 0.2
+        },
+        "normal": {
+          "base": "hard",
+          "Rework": true,
+          "FairEyes": true,
+          "HoldsAim": true,
+          "AimPatience": 0,
+          "CalcError": 0.15,
+          "Misjudge": 0.08,
+          "AimError": 45.0,
+          "MoveSlop": 40.0,
+          "LastHitSlip": 0.2,
+          "DodgeChance": 0.6,
+          "DodgeReaction": 0.3,
+          "Teamwork": 0.8,
+          "FightRead": 0.4,
+          "Glance": 2.0,
+          "Hesitate": 1.5,
+          "Slower": 0.1
+        },
+        "facile": {
+          "base": "hard",
+          "Rework": true,
+          "FairEyes": true,
+          "HoldsAim": true,
+          "AimPatience": 0,
+          "CalcError": 0.35,
+          "Misjudge": 0.2,
+          "AimError": 100.0,
+          "MoveSlop": 70.0,
+          "LastHitSlip": 0.45,
+          "DodgeChance": 0.25,
+          "DodgeReaction": 0.45,
+          "Teamwork": 0.5,
+          "FightRead": 1.0,
+          "Glance": 4.0,
+          "Hesitate": 3.5,
+          "Slower": 0.3
+        }
+      }
+    },
+    {
+      "numero": 3,
+      "change": "L'équipe change de but quand un autre reste meilleur pendant quelques secondes.",
+      "constructions": [
+        "refonte4",
+        "b81096a5"
+      ],
+      "niveaux": {
+        "difficile": {
+          "base": "hard",
+          "Rework": true,
+          "FairEyes": true,
+          "HoldsAim": true,
+          "AimPatience": 3.0,
+          "DodgeReaction": 0.2
+        },
+        "normal": {
+          "base": "hard",
+          "Rework": true,
+          "FairEyes": true,
+          "HoldsAim": true,
+          "AimPatience": 3.0,
+          "CalcError": 0.15,
+          "Misjudge": 0.08,
+          "AimError": 45.0,
+          "MoveSlop": 40.0,
+          "LastHitSlip": 0.2,
+          "DodgeChance": 0.6,
+          "DodgeReaction": 0.3,
+          "Teamwork": 0.8,
+          "FightRead": 0.4,
+          "Glance": 2.0,
+          "Hesitate": 1.5,
+          "Slower": 0.1
+        },
+        "facile": {
+          "base": "hard",
+          "Rework": true,
+          "FairEyes": true,
+          "HoldsAim": true,
+          "AimPatience": 3.0,
+          "CalcError": 0.35,
+          "Misjudge": 0.2,
+          "AimError": 100.0,
+          "MoveSlop": 70.0,
+          "LastHitSlip": 0.45,
+          "DodgeChance": 0.25,
+          "DodgeReaction": 0.45,
+          "Teamwork": 0.5,
+          "FightRead": 1.0,
+          "Glance": 4.0,
+          "Hesitate": 3.5,
+          "Slower": 0.3
+        }
+      }
+    },
+    {
+      "numero": 4,
+      "change": "L'équipe ne s'accroche plus à un but : elle rejuge la situation chaque seconde. Le niveau normal fait plus d'erreurs.",
+      "constructions": [
+        "refonte5",
+        "3dab6433",
+        "8a993783"
+      ]
+    }
+  ]
+}
