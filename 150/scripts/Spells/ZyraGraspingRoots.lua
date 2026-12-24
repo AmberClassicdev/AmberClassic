@@ -12,11 +12,12 @@
 -- (those come every 0.106 s at its 1325 speed) but by ZyraGraspingRootsVines, a hidden buff on Zyra that sets one per 0.1236 s. Riot's
 -- 4.14 traffic (RiotZed claim kit.zyra.e-traffic) says eight outward from the launch point; the 150 replays show six, so six it is,
 -- and the replays win.
+-- Their height: Riot sets each vine where its line missile is, above the straight line from Zyra's feet to the ground at the end of the range
+-- (1150): 85.4, 83.9, 82.0, 79.7, 76.7 and 72.7 units over it, first to last (medians of the 290 casts of the five replays with a Zyra,
+-- f71e8496 of 1.0.0.150 and 73f62efa, aaa4bb8d, 1c64bd3e, 47c2e45f of 1.0.0.152; 80 % of them within 1.5 units on flat ground). On the ground, the vine
+-- mesh was drawn too low.
+-- Zyra herself is held in place for 0.3 s from the START of the cast (the shipped Root, CharScriptZyra's CharOnSpellCast), not from its end.
 SelfExecuteBuildingBlocks = {
-  -- Riot (292 casts): the cast holds Zyra herself in place, the shipped Root for 0.3 s.
-  { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "Root", BuffAddType = BUFF_REPLACE_EXISTING,
-      StacksExclusive = true, BuffType = BUFF_Snare, MaxStack = 1, NumberOfStacks = 1, Duration = 0.3, BuffVarsTable = "NextBuffVars",
-      TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
   { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 5000, OffsetAngle = 0, PositionVar = "Ahead" } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "RootsAhead", SrcVar = "Ahead" } },
   { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "Launch" } },
@@ -24,18 +25,18 @@ SelfExecuteBuildingBlocks = {
   { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
   { Function = BBGetSkinID, Params = { UnitVar = "Owner", SkinIDVar = "ZyraSkin" } },
   -- Where the five later vines go, from where she stands as the cast ends (she may walk off before they are set).
-  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 367, OffsetAngle = 0, PositionVar = "Vine1" } },
+  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 367, OffsetAngle = 0, LineLength150 = 1150, LineHeight150 = 83.9, PositionVar = "Vine1" } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "RootsVine1", SrcVar = "Vine1" } },
-  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 507, OffsetAngle = 0, PositionVar = "Vine2" } },
+  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 507, OffsetAngle = 0, LineLength150 = 1150, LineHeight150 = 82.0, PositionVar = "Vine2" } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "RootsVine2", SrcVar = "Vine2" } },
-  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 647, OffsetAngle = 0, PositionVar = "Vine3" } },
+  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 647, OffsetAngle = 0, LineLength150 = 1150, LineHeight150 = 79.7, PositionVar = "Vine3" } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "RootsVine3", SrcVar = "Vine3" } },
-  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 787, OffsetAngle = 0, PositionVar = "Vine4" } },
+  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 787, OffsetAngle = 0, LineLength150 = 1150, LineHeight150 = 76.7, PositionVar = "Vine4" } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "RootsVine4", SrcVar = "Vine4" } },
-  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 927, OffsetAngle = 0, PositionVar = "Vine5" } },
+  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 927, OffsetAngle = 0, LineLength150 = 1150, LineHeight150 = 72.7, PositionVar = "Vine5" } },
   { Function = BBSetVarInTable, Params = { DestVarTable = "CharVars", DestVar = "RootsVine5", SrcVar = "Vine5" } },
   -- The first vine is set in the frame the cast ends, nearest to her.
-  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 227, OffsetAngle = 0, PositionVar = "Vine0" } },
+  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 227, OffsetAngle = 0, LineLength150 = 1150, LineHeight150 = 85.4, PositionVar = "Vine0" } },
   { Function = BBIf, Params = { Src1Var = "ZyraSkin", Value2 = 1, CompareOp = CO_EQUAL }, SubBlocks = {
     { Function = BBSpellEffectCreate, Params = { EffectName = "Zyra_E_sequence_impact_hellvine.troy", BindObjectVar = "Nothing", TargetObjectVar = "Nothing",
         PosVar = "Vine0", OrientTowardsVar = "Ahead", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID",
