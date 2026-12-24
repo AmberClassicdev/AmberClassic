@@ -25,11 +25,11 @@ public sealed partial class TeamMind
     /// <summary>The draw the team's leanings come from, one a match (<see cref="BotStyle"/>).</summary>
     public uint Draw { get; init; }
 
-    private bool Holds => _tuning.Rework && _steady;
+    private bool Holds => _tuning.Rework && _tuning.HoldsAim && _steady;
     private bool Paused(Errand kind, uint target, double now) => Holds && _left.TryGetValue((kind, target), out var until) && now < until;
 
     /// <summary>What this team is drawn to, so that two games of the same ten do not open alike: a lane, and turrets or bosses.</summary>
-    private double Leaning(Errand kind, int lane) => !Holds || Draw == 0 ? 1.0
+    private double Leaning(Errand kind, int lane) => !_tuning.Rework || !_steady || Draw == 0 ? 1.0
         : 1.0 + _tuning.StyleStrength * (kind == Errand.Boss ? 0.5 * (BotStyle.Roll(Draw, 11) - 0.4) : 0.3 * BotStyle.Roll(Draw, 12 + (uint)Math.Max(0, lane)));
 
     /// <summary>Goes on with the team's aim: true when it holds and the orders are given.</summary>

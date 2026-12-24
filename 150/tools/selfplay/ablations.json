@@ -1,0 +1,9 @@
+{
+  "profiles": {
+    "old": { "base": "hard" },
+    "noaim": { "base": "hard", "Rework": true, "FairEyes": true, "DodgeReaction": 0.2, "HoldsAim": false },
+    "noattention": { "base": "hard", "Rework": true, "FairEyes": true, "DodgeReaction": 0.2, "Glance": 0, "Hesitate": 0 },
+    "nostyle": { "base": "hard", "Rework": true, "FairEyes": true, "DodgeReaction": 0.2, "Style": "none", "Adapt": 0 },
+    "plain": { "base": "hard", "Rework": true, "FairEyes": true, "DodgeReaction": 0.2, "HoldsAim": false, "Glance": 0, "Hesitate": 0, "Style": "none", "Adapt": 0 }
+  }
+}
