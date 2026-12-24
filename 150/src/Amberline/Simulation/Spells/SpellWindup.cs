@@ -54,12 +54,22 @@ internal static class SpellWindup
     // 1.0.0.150 copy: how the windows of a hero stand to the packet that opened them. A packet leaves at the end of a step (the delivery
     // flush) and the client's window starts at its receipt. A press read between two steps (the network pump, a robot's order) leaves with the
     // next step, whose Tick already counts: the client's window ends one step after this one's, and a held order waits that step too.
-    private enum Sending { Queued, StepLate }
+    // Stopped: that cast's frame has run early or its channel was stopped, so a new order is accepted at once; one already held keeps its wait.
+    private enum Sending { Queued, StepLate, Stopped }
     private const double StepSeconds = 1.0 / 30.0;
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Entity, object> Sent = new();
 
     private static double SettleOf(Entity hero) =>
-        Sent.TryGetValue(hero, out var state) && state is Sending.StepLate ? SettleSeconds + StepSeconds : SettleSeconds;
+        Sent.TryGetValue(hero, out var state) && state is Sending.StepLate or Sending.Stopped ? SettleSeconds + StepSeconds : SettleSeconds;
+
+    /// <summary>
+    /// The step a cast packet sent a step late adds to its windows. The server runs that cast's own cast frame the same step later
+    /// (<see cref="SpellSystem.WindupLead"/>), so an order is refused until then: a click accepted in that last step turned the hero before the
+    /// frame, and a spell whose script reads his facing there went the way he walked (Xerath's Arcanopulse, beam and damage). Riot's 1.0.0.151
+    /// replay 462aa71d: 28 Arcanopulses followed by a walk, 0 walks before the beam (the earliest 5 ms after it).
+    /// </summary>
+    private static double LeadOf(Entity hero) =>
+        Sent.TryGetValue(hero, out var state) && state is Sending.StepLate ? StepSeconds : 0.0;
 
     /// <summary>The step that sends the queued cast packets is over (its deferred orders included): a cast made in it, after its Tick, is on time.</summary>
     internal static void StepSent(Entity hero)
@@ -92,7 +102,21 @@ internal static class SpellWindup
     /// </summary>
     internal static void End(Entity caster)
     {
-        if (caster.CastChannelEndsIn is { } ends) caster.CastChannelEndsIn = Math.Min(ends, 0.0);
+        if (caster.CastChannelEndsIn is not { } ends) return;
+        caster.CastChannelEndsIn = Math.Min(ends, 0.0);
+        if (!IsBeforeCastFrame(caster)) MarkStopped(caster);
+    }
+
+    /// <summary>A later cast ran the pending cast frame there and then (<c>BbChampionModule.FireWindupCastFrames</c>): the windup is over now.</summary>
+    internal static void EndWindup(Entity caster)
+    {
+        caster.CastWindupRemaining = Math.Min(caster.CastWindupRemaining, 0.0);
+        MarkStopped(caster);
+    }
+
+    private static void MarkStopped(Entity caster)
+    {
+        if (Sent.TryGetValue(caster, out var state) && state is Sending.StepLate) Sent.AddOrUpdate(caster, Sending.Stopped);
     }
 
     /// <summary>The unit died: both windows end and nothing may wait behind them, not even the settle time. A new life starts with no window.</summary>
@@ -118,12 +142,13 @@ internal static class SpellWindup
     }
 
     /// <summary>
-    /// Whether the hero's client still refuses a stop. With <paramref name="settled"/> the hold of an order already waiting also
-    /// covers the settle time after the server's window (<see cref="SettleSeconds"/>, and a step for a cast sent a step late).
+    /// Whether the hero's client still refuses a stop, or the server's own cast frame is still to come (<see cref="LeadOf"/>). With
+    /// <paramref name="settled"/> the hold of an order already waiting also covers the settle time after the server's window
+    /// (<see cref="SettleSeconds"/>, and a step for a cast sent a step late).
     /// </summary>
     internal static bool IsWindingUp(Entity hero, bool settled = false)
     {
-        var floor = settled ? -SettleOf(hero) : 0.0;
+        var floor = settled ? -SettleOf(hero) : -LeadOf(hero);
         return hero.CastWindupRemaining > floor || ChannelRefuses(hero, floor);
     }
 
@@ -131,7 +156,7 @@ internal static class SpellWindup
     /// The windup half of <see cref="IsWindingUp"/>: the cast frame of an uncancellable spell is still to come, whatever its channel does after.
     /// </summary>
     internal static bool IsBeforeCastFrame(Entity hero, bool settled = false) =>
-        hero.CastWindupRemaining > (settled ? -SettleOf(hero) : 0.0);
+        hero.CastWindupRemaining > (settled ? -SettleOf(hero) : -LeadOf(hero));
 
     /// <summary>
     /// The channel branch of <c>IsCancelBlocked</c>: refused while the channel is open, unless the caster is suppressed or cannot cast and
