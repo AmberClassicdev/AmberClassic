@@ -1503,7 +1503,7 @@ public sealed class BbChampionModule : IChampionSpellModule
         foreach (var flight in PendingCharges(hero).ToArray()) fired |= flight.FireCastFrameNow(system);
         if (!fired) return;
         system.StopChanneling(hero, "a later cast stopped the windup");
-        hero.CastWindupRemaining = Math.Min(hero.CastWindupRemaining, 0.0);
+        SpellWindup.EndWindup(hero);
     }
 
     /// <summary>The hero's windups whose cast frame has not spent their cost yet (batch 340, <see cref="SpellSystem.ChargeChampionCast"/>).</summary>
