@@ -426,11 +426,13 @@ public sealed class MainWindow : Window
         var unfinished = Session.Unfinished(_set);
         var playing = _session is not null ? own.FirstOrDefault(s => s.Playing) : loop.FirstOrDefault(s => s.Playing);
         var stuck = _session is null && running ? Loop.Stuck(_set.Work) : null;
-        _state.Text = stuck is not null ? "Les parties semblent bloquées" : _session is not null || running ? "Des parties tournent" : "Aucune partie ne tourne";
+        var waiting = _session is null && running && Loop.Waiting(_set.Work);
+        _state.Text = stuck is not null ? "Les parties semblent bloquées" : waiting ? "Toutes les séries prévues sont finies" : _session is not null || running ? "Des parties tournent" : "Aucune partie ne tourne";
         _state.Foreground = stuck is not null ? Ui.Bad : Brushes.White;
         var paused = Loop.Exists(_set.Work);
         _stateNote.Text = _session is { } live ? Pace(live)
             : stuck is { } since ? $"Rien de nouveau depuis {since:HH:mm}. Si une fenêtre « Parties de robots » est ouverte, clique sur sa barre de titre et appuie sur Échap. Sinon, arrête puis reprends."
+            : waiting ? "Le PC attend une nouvelle série dans la file. Fermer ce logiciel ne change rien."
             : running ? LoopPace(loop) + " Fermer ce logiciel ne les arrête pas."
             : paused ? "Les séries prévues sur ce PC sont arrêtées. « Reprendre » les continue où elles en étaient."
             : unfinished is not null ? "Ta dernière série n'est pas finie. « Reprendre » la continue." : "Lance une série pour comparer deux versions des robots, ou regarde une partie.";
