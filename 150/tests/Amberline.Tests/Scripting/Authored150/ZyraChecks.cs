@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using Amberline.Core;
 using Amberline.Data;
 using Amberline.Simulation;
@@ -340,6 +341,90 @@ public static partial class ChampionLiveRegressionChecks
         double At(string l) => double.Parse(l.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0], System.Globalization.CultureInfo.InvariantCulture);
         TestAssert.True(At(vines[0]) - cast is > 0.15 and < 0.35, $"the first vine as the cast ends ({At(vines[0]) - cast:0.00} s)");
         TestAssert.True(At(vines[5]) - At(vines[0]) is > 0.5 and < 0.75, $"the last one 0.62 s later ({At(vines[5]) - At(vines[0]):0.00} s)");
+    }
+
+    [Check("scripting.authored150-zyra-e-sets-its-vines-at-riots-height")]
+    public static void ZyraEVineHeight()
+    {
+        // Riot's 1.0.0.150/152 replays (290 casts): each vine stands 85.4 to 72.7 units above the line from Zyra's feet to the ground at the end
+        // of the range. Set on the ground, the 150 client showed only the tips of the vines.
+        using var match = new Match("Zyra", Team.Order, enemyChampion: "Annie");
+        var zyra = match.Hero(0);
+        match.Hero(1).Position = new Position2(1000.0, 13000.0);
+        zyra.Position = new Position2(6000.0, 6000.0);
+        match.Runtime.Tick(0.2); match.Clear();
+        TestAssert.True(Cast150(match, zyra, 2, new Position2(zyra.Position.X + 1000.0, zyra.Position.Z + 500.0)), "Grasping Roots is cast");
+        var from = zyra.Position;
+        double Ground(Position2 at) => match.Runtime.Movement.Navigation.HeightAt(at);
+        var name = Hash150("Zyra_E_sequence_impact.troy");
+        var units = NewUnits150(match);
+        var vines = new List<(Position2 At, double Height)>();
+        for (var i = 0; i < 45; i++)
+        {
+            match.Runtime.Tick(1.0 / 30.0); match.Runtime.Delivery.Flush();
+            foreach (var packet in match.Captures[0].Packets)
+            {
+                // FXCreateGroup as the client reads it: count @5, then package, name, 10 bytes, a count and entries of 56 bytes (place @16).
+                if (Amberline.Network.Protocol.Patch150Wire.ToClient(packet.Channel, packet.Plaintext.ToArray(), units) is not { Length: > 6 } bytes || bytes[0] != 0x85) continue;
+                for (int group = 0, at = 6; group < bytes[5]; group++)
+                {
+                    int entries = bytes[at + 18];
+                    if (BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(at + 4)) == name)
+                        for (var entry = 0; entry < entries; entry++)
+                        {
+                            var place = bytes.AsSpan(at + 19 + 56 * entry + 16);
+                            vines.Add((new Position2(2.0 * BinaryPrimitives.ReadInt16LittleEndian(place) + 6991.0,
+                                2.0 * BinaryPrimitives.ReadInt16LittleEndian(place[6..]) + 7223.0), BinaryPrimitives.ReadSingleLittleEndian(place[2..])));
+                        }
+                    at += 19 + 56 * entries;
+                }
+            }
+            match.Clear();
+        }
+        TestAssert.Equal(6, vines.Count, "six vines");
+        var end = new Position2(from.X + 1150.0 * zyra.Facing.X, from.Z + 1150.0 * zyra.Facing.Z);
+        var above = new[] { 85.4, 83.9, 82.0, 79.7, 76.7, 72.7 };
+        for (var k = 0; k < 6; k++)
+        {
+            var distance = 227.0 + 140.0 * k;
+            TestAssert.Near(distance, Dist150(vines[k].At, from), 6.0, $"vine {k}'s distance");
+            var line = Ground(from) + (Ground(end) - Ground(from)) * distance / 1150.0 + above[k];
+            TestAssert.Near(Math.Max(line, Ground(vines[k].At)), vines[k].Height, 2.0, $"vine {k}'s height");
+        }
+    }
+
+    [Check("scripting.authored150-zyra-e-holds-her-from-the-start-of-the-cast-and-she-walks-on")]
+    public static void ZyraEHoldsHerBriefly()
+    {
+        // Riot's replays: the Root on Zyra comes with the CastSpellAns and ends 0.30 to 0.58 s after it. Her walk then goes on by itself (nine of
+        // nine to the same goal, 50 to 84 ms after the root) or a click given meanwhile is obeyed.
+        foreach (var clicked in new[] { false, true })
+            foreach (var wait in new[] { 15, 17, 19, 21 })
+            {
+                using var match = new Match("Zyra", Team.Order, enemyChampion: "Annie");
+                var zyra = match.Hero(0);
+                match.Hero(1).Position = new Position2(1000.0, 13000.0);
+                for (var i = 0; i < wait; i++) match.Runtime.Tick(1.0 / 30.0);
+                void Walk(Position2 to) => TestAssert.True(match.Runtime.Session.DispatchGameplay(1, 1,
+                    Amberline.Network.Protocol.ClientGameplayPackets.MoveOrder(zyra.NetId, 2, to, 0).Plaintext.Span, match.Runtime.Dependencies.Gameplay), "a walk is ordered");
+                var goal = new Position2(zyra.Position.X + 1500.0, zyra.Position.Z + 1500.0);
+                Walk(goal);
+                for (var i = 0; i < 6; i++) match.Runtime.Tick(1.0 / 30.0);
+                TestAssert.True(Cast150(match, zyra, 2, new Position2(zyra.Position.X + 1000.0, zyra.Position.Z)), "Grasping Roots is cast");
+                match.Runtime.Tick(1.0 / 30.0);
+                TestAssert.True(HasBuff150(zyra, "Root"), "she is held from the start of the cast");
+                if (clicked) Walk(goal = new Position2(goal.X, goal.Z - 1500.0));
+                double held = 1.0 / 30.0, moving = 0.0;
+                for (var t = 2.0 / 30.0; t < 1.2 && moving == 0.0; t += 1.0 / 30.0)
+                {
+                    match.Runtime.Tick(1.0 / 30.0);
+                    if (HasBuff150(zyra, "Root")) held = t;
+                    else if (zyra.Waypoints.Count > 0 && Dist150(zyra.Waypoints[^1], goal) < 100.0) moving = t;
+                }
+                var context = $"{(clicked ? "a click" : "the walk")}, {wait} steps: held {held:0.00} s, walks at {moving:0.00} s";
+                TestAssert.True(held is > 0.25 and < 0.60, context);
+                TestAssert.True(moving > held && moving - held < 0.14, context);
+            }
     }
 
     [Check("scripting.authored150-zyra-passive-plant-form-shows-a-seed-then-a-plant")]
