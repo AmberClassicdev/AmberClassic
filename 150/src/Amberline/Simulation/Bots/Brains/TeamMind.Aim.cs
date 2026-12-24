@@ -68,7 +68,7 @@ public sealed partial class TeamMind
         var edge = 0.0;
         if (them.Count > 0 && units.Count > 0)
         {
-            if (structure is { Kind: UnitKind.Turret }) them.Add(Turret(structure) with { Weight = wave.Count >= 2 && wave.Eta <= 3.0 ? 0.3 : 0.8 });
+            if (structure is { Kind: UnitKind.Turret }) them.Add(Guard(structure) with { Weight = wave.Count >= 2 && wave.Eta <= 3.0 ? 0.3 : 0.8 });
             edge = Judge(near.Select(x => Strength(x.Unit)).Concat(going.Except(near).Where(x => x.Eta < soon + 4.0).Select(x => Strength(x.Unit, Math.Min(5.0, x.Eta)))).ToList(), them);
         }
         if (edge < _tuning.AimGiveUp && health > 0.1) { if (aim.Bad < 0.0) aim.Bad = o.Time; }
@@ -123,7 +123,7 @@ public sealed partial class TeamMind
         if (!Holds || _aim is null || _tuning.AimPatience <= 0.0)
         {
             if (KeepAim(o, fit, lanes, orders, free)) return;
-            Weigh(o, fit, lanes, orders, free);
+            Decide(o, fit, lanes, ref orders, ref free);
             TakeAim(o, orders);
             return;
         }

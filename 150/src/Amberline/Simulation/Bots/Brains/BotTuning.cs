@@ -99,6 +99,13 @@ public sealed record BotTuning
     [Tunable(1.0, 8.0)] public double AimPatience { get; init; } = 3.0;
     /// <summary>The team leaves its aim when the fight there looks worse than this for a few seconds, in heroes' worth.</summary>
     [Tunable(-1.2, 0.0)] public double AimGiveUp { get; init; } = -0.4;
+    /// <summary>
+    /// NOT RETAIL (owner, 24 December 2026): a file of what was learned from the bots' own games about the team's decisions (<see cref="TeamAdvice"/>); empty: none.
+    /// </summary>
+    public string Advice { get; init; } = "";
+    /// <summary>For games played to learn from, never for a match with people: the share of the team's decisions that a draw takes in place of its rules
+    /// (TeamMind.Choices.cs), so that what each is worth can be told from who was winning.</summary>
+    public double Lots { get; init; }
     /// <summary>NOT RETAIL (Amber Classic): the bots' team chat calls, "en" (default, owner 17 December 2026), "fr" or "off".</summary>
     public string Chat { get; init; } = "en";
     /// <summary>
@@ -153,6 +160,12 @@ public sealed record BotTuning
     /// the way from one siege it could not hold to the next.
     /// </summary>
     public bool Emboldens { get; init; }
+    /// <summary>
+    /// 1.0.0.150 (24 December 2026): plays as the robots of the 0.1.31 release did, to measure the later ones against: their purchases, their spells
+    /// without the check of 23 December, turrets that pierce no armor in their eyes. With <see cref="Emboldens"/>, on a "hard" that is not one of the
+    /// built-in names, Summoner's Rift only (tools/selfplay/old.json, "gen1"). Never for a player's match.
+    /// </summary>
+    public bool Gen1 { get; init; }
     /// <summary>1.0.0.150 (23 December 2026): the same for a team of three on the Twisted Treeline, where it has its own numbers (TeamMind.Treeline.cs).</summary>
     public bool TreelineWins { get; init; } = true;
     /// <summary>

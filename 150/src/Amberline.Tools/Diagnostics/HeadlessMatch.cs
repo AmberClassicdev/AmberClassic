@@ -124,6 +124,13 @@ public sealed record HeadlessMatchOptions(
     public string? OrderProfile { get; init; }
     public string? ChaosProfile { get; init; }
     public string? TuningFile { get; init; }
+
+    /// <summary>
+    /// DIAGNOSTICS (<c>--fork-at 600 --fork 2</c>): the same match up to that second, then other rolls, another set for each number (0: the match itself).
+    /// How often its forks end alike says how much was settled by then, whoever judges it.
+    /// </summary>
+    public double ForkAt { get; init; }
+    public int Fork { get; init; }
 }
 
 /// <summary>What one team's five bots did; the check that both sides act reads these.</summary>
@@ -366,6 +373,8 @@ public static class HeadlessMatch
         var platformSpells = false;
         string? asks = null;
         var brainWire = false;
+        var forkAt = 0.0;
+        var fork = 0;
         string? orderProfile = null, chaosProfile = null, tuningFile = null;
         var plans = new List<PlanBuilder>();
         PlanBuilder Plan(string flag) => plans.Count != 0 ? plans[^1]
@@ -440,6 +449,13 @@ public static class HeadlessMatch
                 case "--brain-wire":
                     brainWire = true;
                     break;
+                case "--fork-at":
+                    forkAt = Seconds(Value(), "--fork-at", 1.0, 36000.0);
+                    break;
+                case "--fork":
+                    fork = int.TryParse(Value(), NumberStyles.None, CultureInfo.InvariantCulture, out var nth) && nth <= 1000
+                        ? nth : throw new ArgumentException("--fork must be from 0 to 1000");
+                    break;
                 case "--order-profile":
                     orderProfile = Value();
                     break;
@@ -501,6 +517,8 @@ public static class HeadlessMatch
             OrderProfile = orderProfile,
             ChaosProfile = chaosProfile,
             TuningFile = tuningFile,
+            ForkAt = forkAt,
+            Fork = fork,
             Reconnects = plans.Select(plan => new ReconnectPlan(plan.Seat, plan.At!.Value, plan.Drop, plan.Load, plan.When, plan.Prime, plan.Fault)).ToArray(),
             SpectatorStream = spectator is null ? null : Path.GetFullPath(spectator),
             Wire150 = wire150 is null ? null : Path.GetFullPath(wire150),
@@ -941,6 +959,8 @@ public static class HeadlessMatch
         private readonly Dictionary<uint, string> _petNames = new();
         private readonly List<(double Game, double Ms, long Calls, long Work, double GcMs)> _stepMs = [];
         private double _startedAt;
+        private readonly SeededRandomSource _random;
+        private bool _forked;
         private bool _startLogged;
         // Connection id to peer index. The ten seats connect as seat + 1; a reconnecting seat gets a new connection id (a new ENet
         // generation), exactly as the network shell keys its peers.
@@ -952,7 +972,7 @@ public static class HeadlessMatch
             _options = options;
             _log = log;
             // One seeded source feeds every roll of the match (combat, Shaco boxes, bots, fear wander).
-            var random = new SeededRandomSource(options.Seed);
+            var random = _random = new SeededRandomSource(options.Seed);
             var mapPaths = Amberline.Data.GameDataPaths.Default.ForMap(options.MapId);
             // Map3's scripts build the tutorial or ARAM by the mode: set before anything reads them (the scene turrets just below).
             GameMaps.AramMatch = GameMaps.IsAram(options.MapId, options.GameMode);
@@ -1445,6 +1465,12 @@ public static class HeadlessMatch
             var plannerCalls = Runtime.Navigation.FindPathAroundUnitsCalls;
             var planningWork = Runtime.Navigation.PlanningWork;
             var gcPause = GC.GetTotalPauseDuration();
+            // Rolls thrown away: from here on every roll of the match is another than it would have been.
+            if (!_forked && _options.Fork > 0 && _startLogged && Runtime.Combat.CurrentTime - _startedAt >= _options.ForkAt)
+            {
+                _forked = true;
+                for (var i = 0; i < _options.Fork; i++) _random.NextDouble();
+            }
             Runtime.Tick(Step);
             if (_options.Tutorial) PilotTutorial();
             RunAsks();
