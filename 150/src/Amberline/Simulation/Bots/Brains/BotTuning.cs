@@ -86,8 +86,11 @@ public sealed record BotTuning
     public double Slower { get; init; }
     /// <summary>How much an opponent who has killed it, and its own last kills and deaths, change its judgement (0: not at all).</summary>
     public double Adapt { get; init; } = 1.0;
-    /// <summary>With <see cref="Rework"/>, the team holds the aim it has chosen (TeamMind.Aim.cs); false: it weighs all of them again each second.</summary>
-    public bool HoldsAim { get; init; } = true;
+    /// <summary>
+    /// With <see cref="Rework"/>, the team holds the aim it has chosen (TeamMind.Aim.cs). Off, it weighs all of them again each second: with it the reworked bots won
+    /// 94 games of 252 against the bots before them, without it 79 of 170 (24 December 2026; the gap is not proven).
+    /// </summary>
+    public bool HoldsAim { get; init; }
     /// <summary>
     /// Seconds something else has to look better, second after second, before the team turns from its aim to it; 0: it does not turn while the aim can be had.
     /// Held so, the reworked bots killed more, died less and still lost 81 games of 125 (24 December 2026): they stood at an outer turret, or went for Dragon,
@@ -243,8 +246,8 @@ public sealed record BotTuning
         ["hard@rift"] = Reworked,
         ["normal@rift"] = own => Kept(own, Normal, Reworked(Hard) with
         {
-            Name = "normal", CalcError = 0.15, Misjudge = 0.08, AimError = 45.0, MoveSlop = 40.0, LastHitSlip = 0.2, DodgeChance = 0.6, DodgeReaction = 0.3,
-            Teamwork = 0.8, FightRead = 0.4, Glance = 2.0, Hesitate = 1.5, Slower = 0.1,
+            Name = "normal", CalcError = 0.24, Misjudge = 0.13, AimError = 68.0, MoveSlop = 52.0, LastHitSlip = 0.3, DodgeChance = 0.45, DodgeReaction = 0.36,
+            Teamwork = 0.65, FightRead = 0.65, Glance = 2.8, Hesitate = 2.3, Slower = 0.18,
         }),
         ["easy@rift"] = own => Kept(own, Easy, Reworked(Hard) with
         {
