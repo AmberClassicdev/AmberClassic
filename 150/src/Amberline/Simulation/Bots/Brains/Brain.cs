@@ -186,6 +186,16 @@ public sealed class SpellView
     public SpellEffect Effect;
     /// <summary>Amber Classic: what the 1.0.0.132 scripts say the spell does (<see cref="SpellKnowledge"/>); empty where nothing was read.</summary>
     public SpellFacts Facts;
+
+    /// <summary>What another view read from the spell's record: everything but the slot, its rank, cost, cooldown and whether it is ready.</summary>
+    internal void TakeRecord(SpellView other)
+    {
+        (Name, Targeting, Flags, Range, DisplayRange, Radius) = (other.Name, other.Targeting, other.Flags, other.Range, other.DisplayRange, other.Radius);
+        (LineWidth, ConeAngle, ConeDistance, MissileSpeed) = (other.LineWidth, other.ConeAngle, other.ConeDistance, other.MissileSpeed);
+        (CastType, CastTime, Rank1Cooldown) = (other.CastType, other.CastTime, other.Rank1Cooldown);
+        (Amount, Coefficient, Amount2, RankDamage) = (other.Amount, other.Coefficient, other.Amount2, other.RankDamage);
+        (Effect, Facts) = (other.Effect, other.Facts);
+    }
 }
 
 public sealed class SummonerView

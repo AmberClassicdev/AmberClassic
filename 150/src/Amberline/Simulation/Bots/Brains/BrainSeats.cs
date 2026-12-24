@@ -1552,9 +1552,16 @@ public sealed class BrainSeats
         {
             var spell = _spells.SpellDataOf(hero, view.Slot);
             var rank = Math.Max(view.Rank, 1);
+            // A record's values are the same at every decision: read once per hero, slot, record, rank and targeting, then copied.
+            var overridden = hero.SpellTargetingOverrides.TryGetValue(view.Slot, out var aim) ? aim : (int?)null;
+            if (_spellReads.TryGetValue((hero.NetId, view.Slot), out var read) && ReferenceEquals(read.Spell, spell) && read.Rank == rank && read.Aim == overridden)
+            {
+                view.TakeRecord(read.View);
+                view.ManaCost = SpellSystem.SlotResourceCost(hero, view.Slot, BaseCost(spell, rank));
+                return;
+            }
             view.Name = spell.Name;
-            view.Targeting = hero.SpellTargetingOverrides.TryGetValue(view.Slot, out var overridden) ? overridden
-                : BbChampionModule.RawCount(spell, "SpellData*TargettingType");
+            view.Targeting = overridden ?? BbChampionModule.RawCount(spell, "SpellData*TargettingType");
             view.Flags = unchecked((int)(long)BbSpellTargeting.Flags(spell));
             view.Range = spell.CastRangeAt(rank);
             view.DisplayRange = BbChampionModule.RawCount(spell, "SpellData*CastRangeDisplayOverride");
@@ -1567,8 +1574,7 @@ public sealed class BrainSeats
             view.CastTime = spell.CastTime;
             // Amber Classic (owner, 18 December 2026: "growing mana costs, Kassadin R, Swain R"): the cost the server charges now, with the
             // increment a script set on the slot (BBSetPARCostInc: Rift Walk doubles per stack) and the multiplicative one.
-            var baseCost = spell.ManaCosts.Count == 0 ? 0.0 : spell.ManaCosts[Math.Min(rank, spell.ManaCosts.Count) - 1];
-            view.ManaCost = SpellSystem.SlotResourceCost(hero, view.Slot, baseCost);
+            view.ManaCost = SpellSystem.SlotResourceCost(hero, view.Slot, BaseCost(spell, rank));
             view.Rank1Cooldown = spell.Cooldowns.Count == 0 ? 0.0 : spell.Cooldowns[0];
             view.Amount = Amberline.Simulation.Spells.Champions.ChampionSpellSupport.RawNumber(spell, $"SpellData*Effect1Level{rank}Amount");
             view.Coefficient = Amberline.Simulation.Spells.Champions.ChampionSpellSupport.RawNumber(spell, "SpellData*Coefficient");
@@ -1577,6 +1583,9 @@ public sealed class BrainSeats
             view.Facts = SpellKnowledge.Of(spell.Name);
             view.RankDamage = RankDamage(view.Facts.Damage, rank, view.Slot == 3 ? 3 : 5,
                 (n, r) => Amberline.Simulation.Spells.Champions.ChampionSpellSupport.RawNumber(spell, $"SpellData*Effect{n}Level{r}Amount"));
+            var kept = new SpellView();
+            kept.TakeRecord(view);
+            _spellReads[(hero.NetId, view.Slot)] = (spell, rank, overridden, kept);
         }
         catch (Exception exception) when (exception is KeyNotFoundException or InvalidOperationException or ArgumentException or IOException)
         {
@@ -1585,7 +1594,21 @@ public sealed class BrainSeats
         }
     }
 
-    private static int LaneOfStructure(Entity unit) => LaneOfStructure(unit.Kind, unit.Name ?? "");
+    private readonly Dictionary<(uint Hero, int Slot), (Amberline.Data.SpellData Spell, int Rank, int? Aim, SpellView View)> _spellReads = new();
+
+    private static double BaseCost(Amberline.Data.SpellData spell, int rank) =>
+        spell.ManaCosts.Count == 0 ? 0.0 : spell.ManaCosts[Math.Min(rank, spell.ManaCosts.Count) - 1];
+
+    private readonly Dictionary<string, int> _turretLanes = new(StringComparer.Ordinal);
+
+    // A turret's name is read once: every seat looks at every structure at every decision.
+    private int LaneOfStructure(Entity unit)
+    {
+        if (unit.Kind != EntityKind.Turret) return LaneOfStructure(unit.Kind, unit.Name ?? "");
+        var name = unit.Name ?? "";
+        if (!_turretLanes.TryGetValue(name, out var lane)) _turretLanes[name] = lane = LaneOfStructure(unit.Kind, name);
+        return lane;
+    }
 
     /// <summary>
     /// A structure's lane from its map name (0 L, 1 C, 2 R, -1 the base). Summoner's Rift's <c>_C_</c> turrets are not all mid:

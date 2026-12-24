@@ -133,7 +133,34 @@ public static class VisibilityRules
         ArgumentNullException.ThrowIfNull(providers);
         if (environment.HasGlobalVision(target)) return true;
         var targetInBrush = environment.BrushIdAt(target, targetSelectionRadius) is not null;
-        return providers.Any(provider => Reveals(environment, provider, target, targetInBrush));
+        // A list is walked by index: no closure and no enumerator for a question asked of every unit at every step.
+        if (providers is List<VisionProvider> list)
+        {
+            for (var index = 0; index < list.Count; index++)
+                if (Reveals(environment, list[index], target, targetInBrush)) return true;
+            return false;
+        }
+        foreach (var provider in providers)
+            if (Reveals(environment, provider, target, targetInBrush)) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// <c>SourceDistance(first, second) &gt; radius</c>. The squares decide it when they are further apart than their own rounding (a few units
+    /// in the last place, far under the 1e-9 kept here); on the edge, and for anything not finite, the exact distance does.
+    /// </summary>
+    private static bool Beyond(Position2 first, Position2 second, double radius)
+    {
+        var x = first.X - second.X;
+        var z = first.Z - second.Z;
+        var square = x * x + z * z;
+        var limit = radius * radius;
+        if (radius >= 1.0 && double.IsFinite(limit))
+        {
+            if (square > limit * (1.0 + 1e-9)) return true;
+            if (square < limit * (1.0 - 1e-9)) return false;
+        }
+        return SourceDistance(first, second) > radius;
     }
 
     /// <summary>
@@ -171,7 +198,7 @@ public static class VisibilityRules
         Position2 target,
         bool targetInBrush)
     {
-        if (SourceDistance(provider.Position, target) > provider.Radius)
+        if (Beyond(provider.Position, target, provider.Radius))
             return false;
         // the fog field's perception-bubble update: a bubble without IsUnit, or over 3000, lights its
         // whole disc, walls and brush included (the map write with no mask). Reconstruction for the server's rule: the
@@ -204,8 +231,12 @@ public static class VisibilityRules
     /// </summary>
     public static (double Flat, double Percent) BubbleRadiusMods(Entity entity)
     {
-        entity.PermanentStatMods.TryGetValue(PermanentFlatBubbleKey, out var flat);
-        entity.PermanentStatMods.TryGetValue(PermanentPercentBubbleKey, out var percent);
+        var (flat, percent) = (0.0, 0.0);
+        if (entity.PermanentStatMods.Count > 0)
+        {
+            entity.PermanentStatMods.TryGetValue(PermanentFlatBubbleKey, out flat);
+            entity.PermanentStatMods.TryGetValue(PermanentPercentBubbleKey, out percent);
+        }
         foreach (var buff in entity.Buffs)
         {
             if (buff.Payload.Has(Amberline.Core.Buffs.BuffPayloadField.BubbleRadiusFlat)) flat += buff.Payload.BubbleRadiusFlat;
@@ -587,15 +618,29 @@ public static class VisibilityRules
         // Each provider's brush area is scanned once per pass, not per target.
         var passEnvironment = new PassBrushCache(environment, globalVision);
 
-        var index = world.IndexUnits(world.Entities.Values.Where(entity => entity.UnitType != UnitType.Missile));
+        // The units the providers may see, in the order of the providers and, for each, of the world: what a grid of the units answered to one
+        // query per provider, read here from the cells of a grid that is never built. Nexus footprints can be large; include the reviewed
+        // maximum in the superset, then apply exact edge and LOS predicates.
+        var units = new List<Entity>(world.Entities.Count);
+        foreach (var entity in world.Entities.Values)
+            if (entity.UnitType != UnitType.Missile) units.Add(entity);
+        var cells = new (int Column, int Row)[units.Count];
+        for (var unit = 0; unit < cells.Length; unit++)
+            cells[unit] = (GridCell(units[unit].Position.X), GridCell(units[unit].Position.Z));
         var candidates = new HashSet<Entity>();
+        var taken = new bool[cells.Length];
         foreach (var provider in providers)
         {
-            // Nexus footprints can be large; include the reviewed maximum in
-            // the spatial superset, then apply exact edge and LOS predicates.
-            foreach (var entity in index.Query(provider.Position.X, provider.Position.Z,
-                         provider.Radius + 440.0))
-                candidates.Add(entity);
+            var (x, z, reach) = (provider.Position.X, provider.Position.Z, provider.Radius + 440.0);
+            var (firstColumn, lastColumn) = (GridCell(x - reach), GridCell(x + reach));
+            var (firstRow, lastRow) = (GridCell(z - reach), GridCell(z + reach));
+            for (var unit = 0; unit < cells.Length; unit++)
+            {
+                var (column, row) = cells[unit];
+                if (taken[unit] || column < firstColumn || column > lastColumn || row < firstRow || row > lastRow) continue;
+                taken[unit] = true;
+                candidates.Add(units[unit]);
+            }
         }
 
         // A unit a bubble reveals alone, or carries a bubble of its own, may be outside every provider.
@@ -621,6 +666,9 @@ public static class VisibilityRules
         if (world.VisibilityLinks.Count > 0) AddLinkedUnits(world, visible);
         return visible;
     }
+
+    // The grid cell of a coordinate (SpatialIndex's size); a coordinate that is not finite has none.
+    private static int GridCell(double value) => checked((int)Math.Floor(value / SpatialIndex<Entity>.DefaultCellSize));
 
     /// <summary>
     /// <c>BBLinkVisibility</c>: the visible set closed over the links, so a team that sees one unit of a chain sees all of it. A unit that was
