@@ -14,7 +14,7 @@ public sealed partial class SpellSystem
     internal void StopLostTargetCast(Entity hero, bool atCastFrame)
     {
         if (_effects.IsReferenceReady(hero)) _effects.SendLostTargetStop(hero, atCastFrame);
-        hero.CastWindupRemaining = Math.Min(hero.CastWindupRemaining, 0.0);
+        SpellWindup.EndWindup(hero);
         SpellWindup.End(hero);
         StopCastGesture(hero);
         _heroOrders?.HoldIdleAttacks(hero, 0.0);
