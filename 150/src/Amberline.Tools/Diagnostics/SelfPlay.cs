@@ -278,8 +278,8 @@ public sealed class SelfPlay
         using var stop = new CancellationTokenSource();
         using var seats = new SemaphoreSlim(_jobs);
         var waiting = new Queue<Task<(SelfPlayGame, SelfPlayGame)>>();
-        // Some more than the seats need: nobody waits while the oldest pair ends.
-        var room = _jobs + 2;
+        // The games asked for that are not over yet, played or waiting for a seat.
+        var open = new List<Task>();
         async Task<SelfPlayGame> Seat(SelfPlayDraw draw, BotTuning a, BotTuning b, bool aIsOrder)
         {
             await seats.WaitAsync(stop.Token);
@@ -289,9 +289,11 @@ public sealed class SelfPlay
         async Task<(SelfPlayGame, SelfPlayGame)> Pair(SelfPlayDraw draw, BotTuning a, BotTuning b)
         {
             var first = Seat(draw, a, b, true);
+            open.Add(first);
             // Settings against themselves: the sides changed, it is the same game, second by second.
             if (Plain(a, "").ToJsonString() == Plain(b, "").ToJsonString()) return (await first, Turned(await first));
             var second = Seat(draw, a, b, false);
+            open.Add(second);
             return (await first, await second);
         }
         using var next = meetings.GetEnumerator();
@@ -299,10 +301,15 @@ public sealed class SelfPlay
         {
             for (var (index, more) = (from, true); ;)
             {
-                while (more && waiting.Count < room && (more = next.MoveNext()))
+                // Counted by the games still open, not by the pairs: a pair of equal settings is one game, and a pair that is over while an
+                // older one still plays keeps no seat busy. Two games more than the seats, so that no seat waits for the next draw.
+                open.RemoveAll(game => game.IsCompleted);
+                while (more && open.Count < _jobs + 2 && (more = next.MoveNext()))
                     waiting.Enqueue(Pair(SelfPlayDraw.Of(set, _series, index++, _mode.Side), next.Current.A, next.Current.B));
                 if (waiting.Count == 0) yield break;
-                yield return waiting.Dequeue().GetAwaiter().GetResult();
+                // The oldest pair is told as soon as it is over; until then every game that ends makes room for another.
+                if (!waiting.Peek().IsCompleted) Task.WaitAny(more ? [waiting.Peek(), .. open] : [waiting.Peek()]);
+                if (waiting.Peek().IsCompleted) yield return waiting.Dequeue().GetAwaiter().GetResult();
             }
         }
         finally
