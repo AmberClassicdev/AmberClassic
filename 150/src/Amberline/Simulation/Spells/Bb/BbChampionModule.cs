@@ -1541,7 +1541,9 @@ public sealed class BbChampionModule : IChampionSpellModule
                 (matching ??= new BbSpellProjectile[_flights.Count])[count++] = item;
         if (matching is null) return 0;
         foreach (var flight in matching.AsSpan(0, count))
-            if (flight.RefundOnTargetLoss(system)) refunded++;
+            // 1.0.0.150: a target that turns untargetable in the windup is judged at the cast frame (BbSpellProjectile.LostAtCastFrame).
+            if (reason == TargetedFlightRetirement.Untargetable && flight.KeepWindup(system)) continue;
+            else if (flight.RefundOnTargetLoss(system)) refunded++;
             // A launched missile the queue took out for an untargetable target is over (its target's death keeps it flying to the corpse).
             else if (reason == TargetedFlightRetirement.Untargetable) flight.EndRetired(system);
         return refunded;

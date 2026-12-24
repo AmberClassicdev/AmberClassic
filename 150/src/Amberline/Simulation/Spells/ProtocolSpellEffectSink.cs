@@ -416,6 +416,8 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         if (CombatPackets.StopAttack(unit, forceStop: true) is { } packet) Enqueue(packet);
     }
 
+    public void SendLostTargetStop(Entity unit, bool atCastFrame) => Enqueue(CombatPackets.LostTargetStop(unit, atCastFrame));
+
     public void SendFinishCast(Entity unit) => Enqueue(SpellPackets.FinishCast(unit.NetId));
 
     public void SendCooldown(Entity unit, int slot, double seconds, bool summoner = false) =>
