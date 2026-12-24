@@ -123,7 +123,7 @@ public sealed class BuiltinServerMatchFactory : IServerMatchFactory
             Amberline.Network.Spectator.SpectatorRecorder.Attach(runtime, stream,
                 Environment.GetEnvironmentVariable(Amberline.Network.Spectator.SpectatorRecording.KeyVariable) ?? throw new ArgumentException(
                     $"{Amberline.Network.Spectator.SpectatorRecording.StreamSwitch} needs the chunk key in {Amberline.Network.Spectator.SpectatorRecording.KeyVariable}."),
-                logger);
+                logger, clientWire150: true);
         var host = new LeagueEnetHost(options.Port, options.PeerLimit,
             options.ChannelLimit, options.BindAddress,
             maximumPacketSize: LeagueEnetHost.ProductionMaximumPacketSize,

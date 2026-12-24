@@ -22,7 +22,21 @@ The same seed does not give the same match in two builds, or with and without a 
 
 It compares settings, not builds: both sides run the same code. To compare new logic with old, keep the old behind a setting, as `TeamMind` does.
 
-## Watching the bots play each other
+## Seeing a match in the game
+
+    Amberline.Tools match watch --client <folder of "League of Legends.exe"> --mode rift --a hard --b hard
+
+Plays one match of bots to its end, then opens the 1.0.0.150 client as a spectator: the match starts at 0:00, at real speed. Same modes and profiles as
+`duel`, `--bot-tuning` too; `--roster` picks the champions, `--seed` the draw. It says how far the computing is, never who won. The program ends when the
+game is closed. Exit: 0 watched, 1 usage, 3 the match or the client failed.
+
+- The match is kept in `--folder` (a temporary one by default, printed at the start). `match watch --client <folder> --again <that folder>` shows it again at once.
+- `--from 20` starts at the 20th minute.
+- The client cannot jump back or play faster than real speed: the stream has no keyframes, and the client is where it takes the live match to be. Its pause works
+  as in any spectated match.
+- `--client none` prints the launch line instead of opening the game.
+
+## Series of whole matches
 
     match simulate --mode rift --a hard --b old --pairs 32 --bot-tuning 150/tools/selfplay/old.json --keep <folder>
 
