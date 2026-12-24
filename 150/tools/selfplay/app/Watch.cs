@@ -38,6 +38,9 @@ public sealed class Watch
     public Watched? Match { get; private set; }
     /// <summary>Where the tool stands, in the program's words.</summary>
     public string Step { get; private set; } = "";
+    /// <summary>How much of the match is computed, by fives; the game opens before the end.</summary>
+    public int Minutes { get; private set; }
+    public bool Computed { get; private set; }
     private string _folder = "";
     private int? _generation;
     /// <summary>The match is computed and the game has been started.</summary>
@@ -47,8 +50,10 @@ public sealed class Watch
     {
         if (Regex.Match(line, @"^match (\S+), seed \d+: (\S+) \(blue\) (.+) against (\S+) \(purple\) (.+)$") is { Success: true } m)
             Match = new Watched(_folder, DateTime.Now, m.Groups[1].Value, m.Groups[2].Value, m.Groups[4].Value, [.. m.Groups[3].Value.Split(' '), .. m.Groups[5].Value.Split(' ')], _generation);
-        else if (Regex.Match(line, @"^computing the match: (\d+) min") is { Success: true } done) Step = $"Calcul en cours : {done.Groups[1].Value} minutes de jeu calculées.";
-        else if (line == "the game client is starting") 
+        else if (Regex.Match(line, @"^computing the match: (\d+) min") is { Success: true } done) Minutes = int.Parse(done.Groups[1].Value, CultureInfo.InvariantCulture);
+        else if (line == "the match is computed") Computed = true;
+        else if (line.StartsWith("the game opens once", StringComparison.Ordinal)) Step = "Le PC est occupé : le jeu s'ouvrira dès que le calcul aura assez d'avance.";
+        else if (line == "the game client is starting")
         {
             (Step, Opened) = ("Le jeu s'ouvre.", true);
             // The tool does not know its generation: it is noted beside the match for the list of past ones.
@@ -65,7 +70,7 @@ public sealed class Watch
         if (!updated && set.WatchTool.Length == 0 || set.WatchClient.Length == 0) return "Le mode spectateur n'est pas encore réglé sur ce PC (section « regarder » de reglages.json).";
         if (!updated && !File.Exists(set.Resolve(set.WatchTool))) return $"Outil introuvable : {set.Resolve(set.WatchTool)}";
         if (!File.Exists(Path.Combine(set.Resolve(set.WatchClient), "League of Legends.exe"))) return $"Client du jeu introuvable : {set.Resolve(set.WatchClient)}";
-        // Without it the client starts, then stops on "Language file is missing", after minutes spent computing the match.
+        // Without it the client starts, then stops on "Language file is missing", once the match has begun to be computed.
         if (!File.Exists(Path.Combine(set.Resolve(set.WatchClient), "DATA", "Menu", "fontconfig_en_US.txt"))) return $"Les textes du jeu manquent (DATA\\Menu\\fontconfig_en_US.txt) dans {set.Resolve(set.WatchClient)}";
         return null;
     }
@@ -115,7 +120,7 @@ public sealed class Watch
         }
         foreach (var (name, value) in set.Environment.Concat(robots > 0 ? [] : set.WatchEnvironment)) start.Environment[name] = set.Resolve(value);
         foreach (var (name, value) in own) start.Environment[name] = value;
-        lock (_said) { _said.Clear(); (_folder, _generation) = again is null ? (folder, generations.Package) : ("", again.Generation); Match = null; (Step, Opened) = ("La partie se prépare.", false); }
+        lock (_said) { _said.Clear(); (_folder, _generation) = again is null ? (folder, generations.Package) : ("", again.Generation); Match = null; (Step, Opened, Minutes, Computed) = ("La partie se prépare.", false, 0, again is not null); }
         _process = new Process { StartInfo = start };
         void Hear(string? line)
         {
