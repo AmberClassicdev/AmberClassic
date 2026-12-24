@@ -50,7 +50,7 @@ public sealed class Settings
             if (watch["environnement"] is JsonObject own) foreach (var (k, v) in own) s.WatchEnvironment[k] = Text(v);
         }
         foreach (var n in o["versions"]?.AsArray() ?? new JsonArray())
-            s.Versions.Add(new Version(Text(n!["nom"]), Text(n["profil"]), n["changements"] as JsonObject, (n["cartes"] as JsonArray)?.Select(Text).ToArray() ?? Array.Empty<string>()));
+            s.Versions.Add(new Version(Text(n!["nom"]), Text(n["profil"]), n["changements"] is JsonObject { Count: > 0 } changes ? changes : null, (n["cartes"] as JsonArray)?.Select(Text).ToArray() ?? Array.Empty<string>()));
         if (s.Versions.Count < 2) throw new InvalidOperationException("reglages.json doit lister au moins deux versions de robots.");
         return s;
     }
@@ -149,6 +149,27 @@ public static class Loop
         catch (UnauthorizedAccessException) { return true; }
     }
 
+    /// <summary>
+    /// Since when nothing has come out of a loop that holds its lock, when that is too long: two minutes between two series, 25 while games are played. A console window
+    /// with text selected in it holds the loop so.
+    /// </summary>
+    public static DateTime? Stuck(string work)
+    {
+        var log = Path.Combine(work, "results", "loop.log");
+        if (!File.Exists(log)) return null;
+        var last = File.GetLastWriteTime(log);
+        var happened = LastEvent(work);
+        var playing = happened is { What: "play" };
+        if (playing)
+        {
+            // A line of the queue that runs another program may keep no journal here: nothing can be said of it.
+            var journal = Path.Combine(work, "results", happened!.Value.Name + ".jsonl");
+            if (!File.Exists(journal)) return null;
+            if (File.GetLastWriteTime(journal) is var written && written > last) last = written;
+        }
+        return DateTime.Now - last > TimeSpan.FromMinutes(playing ? 25 : 2) ? last : null;
+    }
+
     private static string[] Lines(string file)
     {
         if (!File.Exists(file)) return [];
@@ -162,7 +183,8 @@ public static class Loop
         foreach (var line in Lines(Path.Combine(work, "queue.txt")))
         {
             var part = line.Split('|', StringSplitOptions.TrimEntries);
-            if (line.StartsWith('#') || part.Length < 3) continue;
+            // "run" plays another program, such as the learning one: no series to count.
+            if (line.StartsWith('#') || part.Length < 3 || part[2].StartsWith("run ", StringComparison.Ordinal)) continue;
             string Word(string name, string otherwise) => Regex.Match(part[2], $@"--{name}\s+(\S+)") is { Success: true } m ? m.Groups[1].Value : otherwise;
             var forever = part.Length > 3 && part[3] == "forever";
             list.Add(new LoopSeries(part[0], part[1], Word("mode", "rift"), Word("a", "hard"), Word("b", "hard"), int.Parse(Word("pairs", "8"), CultureInfo.InvariantCulture),
@@ -237,7 +259,7 @@ public sealed class Session
         }
         string Name(Version v, string own)
         {
-            if (v.Changes is not { Count: > 0 }) return v.Profile;
+            if (v.Changes is null) return v.Profile;
             var changes = v.Changes.DeepClone().AsObject();
             changes["base"] = v.Profile;
             profiles[own] = changes;

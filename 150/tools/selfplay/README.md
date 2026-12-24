@@ -75,6 +75,13 @@ shipped, and without them names are shown instead.
 `champions.txt` is the list of `ChampionCatalog`'s playable champions with their role, which fills the places left empty: update it when that list changes. Watching is offered on Windows only:
 the client has not been tried under Proton on the consoles. Not yet done for SteamOS: asking the machine number, keeping the console awake.
 
+### Generations (`generations.json`, `app/Generations.cs`)
+
+The program names the robots by generation, from the `generations.json` at the root of the robots package (or, for the builds of `reglages.json`, beside the program): `robots`
+is the generation of the package's own code, `reglages` the generation of a profile in that code, `constructions` the build folders of the loop's queue and commits,
+`change` the sentence shown. `niveaux` holds the settings that make this code play an earlier generation again: add it only once games with the same
+seed end the same as with that generation's own build. A new generation: raise `robots`, add its entry, and give the one before it `niveaux` if its settings can be brought back.
+
 ### Updates (`Update.cs`, `publier.ps1`)
 
 The program looks at start, then every 3 hours, at `manifeste.json` under `mise_a_jour` (reglages.json; default
