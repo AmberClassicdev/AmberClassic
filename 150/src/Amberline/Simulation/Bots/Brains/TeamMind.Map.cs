@@ -707,6 +707,7 @@ public sealed partial class TeamMind
             var boss = camp.Monsters.OrderByDescending(m => m.Hp).First();
             var seen = o.Monsters.Where(m => m.Lane == camp.Index && !m.Dead).OrderByDescending(m => m.MaxHealth).FirstOrDefault();
             var health = seen is { Health: > 0.0 } ? seen.Health : boss.Hp;
+            if (_tuning.SmallParty && _steady && !baron) going = Party(o, camp, going, health, boss.Armor, kept);
             var dps = going.Sum(g => Strength(g.Unit) is var f ? f.Physical + 0.35 * (f.BurstPhysical + f.BurstMagic) / 3.0 : 0.0) * 100.0 / (100.0 + Math.Max(0.0, boss.Armor));
             var kill = health / Math.Max(1.0, dps);
             var taken = camp.Monsters.Sum(m => m.Ad * m.Hits) * kill * 0.7;
@@ -754,6 +755,31 @@ public sealed partial class TeamMind
             orders[u.Id] = new Orders(Errand.Boss, -1, (uint)best.Index, best.Position, 1.0, best.Index == o.BaronCamp ? "nashor" : "dragon");
         }
         return true;
+    }
+
+    /// <summary>
+    /// The fewest of <paramref name="going"/> for Dragon (BotTuning.SmallParty): those already sent first, then the nearest, until they kill it within
+    /// twenty seconds for less than two fifths of their health and stand against everyone who can be there by then. All of them when no fewer do.
+    /// </summary>
+    private List<(UnitView Unit, double Eta)> Party(Observation o, CampView camp, List<(UnitView Unit, double Eta)> going, double health, double armor, bool kept)
+    {
+        var order = going.OrderByDescending(g => kept && OrdersOf(g.Unit.Id).Kind == Errand.Boss).ThenBy(g => g.Eta).ToList();
+        for (var count = 2; count < order.Count; count++)
+        {
+            var some = order.Take(count).ToList();
+            var dps = some.Sum(g => Strength(g.Unit) is var f ? f.Physical + 0.35 * (f.BurstPhysical + f.BurstMagic) / 3.0 : 0.0) * 100.0 / (100.0 + Math.Max(0.0, armor));
+            var kill = health / Math.Max(1.0, dps);
+            var whole = some.Sum(g => g.Unit.Health);
+            var taken = camp.Monsters.Sum(m => m.Ad * m.Hits) * kill * 0.7;
+            if (kill > 20.0 || taken > 0.4 * whole) continue;
+            var arrive = some.Max(g => g.Eta);
+            var worn = 1.0 - taken / Math.Max(1.0, whole);
+            var us = some.Select(g => Strength(g.Unit) is var f ? f with { Health = Math.Max(1.0, f.Health * worn) } : f).ToList();
+            var them = Answers(o, camp.Position).Where(a => a.Eta <= arrive + kill)
+                .Select(a => Strength(a.Foe, Math.Max(0.0, Math.Min(5.0, a.Eta - arrive)), a.Hidden ? 0.5 : 1.0)).ToList();
+            if (them.Count == 0 || Judge(us, them) >= (kept ? 0.0 : 0.4)) return some;
+        }
+        return going;
     }
 
     // ---- Lane geometry ----

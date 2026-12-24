@@ -5773,7 +5773,7 @@ public sealed partial class UtilityBrain : IBrain
             // of us" and left): a boss already below 70% that its side is fighting is finished unless an enemy hero contests it (above) or
             // its own health drops under 30%.
             var halfway = FightingBoss(o, boss) && boss.Health < 0.7 * boss.MaxHealth && hp >= 0.3;
-            if (!halfway && !CanFinish(o, boss, baron))
+            if (!halfway && !Mustered(o, boss) && !CanFinish(o, boss, baron))
             {
                 // Finish the approach while teammates converge; never wait at attack reach.
                 if (!inPit && Distance(me.Position, boss.Position) > me.AttackRange + me.Radius + boss.Radius) return true;
