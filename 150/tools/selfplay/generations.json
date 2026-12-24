@@ -3,6 +3,7 @@
   "reglages": {
     "old": 0,
     "fairold": 0,
+    "gen1": 1,
     "first": 2,
     "aim": 3,
     "noaim": 4
@@ -11,17 +12,30 @@
     {
       "numero": 0,
       "nom": "Anciens robots",
-      "change": "Les robots d'avant la refonte, avec cinq corrections (achats, sorts, tourelles, Baron) que le serveur en ligne n'a pas : ce ne sont donc pas les Gen 1.",
-      "constructions": [],
+      "change": "Des robots d'essai : ceux de Gen 1 avec cinq corrections (achats, sorts, tourelles, Baron).",
+      "constructions": []
+    },
+    {
+      "numero": 1,
+      "change": "Les robots du serveur en ligne (version 0.1.31).",
+      "constructions": [
+        "10ddc524"
+      ],
       "niveaux": {
         "difficile": {
-          "base": "hard"
+          "base": "hard",
+          "Gen1": true,
+          "Emboldens": true
         },
         "normal": {
-          "base": "normal"
+          "base": "normal",
+          "Gen1": true,
+          "Emboldens": true
         },
         "facile": {
-          "base": "easy"
+          "base": "easy",
+          "Gen1": true,
+          "Emboldens": true
         }
       }
     },
@@ -146,7 +160,8 @@
         "refonte5",
         "3dab6433",
         "8a993783",
-        "78321ff1"
+        "78321ff1",
+        "e0724b29"
       ]
     }
   ]
