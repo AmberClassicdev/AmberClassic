@@ -106,8 +106,14 @@ public sealed record Summary(int Played, int Crashed, int WonA, int WonB, int Un
             pairs.Count, share, margin, over.Count > 0 ? over.Average(g => g.Minutes) : null);
     }
 
-    public string Verdict(string a, string b) => Pairs < 12 || Share is not { } s || Margin is not { } m ? "trop tôt pour conclure"
-        : s - m > 0.5 ? $"{a} est meilleure" : s + m < 0.5 ? $"{b} est meilleure" : "pas de différence nette";
+    public const int EnoughPairs = 12;
+
+    /// <summary>What the games prove, in a sentence.</summary>
+    public string Verdict(string a, string b) =>
+        Pairs < EnoughPairs || Share is not { } s || Margin is not { } m ? $"Trop tôt pour conclure : {Pairs} paire{(Pairs > 1 ? "s" : "")} de parties sur les {EnoughPairs} nécessaires."
+        : s - m > 0.5 ? $"{a} : meilleurs. L'écart dépasse la marge d'erreur."
+        : s + m < 0.5 ? $"{b} : meilleurs. L'écart dépasse la marge d'erreur."
+        : "Pas de différence prouvée : l'écart tient dans la marge d'erreur.";
 
     public static double Student95(int freedom)
     {
@@ -120,7 +126,7 @@ public sealed record Summary(int Played, int Crashed, int WonA, int WonB, int Un
 }
 
 /// <summary>One series of the loop: a line of queue.txt (name | build | words of the tool | forever).</summary>
-public sealed record LoopSeries(string Name, string Build, string A, string B, int Pairs, bool Forever, bool Done);
+public sealed record LoopSeries(string Name, string Build, string Mode, string A, string B, int Pairs, bool Forever, bool Done);
 
 /// <summary>The loop of the work folder (tools/selfplay/loop.ps1), followed and driven through its own files; never started twice.</summary>
 public static class Loop
@@ -159,7 +165,7 @@ public static class Loop
             if (line.StartsWith('#') || part.Length < 3) continue;
             string Word(string name, string otherwise) => Regex.Match(part[2], $@"--{name}\s+(\S+)") is { Success: true } m ? m.Groups[1].Value : otherwise;
             var forever = part.Length > 3 && part[3] == "forever";
-            list.Add(new LoopSeries(part[0], part[1], Word("a", "hard"), Word("b", "hard"), int.Parse(Word("pairs", "8"), CultureInfo.InvariantCulture),
+            list.Add(new LoopSeries(part[0], part[1], Word("mode", "rift"), Word("a", "hard"), Word("b", "hard"), int.Parse(Word("pairs", "8"), CultureInfo.InvariantCulture),
                 forever, !forever && File.Exists(Path.Combine(work, "results", part[0] + ".done"))));
         }
         return list;
