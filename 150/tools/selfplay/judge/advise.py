@@ -64,7 +64,9 @@ def collect(games, kept, net, after):
     for game in games:
         if not game.choices or not game.choices.get('Rows'):
             continue
-        columns = list(game.choices['Columns'])
+        # `allowed` is told after the advice of the bots that played had its say, and asked for before: not to be learned from.
+        told = list(game.choices['Columns'])
+        columns, use = [c for c in told if c != 'allowed'], [i for i, c in enumerate(told) if c != 'allowed']
         found = found or Decisions(columns)
         if columns != found.columns:
             sys.exit(f'{game.path}: its decisions are told in other columns than the others\'')
@@ -88,7 +90,7 @@ def collect(games, kept, net, after):
             found.situation.append(np.append(said[us][1][at], now))
             found.stay_chance.append(probs[0]); found.stay_taken.append(row['Chosen'] == -1); found.stay_rule.append(row['Would'] == -1)
             for i, facts in enumerate(row['Options']):
-                found.facts.append([float(v) for v in facts]); found.of.append(here); found.chance.append(probs[i + 1])
+                found.facts.append([float(facts[i]) for i in use]); found.of.append(here); found.chance.append(probs[i + 1])
                 found.taken.append(row['Chosen'] == i); found.rule.append(row['Would'] == i)
             lots += 1
     if found is None or lots == 0:
