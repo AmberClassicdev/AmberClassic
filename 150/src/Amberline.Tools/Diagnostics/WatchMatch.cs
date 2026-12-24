@@ -138,7 +138,7 @@ public static class WatchMatch
         for (; !feed.Finished; Thread.Sleep(50))
         {
             var computed = feed.Computed;
-            if (computed > first && computed > from && IsAhead(computed, (computed - first) / since.Elapsed, from, longest)) return;
+            if (computed > first && feed.Ready && IsAhead(computed, (computed - first) / since.Elapsed, from, longest)) return;
             if (said || since.Elapsed < TimeSpan.FromSeconds(20)) continue;
             said = true;
             Say("the game opens once enough of the match is computed to watch it without a break");
@@ -235,18 +235,18 @@ public sealed class SpectatorFeed : IDisposable
     private const string BasePath = "/observer-mode/rest/consumer/";
     /// <summary>The first game chunk's length: what the client plays at once when it starts, and the time it has to get the next chunk.</summary>
     public static readonly TimeSpan FirstChunk = TimeSpan.FromSeconds(4);
-    /// <summary>In milliseconds. Longer than anybody watches one match.</summary>
-    private const long Ever = 24 * 3600 * 1000;
+    /// <summary>In milliseconds: longer than a match lasts. The client multiplies it by the number of chunks in 32 bits, so 99 minutes of the match fit.</summary>
+    private const long Ever = 3 * 3600 * 1000;
     /// <summary>In milliseconds: how often the client asks for news (it adds 100).</summary>
     private const int AskAgain = 1000;
     /// <summary>In milliseconds, more than <see cref="AskAgain"/>: live moves on by itself between two questions, and must not pass the wanted start.</summary>
     private const int Slack = 1500;
-    /// <summary>From the client's word that it winds the match forward until it is offered the rest.</summary>
-    private static readonly TimeSpan Winding = TimeSpan.FromSeconds(1);
 
     private readonly string _folder;
     private readonly long _gameId;
     private readonly TimeSpan _from;
+    /// <summary>From the client's word that it winds the match forward until it is offered the rest: more too early, and it would wind on. It needs a hundredth of the way, and a frame.</summary>
+    private readonly TimeSpan _winding;
     private readonly TcpListener _listener;
     private readonly object _gate = new();
     private volatile bool _finished, _asked;
@@ -257,6 +257,7 @@ public sealed class SpectatorFeed : IDisposable
     public SpectatorFeed(string folder, long gameId, int port, TimeSpan from = default, bool finished = true)
     {
         (_folder, _gameId, _from, _finished) = (folder, gameId, from, finished);
+        _winding = TimeSpan.FromSeconds(1) + from / 50;
         _listener = new TcpListener(IPAddress.Loopback, port) { ExclusiveAddressUse = true };
         try { _listener.Start(); }
         catch (SocketException exception) { throw new IOException($"port {port} is taken ({exception.SocketErrorCode}): another match is being watched, or an Amberline server on this PC uses it; --port takes another"); }
@@ -267,6 +268,8 @@ public sealed class SpectatorFeed : IDisposable
     public bool Finished { get => _finished; set => _finished = value; }
     /// <summary>The match's length so far.</summary>
     public TimeSpan Computed => TimeSpan.FromMilliseconds(SpectatorRecording.Read(_folder).Chunks.Where(chunk => !chunk.Startup).Sum(chunk => chunk.DurationMs));
+    /// <summary>A client can be started: there is the wanted start, and what is watched from there while the client is offered no more.</summary>
+    public bool Ready => Computed > _from + _winding;
     /// <summary>A client asked for the match.</summary>
     public bool Asked => _asked;
 
@@ -322,9 +325,9 @@ public sealed class SpectatorFeed : IDisposable
         var chunks = SpectatorRecording.Read(_folder).Chunks;
         var startup = chunks.Count(chunk => chunk.Startup);
         var last = chunks.Count;
-        // The chunk that holds the wanted start, and where it ends.
+        // The chunks for the wanted start (see Ready), and where they end.
         var (first, firstEnd) = (startup, 0L);
-        while (first < chunks.Count && firstEnd <= (long)_from.TotalMilliseconds) firstEnd += chunks[first++].DurationMs;
+        while (first < chunks.Count && firstEnd <= (long)(_from + _winding).TotalMilliseconds) firstEnd += chunks[first++].DurationMs;
         switch (parts[0])
         {
             case "getGameMetaData":
@@ -341,7 +344,7 @@ public sealed class SpectatorFeed : IDisposable
                 lock (_gate)
                 {
                     if (parts[3] == "0") _playing ??= Stopwatch.StartNew();
-                    loading = _playing is null || _playing.Elapsed < Winding;
+                    loading = _playing is null || _playing.Elapsed < _winding;
                 }
                 if (loading) last = first;
                 var ended = finished && last == chunks.Count;

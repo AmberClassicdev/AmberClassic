@@ -108,7 +108,7 @@ public static class WatchMatchChecks150
                 TestAssert.Equal(TimeSpan.FromSeconds(64), feed.Computed, "the start-up chunk is no part of the match");
                 var data = Get("getGameMetaData/BOTS/77/1/token");
                 TestAssert.Equal(1, data.GetProperty("endStartupChunkId").GetInt32(), "one start-up chunk");
-                TestAssert.True(data.GetProperty("chunkTimeInterval").GetInt64() > 6 * 3600 * 1000, "the client never gives up downloading");
+                TestAssert.True(data.GetProperty("chunkTimeInterval").GetInt64() is > 2 * 3600 * 1000 and < int.MaxValue / 180, "the client never gives up downloading, and 90 minutes of chunks fit its arithmetic");
                 // Live as the client reckons it: the newest chunk's start (0 for the first game chunk) + availableSince + what passes between two questions - the lag.
                 var lag = data.GetProperty("clientAddedLag").GetInt64();
                 var loading = Last(lag);
