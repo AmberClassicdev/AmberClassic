@@ -65,6 +65,8 @@ public sealed class Watch
         if (!updated && set.WatchTool.Length == 0 || set.WatchClient.Length == 0) return "Le mode spectateur n'est pas encore réglé sur ce PC (section « regarder » de reglages.json).";
         if (!updated && !File.Exists(set.Resolve(set.WatchTool))) return $"Outil introuvable : {set.Resolve(set.WatchTool)}";
         if (!File.Exists(Path.Combine(set.Resolve(set.WatchClient), "League of Legends.exe"))) return $"Client du jeu introuvable : {set.Resolve(set.WatchClient)}";
+        // Without it the client starts, then stops on "Language file is missing", after minutes spent computing the match.
+        if (!File.Exists(Path.Combine(set.Resolve(set.WatchClient), "DATA", "Menu", "fontconfig_en_US.txt"))) return $"Les textes du jeu manquent (DATA\\Menu\\fontconfig_en_US.txt) dans {set.Resolve(set.WatchClient)}";
         return null;
     }
 
