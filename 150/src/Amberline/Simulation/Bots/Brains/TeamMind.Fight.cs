@@ -22,6 +22,8 @@ public sealed partial class TeamMind
         public bool Turret;
         /// <summary>A capture point's guardian: it does not strike the one that channels its point, so it wins nothing once its side's heroes are gone.</summary>
         public bool Guardian;
+        /// <summary>A turret whose shots pierce no armor (BotTuning.Gen1).</summary>
+        public bool Whole;
         /// <summary>1.0.0.150 (owner, 22 December 2026): seconds from now during which it cannot die (Undying Rage), or is not hurt at all
         /// (Intervention, Zhonya's Hourglass); Stasis: it strikes nobody meanwhile.</summary>
         public double Undying, Immune;
@@ -56,6 +58,9 @@ public sealed partial class TeamMind
             Undying = u.UndyingFor, Immune = u.InvulnerableFor, Stasis = u.Stasis,
         };
     }
+
+    /// <summary>The same as this team reads it (BotTuning.Gen1: a turret pierces no armor).</summary>
+    private Fighter Guard(UnitView t) => Turret(t) with { Whole = _tuning.Gen1 };
 
     internal static Fighter Turret(UnitView t) => new()
     {
@@ -122,7 +127,7 @@ public sealed partial class TeamMind
             var since = time - by[i].Arrives;
             var casting = !by[i].Turret && since % SpellsAgain < BurstSeconds ? (since < SpellsAgain ? 1.0 : 0.6) / BurstSeconds : 0.0;
             // A lane's turret pierces armor.
-            if (by[i].Turret && !by[i].Guardian) { turrets += by[i].Weight * by[i].Physical; continue; }
+            if (by[i].Turret && !by[i].Guardian && !by[i].Whole) { turrets += by[i].Weight * by[i].Physical; continue; }
             physical += by[i].Weight * (by[i].Physical + casting * by[i].BurstPhysical);
             magic += by[i].Weight * (by[i].Magic + casting * by[i].BurstMagic);
         }
@@ -223,24 +228,24 @@ public sealed partial class TeamMind
             var under = us.Any(u => MinimalBrain.Distance(u.Position, t.Position) < reach);
             if (t.Team == _team)
             {
-                if (under) hold.Add(Turret(t));
-                if (under && theirs.Any(e => MinimalBrain.Distance(e.Position, t.Position) < reach + 200.0)) ours.Add(Turret(t));
+                if (under) hold.Add(Guard(t));
+                if (under && theirs.Any(e => MinimalBrain.Distance(e.Position, t.Position) < reach + 200.0)) ours.Add(Guard(t));
             }
             else
             {
                 // With our wave under it, it shoots at the wave as long as we do not go for them.
-                if (under) raid.Add(Turret(t) with { Weight = (_steady || _three) && o.Minions.Count(m => m.Team == _team && !m.Dead && MinimalBrain.Distance(m.Position, t.Position) < reach) >= 3 ||
+                if (under) raid.Add(Guard(t) with { Weight = (_steady || _three) && o.Minions.Count(m => m.Team == _team && !m.Dead && MinimalBrain.Distance(m.Position, t.Position) < reach) >= 3 ||
                     // Those who take the base in a won fight have weighed its shots (Press): one who comes back to life does not send four home.
                     Rout && _pressBare && t.RoleLane < 0 ? 0.4 : 1.0 });
-                if (theirs.Any(e => MinimalBrain.Distance(e.Position, t.Position) < reach)) foes.Add(Turret(t));
+                if (theirs.Any(e => MinimalBrain.Distance(e.Position, t.Position) < reach)) foes.Add(Guard(t));
             }
         }
         // On the Crystal Scar the guardian of a point of ours fights too, against whoever comes near without channelling it.
         foreach (var p in o.Points)
         {
             if (p.Team != _team || p.AttackDamage <= 0.0 || !us.Any(u => MinimalBrain.Distance(u.Position, p.Position) < 700.0)) continue;
-            hold.Add(Turret(p));
-            if (theirs.Any(e => e.Capturing != p.Id && MinimalBrain.Distance(e.Position, p.Position) < 800.0)) ours.Add(Turret(p));
+            hold.Add(Guard(p));
+            if (theirs.Any(e => e.Capturing != p.Id && MinimalBrain.Distance(e.Position, p.Position) < 800.0)) ours.Add(Guard(p));
         }
         // A crowd of minions at a fight is worth a hero or two: with two inhibitors down, four of ours turned back in front of the nexus from as many
         // of theirs, seventeen minions around them, again and again.
@@ -297,7 +302,7 @@ public sealed partial class TeamMind
             balance += (side ? 1.0 : -1.0) * near.Sum(m => m.AttackDamage * (m.AttackPeriod > 0.05 ? 1.0 / m.AttackPeriod : 0.6));
         }
         // A wave of six is in every fight of a lane.
-        return most < 7 ? null : new Fighter { Turret = true, Health = 1e9, Physical = 0.33 * balance, Weight = 1.0 };
+        return most < 7 ? null : new Fighter { Turret = true, Whole = _tuning.Gen1, Health = 1e9, Physical = 0.33 * balance, Weight = 1.0 };
     }
 
     /// <summary>The hero they all strike: the soonest dead under those who reach it, a carry before a tank; kept unless another is clearly better.</summary>

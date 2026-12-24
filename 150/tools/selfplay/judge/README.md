@@ -1,7 +1,16 @@
+# Learning from the bots' own games
+
+| | |
+|---|---|
+| `judge.py` | who is going to win, at any moment (below) |
+| `limits.py` | what keeps it from knowing sooner |
+| `advise.py` | which team decision adds to the chance to win |
+| `cycle.py` | all of it, round after round, alone |
+
 # The judge of a match
 
 `judge.py` learns, from the games `match simulate --keep` wrote, how likely each team is to win at any moment. It needs Python 3 and numpy, nothing else.
-Nothing uses the judge yet: the tool writes a file of numbers and says how far they can be trusted.
+In a match nothing uses the judge: the tool writes a file of numbers and says how far they can be trusted.
 
     python3 judge.py check <folder>...                       what the games hold
     python3 judge.py train <folder>... --out judge.json      learns, then measures itself on games it has not seen
@@ -33,3 +42,30 @@ It learns how the bots' games end. If the bots change much, or people play, its 
 A file without `format` is format 1. Format 2 adds the heroes' assists and items, the items' prices, who slew Dragon, Baron and Vilemaw and which team saw it,
 what each team saw of the other's waves and structures, and the names of the two sides' settings (`a`, `b`). `train` reads both: with some of format 1 it uses
 what both hold (a wave of format 1 counts only near something of the team's own). `--format 2` leaves the old games out and uses everything.
+
+# Which decision is good
+
+The judge cannot say it: teams that are ahead go for Baron, so going for Baron looks good. In games played to learn from, a lot now and then chooses instead of
+the rules, and the kept game tells it under `choices`: `Columns` (the facts of an option) and `Rows`, each with `Team`, `Time`, `Drawn` (a lot was
+drawn), `Options`, `Chosen` and `Would` (what the rules would have done; -1: stay in the lanes) and `Probs`, the chance staying and each option had. A decision where a lot could
+have fallen counts whether it fell or not; one where only one thing could happen teaches nothing.
+
+    python3 advise.py need <folder>... --judge judge.json                    how many such decisions it takes
+    python3 advise.py learn <folder>... --judge judge.json --out advice.json learns, and says what following it would gain on draws it has not seen
+    python3 test_advise.py                                                   the checks, on made-up decisions whose worth is known
+
+`advice.json`: `features` (names out of `Columns`), `mean`, `scale`, `clip`, `layers` (`weights` inputs x outputs, `bias`, `relu`). For an option's facts x:
+clip((x - mean) / scale), then each layer x * weights + bias, and max(0, .) where `relu` is true. The number that comes out is what the option adds to staying in
+the lanes, as a share of the chance to win.
+
+# Round after round
+
+    python3 cycle.py run <folder> --tool <Amberline.Tools.dll>
+    python3 cycle.py tell <folder>
+    python3 test_cycle.py
+
+In `loop.ps1` it is one line of the queue: `learn | <build> | run <python> <path>/cycle.py run <folder> --one --tool {tool} --jobs {jobs} | forever`.
+
+Play, learn, duel; a new version becomes the best, and takes the next number (Gen 5, Gen 6...), only when it wins. Gen 1: the bots online in 0.1.31; Gen 2: the
+first rework; Gen 3: b81096a5; Gen 4: 3dab6433. A new one no better than the best passes the duel about 6 times in 100, so each new best
+also meets the bots of the very start. A file named `stop` in the folder ends it; the same command goes on.
