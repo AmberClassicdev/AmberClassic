@@ -46,20 +46,27 @@ def words(game, kept, net):
     return out
 
 
+def ended(game, us):
+    """1: won, 0: lost; between them for a game the time limit cut."""
+    return 0.5 if game.winner is None else float(game.winner == us)
+
+
 def worth(game, said, us, at, after):
-    """What the judge's word for `us` gained from second `at` on; a match over by then has its result."""
+    """What the judge's word for `us` gained from second `at` on; a match over by then has its result, one cut by the time limit its last word."""
     time_ = game.col('time')
     now = said[us][0][max(0, int(np.searchsorted(time_, at, 'right')) - 1)]
     then = int(np.searchsorted(time_, at + after, 'left'))
-    return now, (said[us][0][then] if then < len(time_) else float(game.winner == us)) - now
+    return now, (said[us][0][then] if then < len(time_) else ended(game, us) if game.winner else said[us][0][-1]) - now
 
 
-def collect(games, kept, net, after):
+def collect(games, kept, net, after, quiet=False):
     found, lots, all_rows, drawn = None, 0, 0, 0
     for game in games:
         if not game.choices or not game.choices.get('Rows'):
             continue
-        columns = list(game.choices['Columns'])
+        # `allowed` is told after the advice of the bots that played had its say, and asked for before: not to be learned from.
+        told = list(game.choices['Columns'])
+        columns, use = [c for c in told if c != 'allowed'], [i for i, c in enumerate(told) if c != 'allowed']
         found = found or Decisions(columns)
         if columns != found.columns:
             sys.exit(f'{game.path}: its decisions are told in other columns than the others\'')
@@ -78,17 +85,18 @@ def collect(games, kept, net, after):
             now, moved = worth(game, said, us, row['Time'], after)
             at = max(0, int(np.searchsorted(game.col('time'), row['Time'], 'right')) - 1)
             here = len(found.moved)
-            found.moved.append(moved); found.before.append(now); found.won.append(float(game.winner == us) - now)
+            found.moved.append(moved); found.before.append(now); found.won.append(ended(game, us) - now)
             found.minute.append(row['Time'] / 60.0); found.draw.append(game.draw)
             found.situation.append(np.append(said[us][1][at], now))
             found.stay_chance.append(probs[0]); found.stay_taken.append(row['Chosen'] == -1); found.stay_rule.append(row['Would'] == -1)
             for i, facts in enumerate(row['Options']):
-                found.facts.append([float(v) for v in facts]); found.of.append(here); found.chance.append(probs[i + 1])
+                found.facts.append([float(facts[i]) for i in use]); found.of.append(here); found.chance.append(probs[i + 1])
                 found.taken.append(row['Chosen'] == i); found.rule.append(row['Would'] == i)
             lots += 1
     if found is None or lots == 0:
         sys.exit('no decision of these games was open to a lot')
-    print(f'{len(games)} games: {lots} decisions open to a lot ({lots / len(games):.1f} a game), {drawn} of them drawn, out of {all_rows} told; {len(set(found.draw))} draws, {len(found.facts) / lots:.1f} options each')
+    if not quiet:
+        print(f'{len(games)} games: {lots} decisions open to a lot ({lots / len(games):.1f} a game), {drawn} of them drawn, out of {all_rows} told; {len(set(found.draw))} draws, {len(found.facts) / lots:.1f} options each')
     return found.done()
 
 
@@ -151,15 +159,30 @@ def fit(d, rows, y, width, held, seed):
     return lens, seen, ridge(contrasts(d, seen)[rows], y[rows], held, free_last=False)
 
 
-def picks(d, advantage):
+def doubted(d, y, width, held, seed, again=20):
+    """How far off its word for an option usually is: how much it changes when other draws of the same kind had been played."""
+    draws = {draw: np.flatnonzero(d.draw == draw) for draw in sorted(set(d.draw))}
+    lens = Lens(d.facts, width, np.random.default_rng(seed))
+    seen = lens.look(d.facts)
+    x, names, random, said = contrasts(d, seen), list(draws), np.random.default_rng(seed + 1), []
+    for _ in range(again):
+        rows = np.concatenate([draws[names[i]] for i in random.integers(0, len(names), len(names))])
+        said.append(seen @ ridge(x[rows], y[rows], held, free_last=False))
+    return float(np.median(np.std(said, axis=0)[d.chance > 0.0]))
+
+
+def picks(d, advantage, doubt=0.0):
     """
-    The option each decision would come to with the advice, as the bots do it (TeamMind.Weighed): one worth less than staying is dropped, and the rules' own score
+    The option each decision would come to with the advice, as the bots do it (TeamMind.Weighed): one worth less than staying is dropped, one the rules would not take
+    has to be worth more, both by at least `doubt`, and the rules' own score
     of the others is raised by what they are worth. -1: stay. Only among options the lots could have taken. Without a `score` the best advice wins.
     """
     pull = np.clip(10.0 * advantage, -3.0, 3.0)
     score = d.facts[:, d.columns.index('score')] + pull if 'score' in d.columns else advantage
     best, index = np.full(len(d.moved), -np.inf), np.full(len(d.moved), -1)
-    for i in np.flatnonzero((d.chance > 0.0) & (advantage > 0.0)):
+    # Without `needed` nothing tells which the rules would take.
+    theirs = d.facts[:, d.columns.index('edge')] >= d.facts[:, d.columns.index('needed')] if 'needed' in d.columns else np.ones(len(advantage), bool)
+    for i in np.flatnonzero((d.chance > 0.0) & (advantage > np.where(theirs, -doubt, doubt))):
         if score[i] > best[d.of[i]]:
             best[d.of[i]], index[d.of[i]] = score[i], i
     return index
@@ -176,6 +199,36 @@ def gains(d, index, y):
     return (advised - rule) * y
 
 
+KINDS = ('turret', 'inhibitor', 'nexus', 'dragon', 'baron')
+
+
+def worths(games, kept, net):
+    """
+    What going for each kind of thing was worth against staying, and how sure that is, by the seconds after which it is asked: a walk costs at once and what
+    it was made for pays later, so that a look too early calls bad whatever is far.
+    """
+    lines = []
+    for after in (60.0, 90.0, 120.0, 180.0, 240.0):
+        d = collect(games, kept, net, after, quiet=True)
+        y = d.moved - expected(d, np.ones(len(d.moved), bool), d.moved)
+        line = []
+        for kind in KINDS:
+            if kind not in d.columns:
+                continue
+            went = np.zeros(len(y))
+            np.add.at(went, d.of, (d.facts[:, d.columns.index(kind)] > 0.5) * (d.taken - d.chance))
+            if (went > 0.0).sum() < 10:
+                continue
+            worth_ = went @ y / (went @ went)
+            # The decisions of one draw are not many proofs but one.
+            miss = {}
+            for draw, one in zip(d.draw, went * (y - worth_ * went)):
+                miss[draw] = miss.get(draw, 0.0) + one
+            line.append(f'{kind} {100 * worth_:+.1f} (+-{196 * np.sqrt(sum(v * v for v in miss.values())) / (went @ went):.1f})')
+        lines.append(f'    {after:3.0f} s: ' + ', '.join(line))
+    return lines
+
+
 def interval(values, draw):
     return judge.between(values, draw, np.ones(len(values)), np.random.default_rng(3), 2000)
 
@@ -185,7 +238,8 @@ def learn(args):
     kept, net = judge.read(args.judge)
     if kept['view'] != 'team':
         sys.exit('the judge must be one that knows what its team knows (--view team)')
-    games = [g for g in judge.load(args.folders, kept['mode']) if g.winner is not None]
+    # Those cut by the time limit too: whether a game ends in time hangs on the decisions, so that leaving them out would flatter those that end games.
+    games = judge.load(args.folders, kept['mode'])
     d = collect(games, kept, net, args.after)
     draws = sorted(set(d.draw))
     if len(draws) < 2 * args.folds:
@@ -216,10 +270,16 @@ def learn(args):
         here = test[d.of]
         advantage[here] = (seen @ w)[here]
 
-    index = picks(d, advantage)
+    width, held = max(sorted(set(chosen)), key=chosen.count)
+    every = np.ones(len(d.moved), bool)
+    doubt = args.doubt / 100.0 if args.doubt is not None else doubted(d, d.moved - expected(d, every, d.moved), width, held, args.seed)
+    index = picks(d, advantage, doubt)
     rule_index = np.full(len(d.moved), -1)
     rule_index[d.of[d.rule > 0.5]] = np.flatnonzero(d.rule > 0.5)
     print(f'\nOn draws the advice never saw, it would do otherwise than the rules {100 * np.mean(index != rule_index):.0f} % of the time')
+    if 'needed' in d.columns:
+        shares = lambda at: ', '.join(f'{kind} {100 * np.mean([i >= 0 and d.facts[i, d.columns.index(kind)] > 0.5 for i in at]):.0f} %' for kind in KINDS if kind in d.columns)
+        print(f'    the rules go for: {shares(rule_index)}\n    the advice, taken at its word: {shares(picks(d, advantage))}\n    the advice, the rules standing where it is off by less than {100 * doubt:.2f} points: {shares(index)}')
     measured = {}
     for what, value in y.items():
         # Taking off what the situation promised changes nothing on average and makes it quieter.
@@ -229,19 +289,24 @@ def learn(args):
         print(f'    following it gains, by {what:10}: {100 * g.mean():+.2f} points of the chance to win a decision ({100 * low:+.2f} to {100 * high:+.2f})')
     low = measured['the judge'][1]
     proven = low > 0.0
-    print('    ' + ('It is better than the rules by the judge; a duel has to confirm it.' if proven else 'NOT PROVEN better than the rules: more games, or other facts.'))
+    # The duel is what proves. It is worth its games once the odds are four in five that the advice is good: to be sure here would take more games than the duel.
+    mean, low, high = measured['the judge']
+    promising = mean > 0.84 * (high - low) / 3.92
+    print('    ' + ('It is better than the rules by the judge; a duel has to confirm it.' if proven else
+                    'NOT PROVEN better than the rules, but likely enough for a duel to tell.' if promising else 'NOT PROVEN better than the rules: more games, or other facts.'))
+
+    print('\nWhat going for it was worth against staying in the lanes, in points of the chance to win, by when the judge is asked again:')
+    print('\n'.join(worths(games, kept, net)))
 
     # The one that is kept learns from all of them, with what the parts chose most often.
-    width, held = max(sorted(set(chosen)), key=chosen.count)
-    every = np.ones(len(d.moved), bool)
     m = expected(d, every, d.moved)
     lens, seen, w = fit(d, every, d.moved - m, width, held, args.seed)
     if width == 0:
         order = np.argsort(-np.abs(w[:-1]))
         print('\nWhat it goes by, most first (points for one usual step of the fact): ' + ', '.join(f'{d.columns[i]} {100 * w[i]:+.1f}' for i in order[:12]))
     kept_file = {
-        'kind': 'amberline team advice', 'version': 1, 'mode': kept['mode'], 'fair_in_a_match': True, 'proven': proven, 'decisions': len(d.moved), 'draws': len(draws),
-        'after': args.after, 'features': d.columns, 'mean': lens.mean.tolist(), 'scale': lens.scale.tolist(), 'clip': 5.0, 'layers': lens.layers(w),
+        'kind': 'amberline team advice', 'version': 1, 'mode': kept['mode'], 'fair_in_a_match': True, 'proven': proven, 'promising': promising, 'decisions': len(d.moved), 'draws': len(draws),
+        'after': args.after, 'features': d.columns, 'mean': lens.mean.tolist(), 'scale': lens.scale.tolist(), 'clip': 5.0, 'doubt': round(doubt, 5), 'layers': lens.layers(w),
         'out': 'points of the chance to win over staying in the lanes (0.01 = one point)', 'measured_on_unseen_draws': measured,
     }
     with open(args.out, 'w', encoding='utf-8') as file:
@@ -286,7 +351,8 @@ def main():
         one.add_argument('--judge', required=True)
         if name == 'learn':
             one.add_argument('--out', required=True)
-            one.add_argument('--after', type=float, default=90.0, help='seconds after a decision at which its worth is read')
+            one.add_argument('--after', type=float, default=150.0, help='seconds after a decision at which its worth is read: half a minute more than a lot is held at most')
+            one.add_argument('--doubt', type=float, help='points the advice must be worth to go against the rules (default: how much it changes with other draws)')
             one.add_argument('--folds', type=int, default=5)
             one.add_argument('--seed', type=int, default=1)
         one.set_defaults(run=run)

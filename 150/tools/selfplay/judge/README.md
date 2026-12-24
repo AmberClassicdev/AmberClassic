@@ -48,7 +48,8 @@ what both hold (a wave of format 1 counts only near something of the team's own)
 The judge cannot say it: teams that are ahead go for Baron, so going for Baron looks good. In games played to learn from, a lot now and then chooses instead of
 the rules, and the kept game tells it under `choices`: `Columns` (the facts of an option) and `Rows`, each with `Team`, `Time`, `Drawn` (a lot was
 drawn), `Options`, `Chosen` and `Would` (what the rules would have done; -1: stay in the lanes) and `Probs`, the chance staying and each option had. A decision where a lot could
-have fallen counts whether it fell or not; one where only one thing could happen teaches nothing.
+have fallen counts whether it fell or not; one where only one thing could happen teaches nothing. Games cut by the time limit count too, up to the judge's last word:
+leaving them out would flatter the decisions that end games.
 
     python3 advise.py need <folder>... --judge judge.json                    how many such decisions it takes
     python3 advise.py learn <folder>... --judge judge.json --out advice.json learns, and says what following it would gain on draws it has not seen
@@ -56,7 +57,11 @@ have fallen counts whether it fell or not; one where only one thing could happen
 
 `advice.json`: `features` (names out of `Columns`), `mean`, `scale`, `clip`, `layers` (`weights` inputs x outputs, `bias`, `relu`). For an option's facts x:
 clip((x - mean) / scale), then each layer x * weights + bias, and max(0, .) where `relu` is true. The number that comes out is what the option adds to staying in
-the lanes, as a share of the chance to win.
+the lanes, as a share of the chance to win. `doubt`, in the same measure: how far off that number usually is. The rules stand where it says less than that against them, so
+that the bots do not give up a thing for good, or do one thing only, on a guess.
+
+A lot is held until what it chose can be done (30 to 120 seconds), and its worth is read after 150: a Baron takes some 50 seconds to walk to and kill, and what was
+given up half way or judged too early only shows the cost. `learn` also tells what each kind was worth by the time it is asked.
 
 # Round after round
 
@@ -65,6 +70,11 @@ the lanes, as a share of the chance to win.
     python3 test_cycle.py
 
 In `loop.ps1` it is one line of the queue: `learn | <build> | run <python> <path>/cycle.py run <folder> --one --tool {tool} --jobs {jobs} | forever`.
+
+The duel is what proves: an advice goes to it once the odds are four in five that it is good, and more games are played first when they are not (`--parts`).
+
+When the bots themselves change: `--profile <file.json>` holds their new settings (in the queue, where a JSON text would lose its quotes), and `--since <round>` leaves out the
+games played before. The tool may change between two rounds.
 
 Play, learn, duel; a new version becomes the best, and takes the next number (Gen 5, Gen 6...), only when it wins. Gen 1: the bots online in 0.1.31; Gen 2: the
 first rework; Gen 3: b81096a5; Gen 4: 3dab6433. A new one no better than the best passes the duel about 6 times in 100, so each new best
