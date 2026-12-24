@@ -3,14 +3,15 @@ Makes the key that signs publications, and writes a publication: the packages, m
 to be copied as it is to the file server. Nothing is sent from here.
 
     pwsh publier.ps1 cle -Dossier C:\amber-calcul\signature          # asks a password twice; keep cle-privee.pem out of the repository
+    pwsh publier.ps1 signer -Cle ...\cle-privee.pem -Manifeste <manifeste.json>   # signs a manifest whose packages were made elsewhere
     pwsh publier.ps1 publier -Cle ...\cle-privee.pem -Sortie <folder> [-Precedent <last manifeste.json>]
         [-Juge <judge .json>] [-RobotsWindows <folder>] [-RobotsLinux <folder>] [-LogicielWindows <exe>] [-LogicielLinux <file>] [-NumeroLogiciel n]
 
 A robots folder holds outil\ (published self-contained), scripts\ and exehost\. What is not given stays as in -Precedent.
 #>
 param(
-    [Parameter(Mandatory, Position = 0)] [ValidateSet('cle', 'publier')] [string] $Action,
-    [string] $Dossier, [string] $Cle, [string] $Sortie, [string] $Precedent, [string] $Juge,
+    [Parameter(Mandatory, Position = 0)] [ValidateSet('cle', 'publier', 'signer')] [string] $Action,
+    [string] $Dossier, [string] $Cle, [string] $Manifeste, [string] $Sortie, [string] $Precedent, [string] $Juge,
     [string] $RobotsWindows, [string] $RobotsLinux, [string] $LogicielWindows, [string] $LogicielLinux, [int] $NumeroLogiciel,
     [securestring] $MotDePasse)
 $ErrorActionPreference = 'Stop'
@@ -34,6 +35,20 @@ if ($Action -eq 'cle') {
     [IO.File]::WriteAllText($private, $key.ExportEncryptedPkcs8PrivateKeyPem([char[]](Plain $MotDePasse), $how))
     [IO.File]::WriteAllText((Join-Path $Dossier 'cle-publique.pem'), $key.ExportSubjectPublicKeyInfoPem())
     Write-Output "Clé créée. La partie publique, à intégrer au logiciel : $(Join-Path $Dossier 'cle-publique.pem')"
+    return
+}
+
+if ($Action -eq 'signer') {
+    if (-not $Cle -or -not $Manifeste) { throw '-Cle et -Manifeste sont nécessaires' }
+    $Manifeste = Full $Manifeste
+    $bytes = [IO.File]::ReadAllBytes($Manifeste)
+    Write-Output 'Ce qui va être signé :'
+    foreach ($p in ([Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json).composants) { Write-Output ('  {0} ({1}) version {2} : {3}  {4}' -f $p.nom, $p.systeme, $p.numero, $p.fichier, $p.sha256) }
+    if (-not $MotDePasse) { $MotDePasse = Read-Host 'Mot de passe de la clé' -AsSecureString }
+    $key = [Security.Cryptography.ECDsa]::Create()
+    $key.ImportFromEncryptedPem([IO.File]::ReadAllText((Full $Cle)), [char[]](Plain $MotDePasse))
+    [IO.File]::WriteAllText("$Manifeste.sig", [Convert]::ToBase64String($key.SignData($bytes, [Security.Cryptography.HashAlgorithmName]::SHA256)))
+    Write-Output "Signé : $Manifeste.sig"
     return
 }
 
