@@ -38,8 +38,9 @@ public sealed class Watch
     public static string? Problem(Settings set)
     {
         if (!OperatingSystem.IsWindows()) return "Regarder une partie n'est pas encore disponible sur cette console : il faudrait faire tourner le client du jeu avec Proton, ce qui n'a pas été essayé.";
-        if (set.WatchTool.Length == 0 || set.WatchClient.Length == 0) return "Le mode spectateur n'est pas encore réglé sur ce PC (section « regarder » de reglages.json).";
-        if (!File.Exists(set.Resolve(set.WatchTool))) return $"Outil introuvable : {set.Resolve(set.WatchTool)}";
+        var updated = Update.Robots(set.Folder) > 0;
+        if (!updated && set.WatchTool.Length == 0 || set.WatchClient.Length == 0) return "Le mode spectateur n'est pas encore réglé sur ce PC (section « regarder » de reglages.json).";
+        if (!updated && !File.Exists(set.Resolve(set.WatchTool))) return $"Outil introuvable : {set.Resolve(set.WatchTool)}";
         if (!File.Exists(Path.Combine(set.Resolve(set.WatchClient), "League of Legends.exe"))) return $"Client du jeu introuvable : {set.Resolve(set.WatchClient)}";
         return null;
     }
@@ -53,7 +54,8 @@ public sealed class Watch
     /// <param name="roster">The blue team then the purple one; null: drawn by the tool.</param>
     public void Start(Settings set, string? mode, string? a, string? b, IReadOnlyList<string>? roster, string? again)
     {
-        var tool = set.Resolve(set.WatchTool);
+        var robots = Update.Robots(set.Folder);
+        var (tool, own) = robots > 0 ? Update.RobotsOf(set, robots) : (set.Resolve(set.WatchTool), new Dictionary<string, string>());
         var start = new ProcessStartInfo { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = set.Folder };
         if (tool.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)) { start.FileName = set.Dotnet == "dotnet" ? "dotnet" : set.Resolve(set.Dotnet); start.ArgumentList.Add(tool); }
         else start.FileName = tool;
@@ -69,7 +71,8 @@ public sealed class Watch
             if (roster is not null) Add("--roster", string.Join(',', roster));
             Add("--folder", Path.Combine(Store(set), DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture)));
         }
-        foreach (var (name, value) in set.Environment.Concat(set.WatchEnvironment)) start.Environment[name] = set.Resolve(value);
+        foreach (var (name, value) in set.Environment.Concat(robots > 0 ? [] : set.WatchEnvironment)) start.Environment[name] = set.Resolve(value);
+        foreach (var (name, value) in own) start.Environment[name] = value;
         lock (_said) { _said.Clear(); _teams = ""; _step = ""; }
         _process = new Process { StartInfo = start };
         void Hear(string? line)

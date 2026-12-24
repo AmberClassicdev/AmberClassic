@@ -16,6 +16,8 @@ public sealed class Settings
 {
     public string Folder = "", Tool = "", Dotnet = "dotnet", Tuning = "", Keep = "", WorkFolder = "", Page = "";
     public string WatchTool = "", WatchClient = "", WatchTuning = "", WatchFolder = "";
+    /// <summary>Where publications are read; "" in reglages.json: no update.</summary>
+    public string UpdateAddress = "https://files.amberclassic.dev/parties-robots/";
     /// <summary>What "regarder" adds to or replaces in "environnement": its tool is another build, with its own scripts.</summary>
     public Dictionary<string, string> WatchEnvironment = new();
     public Dictionary<string, string> Environment = new();
@@ -40,6 +42,7 @@ public sealed class Settings
             Jobs = (int)Number(o["parties_en_meme_temps"], 0), Machine = (int)Number(o["machine"], 0), MaxGB = Number(o["place_max_go"], 20), MinFreeGB = Number(o["place_libre_min_go"], 15),
         };
         if (Text(o["dotnet"]).Length > 0) s.Dotnet = Text(o["dotnet"]);
+        if (o["mise_a_jour"] is { } address) s.UpdateAddress = Text(address);
         if (o["environnement"] is JsonObject env) foreach (var (k, v) in env) s.Environment[k] = Text(v);
         if (o["regarder"] is JsonObject watch)
         {
@@ -187,7 +190,7 @@ public static class Loop
         ? Directory.EnumerateFiles(work, name + ".*").FirstOrDefault(f => Path.GetExtension(f).ToLowerInvariant() is ".cmd" or ".bat" or ".lnk") : null;
 }
 
-public sealed record Choice(string A, string B, string Mode, int Games, double Minutes, int Jobs, double Spent);
+public sealed record Choice(string A, string B, string Mode, int Games, double Minutes, int Jobs, double Spent, int Robots = 0);
 
 /// <summary>A series of the program's own: one run of "match duel", kept in its folder so that it can be taken up again.</summary>
 public sealed class Session
@@ -211,7 +214,9 @@ public sealed class Session
 
     public static Session Start(Settings set, Version a, Version b, string mode, int games, double minutes, int jobs, string? resume)
     {
-        var tool = set.Resolve(set.Tool);
+        // A series keeps the robots it began with, whatever has been downloaded since.
+        var robots = resume is null ? Update.Robots(set.Folder) : ReadChoice(resume)?.Robots ?? 0;
+        var (tool, own) = Update.RobotsOf(set, robots);
         if (!File.Exists(tool)) throw new InvalidOperationException($"L'outil de parties est introuvable : {tool}");
         var folder = resume ?? Path.Combine(set.Folder, "parties", DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture));
         var temp = Path.Combine(folder, "tmp");
@@ -268,12 +273,13 @@ public sealed class Session
             start.ArgumentList.Add(set.Keep == "session" ? Path.Combine(folder, "apprentissage") : set.Resolve(set.Keep));
         }
         foreach (var (name, value) in set.Environment) start.Environment[name] = set.Resolve(value);
+        foreach (var (name, value) in own) start.Environment[name] = value;
         start.Environment["TEMP"] = start.Environment["TMP"] = start.Environment["TMPDIR"] = temp;
 
         var session = new Session
         {
             Folder = folder, Journal = journal, Started = DateTime.Now, PlayedBefore = before,
-            Choice = new Choice(a.Name, b.Name, mode, games > 0 ? pairs * 2 : 0, minutes, jobs, spent),
+            Choice = new Choice(a.Name, b.Name, mode, games > 0 ? pairs * 2 : 0, minutes, jobs, spent, robots),
         };
         var output = TextWriter.Synchronized(new StreamWriter(new FileStream(Path.Combine(folder, "outil.txt"), FileMode.Create, FileAccess.Write, FileShare.ReadWrite)) { AutoFlush = true });
         var errors = TextWriter.Synchronized(new StreamWriter(new FileStream(Path.Combine(folder, "erreurs.txt"), FileMode.Create, FileAccess.Write, FileShare.ReadWrite)) { AutoFlush = true });
@@ -304,7 +310,7 @@ public sealed class Session
     {
         File.WriteAllText(Path.Combine(Folder, "choix.json"), new JsonObject
         {
-            ["a"] = Choice.A, ["b"] = Choice.B, ["mode"] = Choice.Mode, ["parties"] = Choice.Games, ["minutes"] = Choice.Minutes, ["en_meme_temps"] = Choice.Jobs, ["deja"] = SpentMinutes,
+            ["a"] = Choice.A, ["b"] = Choice.B, ["mode"] = Choice.Mode, ["parties"] = Choice.Games, ["minutes"] = Choice.Minutes, ["en_meme_temps"] = Choice.Jobs, ["deja"] = SpentMinutes, ["robots"] = Choice.Robots,
         }.ToJsonString());
         if (done) File.WriteAllText(Path.Combine(Folder, "fini"), "");
     }
@@ -317,7 +323,7 @@ public sealed class Session
         {
             var o = JsonNode.Parse(File.ReadAllText(file))!;
             return new Choice(o["a"]!.GetValue<string>(), o["b"]!.GetValue<string>(), o["mode"]!.GetValue<string>(), o["parties"]!.GetValue<int>(),
-                o["minutes"]!.GetValue<double>(), o["en_meme_temps"]!.GetValue<int>(), o["deja"]!.GetValue<double>());
+                o["minutes"]!.GetValue<double>(), o["en_meme_temps"]!.GetValue<int>(), o["deja"]!.GetValue<double>(), o["robots"]?.GetValue<int>() ?? 0);
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or NullReferenceException or FormatException) { return null; }
     }

@@ -36,7 +36,11 @@ public static class Program
         System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.CurrentCulture = French;
         for (var i = 0; i < args.Length; i++)
             if (args[i] == "--onglet" && i + 1 < args.Length) Tab = int.Parse(args[++i]);
+            // Asked of a downloaded version before it replaces this one: it must get this far and load its window's library.
+            else if (args[i] == "--verifier") return typeof(Avalonia.Controls.Window).Assembly.GetTypes().Length > 0 ? 0 : 1;
             else Folder = Path.GetFullPath(args[i]);
-        return AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().LogToTrace().StartWithClassicDesktopLifetime(args);
+        var code = AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().LogToTrace().StartWithClassicDesktopLifetime(args);
+        Update.ApplySoftware(Folder, Environment.ProcessPath);
+        return code;
     }
 }
