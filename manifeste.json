@@ -14,16 +14,16 @@
       "systeme": "windows",
       "numero": 2,
       "fichier": "robots-windows-2.zip",
-      "taille": 42240156,
-      "sha256": "d08b6435da934d6a079c5159d68b26f21cdf81dae64cd1abaeb89e967d54817c"
+      "taille": 42242038,
+      "sha256": "ae6aef904def13c192e470961fe906be2071126b8ad4ac48856f36978807fc8d"
     },
     {
       "nom": "logiciel",
       "systeme": "windows",
       "numero": 3,
       "fichier": "logiciel-windows-3.zip",
-      "taille": 42472813,
-      "sha256": "80e69ac9f3c862e5867a2dd38ce108e26c11e82e72840bc2bbd669207fda6fec"
+      "taille": 42473364,
+      "sha256": "cebdd394bf9b84e9195edc2c1219d6aa48a25f70787e7a55f5b4ebc99f6dbb45"
     }
   ]
 }
