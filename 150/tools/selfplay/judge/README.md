@@ -69,6 +69,9 @@ In `loop.ps1` it is one line of the queue: `learn | <build> | run <python> <path
 
 The duel is what proves: an advice goes to it once the odds are four in five that it is good, and more games are played first when they are not (`--parts`).
 
+When the bots themselves change: `--profile <file.json>` holds their new settings (in the queue, where a JSON text would lose its quotes), and `--since <round>` leaves out the
+games played before. The tool may change between two rounds.
+
 Play, learn, duel; a new version becomes the best, and takes the next number (Gen 5, Gen 6...), only when it wins. Gen 1: the bots online in 0.1.31; Gen 2: the
 first rework; Gen 3: b81096a5; Gen 4: 3dab6433. A new one no better than the best passes the duel about 6 times in 100, so each new best
 also meets the bots of the very start. A file named `stop` in the folder ends it; the same command goes on.
