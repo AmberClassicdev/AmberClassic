@@ -123,7 +123,7 @@ public sealed partial class TeamMind
         if (!Holds || _aim is null || _tuning.AimPatience <= 0.0)
         {
             if (KeepAim(o, fit, lanes, orders, free)) return;
-            Weigh(o, fit, lanes, orders, free);
+            Decide(o, fit, lanes, ref orders, ref free);
             TakeAim(o, orders);
             return;
         }

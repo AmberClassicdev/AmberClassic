@@ -1,0 +1,17 @@
+{
+  "profiles": {
+    "learn": {
+      "base": "hard",
+      "Rework": true,
+      "FairEyes": true,
+      "DodgeReaction": 0.2,
+      "Lots": 0.3
+    },
+    "learnfair": {
+      "base": "hard",
+      "FairEyes": true,
+      "DodgeReaction": 0.2,
+      "Lots": 0.3
+    }
+  }
+}

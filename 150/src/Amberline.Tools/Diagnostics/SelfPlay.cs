@@ -231,6 +231,7 @@ public sealed class SelfPlay
             ["format"] = trace["Format"]?.DeepClone(), ["build"] = _build, ["mode"] = _mode.Name, ["seed"] = draw.Seed, ["roster"] = string.Join(' ', draw.Roster), ["minutes"] = game.Minutes,
             ["winner"] = game.AWon is null ? null : game.AWon == game.AIsOrder ? "Order" : "Chaos", ["aIsOrder"] = game.AIsOrder, ["a"] = a, ["b"] = b,
             ["plans"] = root["Plans"]?.DeepClone(), ["trace"] = trace.DeepClone(),
+            ["choices"] = root["Choices"]?.DeepClone(),
         };
         using var file = new System.IO.Compression.GZipStream(File.Create(Path.Combine(Keep!, key + ".json.gz")), System.IO.Compression.CompressionLevel.Optimal);
         file.Write(Encoding.UTF8.GetBytes(kept.ToJsonString(Bare)));
@@ -269,6 +270,8 @@ public sealed class SelfPlay
         using var stop = new CancellationTokenSource();
         using var seats = new SemaphoreSlim(_jobs);
         var waiting = new Queue<Task<(SelfPlayGame, SelfPlayGame)>>();
+        // Some more than the seats need: nobody waits while the oldest pair ends.
+        var room = _jobs + 2;
         async Task<SelfPlayGame> Seat(SelfPlayDraw draw, BotTuning a, BotTuning b, bool aIsOrder)
         {
             await seats.WaitAsync(stop.Token);
@@ -288,8 +291,7 @@ public sealed class SelfPlay
         {
             for (var (index, more) = (from, true); ;)
             {
-                // A pair more than the seats need: nobody waits while the oldest pair ends.
-                while (more && waiting.Count < _jobs / 2 + 1 && (more = next.MoveNext()))
+                while (more && waiting.Count < room && (more = next.MoveNext()))
                     waiting.Enqueue(Pair(SelfPlayDraw.Of(set, _series, index++, _mode.Side), next.Current.A, next.Current.B));
                 if (waiting.Count == 0) yield break;
                 yield return waiting.Dequeue().GetAwaiter().GetResult();
