@@ -83,6 +83,10 @@ public sealed class Generations
     }
 
     /// <summary>Whether a profile stands for robots older than the generation "current".</summary>
-    public bool Older(string profile, int? current) => profile.StartsWith("old", StringComparison.Ordinal) || profile == "fairold"
-        || Regex.Match(profile, @"^gen(-?\d+)-") is { Success: true } m && int.Parse(m.Groups[1].Value) < (current ?? int.MaxValue);
+    public bool Older(string profile, int? current)
+    {
+        if (profile.StartsWith("old", StringComparison.Ordinal) || profile == "fairold") return true;
+        int? number = Regex.Match(profile, @"^gen(-?\d+)-") is { Success: true } m ? int.Parse(m.Groups[1].Value) : _profiles.TryGetValue(profile, out var own) ? own : null;
+        return number < (current ?? int.MaxValue);
+    }
 }
