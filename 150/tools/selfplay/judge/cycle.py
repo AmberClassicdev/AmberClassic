@@ -143,7 +143,8 @@ class Cycle:
     def teach(self):
         here = self.at(f'round-{self.state["round"]:03d}')
         judge, advice, folds = os.path.join(here, 'judge.json'), os.path.join(here, 'advice.json'), str(self.options.folds)
-        self.call([sys.executable, os.path.join(HERE, 'judge.py'), 'train', *self.lessons(), '--format', '2', '--folds', folds, '--out', judge], os.path.join(here, 'judge.txt'))
+        # Without hidden layers: on the 142 draws of the first round that was better on games not seen (by 0.004 to 0.017 of log loss).
+        self.call([sys.executable, os.path.join(HERE, 'judge.py'), 'train', *self.lessons(), '--format', '2', '--hidden', '', '--folds', folds, '--out', judge], os.path.join(here, 'judge.txt'))
         self.call([sys.executable, os.path.join(HERE, 'advise.py'), 'learn', *self.lessons(), '--judge', judge, '--folds', folds, '--out', advice], os.path.join(here, 'advice.txt'))
         with open(advice, encoding='utf-8') as file:
             learned = json.load(file)
