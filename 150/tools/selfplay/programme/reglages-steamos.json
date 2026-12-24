@@ -1,0 +1,20 @@
+{
+  "outil": "outil/Amberline.Tools",
+  "environnement": {
+    "GAME_DATA_ROOT": "jeu/projects/lol_game_client/releases/0.0.0.51",
+    "AMBERLINE_EXEHOST": "exehost/exehost",
+    "AMBERLINE_AUTHORED_SCRIPTS": "scripts"
+  },
+  "machine": 0,
+  "parties_en_meme_temps": 0,
+  "profils": "old.json",
+  "garder": "session",
+  "dossier_travail": "",
+  "place_max_go": 5,
+  "place_libre_min_go": 2,
+  "page": "",
+  "versions": [
+    { "nom": "Refonte", "profil": "hard", "cartes": ["rift"] },
+    { "nom": "Actuels", "profil": "old", "cartes": ["rift"] }
+  ]
+}

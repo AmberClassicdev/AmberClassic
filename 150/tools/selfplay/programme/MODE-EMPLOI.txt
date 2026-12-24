@@ -6,9 +6,10 @@ Pour lancer des parties
 3. Choisis la carte et les deux versions de robots qui s'affrontent (ou garde les valeurs par défaut).
 4. Choisis « Pendant (heures) » ou « Nombre de parties ».
 5. Clique sur Lancer. La première partie finie apparaît après quelques minutes.
+Après une coupure ou un arrêt, « Reprendre la dernière série non terminée » continue là où elle en était.
 
 Pendant que ça tourne
-- La fenêtre montre les parties jouées, le score avec sa marge, la durée moyenne et le temps restant.
+- La fenêtre montre les parties jouées, le score avec sa marge, la durée moyenne, le temps restant, le processeur, la mémoire libre, le disque libre et les parties par heure.
 - « Trop tôt pour conclure » : il faut au moins 12 paires (24 parties), souvent beaucoup plus.
 - « Pas de différence nette » : la marge contient encore 50 %.
 - Tu peux réduire la fenêtre. Ne la ferme pas si tu veux que les parties continuent.

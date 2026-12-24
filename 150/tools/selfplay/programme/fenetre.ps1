@@ -30,7 +30,7 @@ function Set-Awake([bool] $On) {
 $form = New-Object System.Windows.Forms.Form
 $form.Text = 'Parties de robots'
 $form.Font = New-Object System.Drawing.Font('Segoe UI', 10)
-$form.ClientSize = New-Object System.Drawing.Size(620, 520)
+$form.ClientSize = New-Object System.Drawing.Size(620, 620)
 $form.FormBorderStyle = 'FixedSingle'; $form.MaximizeBox = $false; $form.StartPosition = 'CenterScreen'
 $form.AutoScaleDimensions = New-Object System.Drawing.SizeF(96, 96); $form.AutoScaleMode = 'Dpi'
 
@@ -65,14 +65,15 @@ $byCount = Add-Control RadioButton 16 162 190 28 'Nombre de parties'
 $count = Add-Number 216 162 2 100000 32 0
 $null = Add-Control Label 16 201 190 24 'Parties en même temps'
 $cores = [Environment]::ProcessorCount
-$jobsDefault = if ($settings.parties_en_meme_temps) { [int] $settings.parties_en_meme_temps } else { [math]::Max(1, $cores - 6) }
-$jobs = Add-Number 216 198 1 $cores ([math]::Min($cores, $jobsDefault)) 0
+$jobs = Add-Number 216 198 1 $cores (Get-DefaultJobs $settings) 0
 
 $start = Add-Control Button 16 240 190 36 'Lancer'
 $stop = Add-Control Button 216 240 190 36 'Arrêter'
 $send = Add-Control Button 414 240 190 36 'Préparer l''envoi'
 $stop.Enabled = $false
-$state = Add-Control TextBox 16 292 588 212 ''
+$resume = Add-Control Button 16 282 588 32 'Reprendre la dernière série non terminée'
+$resume.Enabled = [bool] (Get-Unfinished $Root)
+$state = Add-Control TextBox 16 322 588 282 ''
 $state.Multiline = $true; $state.ReadOnly = $true; $state.ScrollBars = 'Vertical'
 $state.Text = 'Prêt. Choisis puis clique sur Lancer.'
 
@@ -80,41 +81,28 @@ $script:session = $null
 $script:checked = [datetime]::MinValue
 $choices = $modeList, $listA, $listB, $byTime, $hours, $byCount, $count, $jobs
 
-function Format-Time([timespan] $Span) { '{0} h {1:00} min' -f [int][math]::Floor($Span.TotalHours), $Span.Minutes }
-
 function Update-State([string] $Ending) {
     $s = $script:session
     $summary = Get-Summary (Read-Games $s.Journal) $s.NameA $s.NameB
-    $lines = @(Format-Score $summary $s.NameA $s.NameB)
-    $spent = (Get-Date) - $s.Started
-    $lines += "Temps écoulé : $(Format-Time $spent)"
-    if (-not $Ending) {
-        if ($s.Games -eq 0) {
-            $left = [timespan]::FromMinutes($s.Minutes) - $spent
-            if ($left.Ticks -lt 0) { $left = [timespan]::Zero }
-            $lines += "Temps restant : $(Format-Time $left)"
-        }
-        else {
-            $done = $summary.Played + $summary.Crashed
-            $lines += "Parties prévues : $($s.Games)"
-            $lines += if ($done -gt 0) { "Temps restant (estimation) : $(Format-Time ([timespan]::FromSeconds($spent.TotalSeconds / $done * [math]::Max(0, $s.Games - $done))))" }
-                      else { 'Temps restant : connu après la première partie finie' }
-        }
-    }
+    $lines = @(Format-Score $summary $s.NameA $s.NameB) + @(Format-Left $s $summary)
+    if (-not $Ending) { $lines += @(Format-Machine $s $summary) }
     $head = if ($Ending) { $Ending } else { "En cours : $($s.NameA) contre $($s.NameB)" }
     $state.Text = (@($head, '') + $lines) -join "`r`n"
     [IO.File]::WriteAllText((Join-Path $s.Folder 'resume.txt'), ((@("$($s.NameA) contre $($s.NameB), mode $($s.Mode)") + $lines) -join "`r`n"))
 }
 
-function Complete-Session([string] $Why) {
+# -Done: the session reached its end and is not offered to be taken up again.
+function Complete-Session([string] $Why, [switch] $Done) {
     $timer.Stop()
     Stop-Session $script:session
+    Save-Choice $script:session -Done:$Done
     Update-State $Why
     Clear-SessionTemp $script:session
     Set-Awake $false
     $script:session = $null
     foreach ($c in $choices) { $c.Enabled = $true }
     $start.Enabled = $true; $send.Enabled = $true; $stop.Enabled = $false
+    $resume.Enabled = [bool] (Get-Unfinished $Root)
 }
 
 $timer = New-Object System.Windows.Forms.Timer
@@ -123,17 +111,18 @@ $timer.add_Tick({
     try {
         $s = $script:session
         if ($s.Process.HasExited) {
-            if ($s.Process.ExitCode -eq 0) { Complete-Session 'Terminé.' }
+            if ($s.Process.ExitCode -eq 0) { Complete-Session 'Terminé.' -Done }
             else {
                 $errors = @(Get-Content -LiteralPath (Join-Path $s.Folder 'erreurs.txt') -Tail 3 -ErrorAction SilentlyContinue) -join ' '
                 Complete-Session "L'outil s'est arrêté sur une erreur (code $($s.Process.ExitCode)) : $errors"
             }
             return
         }
-        if ($s.Games -eq 0 -and ((Get-Date) - $s.Started).TotalMinutes -ge $s.Minutes) { Complete-Session 'Temps écoulé. Les parties non finies ne sont pas comptées.'; return }
+        if (Test-TimeOver $s) { Complete-Session 'Temps écoulé. Les parties non finies ne sont pas comptées.' -Done; return }
         if (((Get-Date) - $script:checked).TotalSeconds -ge 60) {
             $script:checked = Get-Date
-            $problem = Get-SpaceProblem $work
+            $problem = Get-SpaceProblem $work $settings
+            Save-Choice $s
             if ($problem) { Complete-Session "Arrêt : $problem."; return }
         }
         Update-State ''
@@ -142,37 +131,50 @@ $timer.add_Tick({
     catch { $state.Text = "Erreur d'affichage, les parties continuent : $($_.Exception.Message)" }
 })
 
-$start.add_Click({
+function Start-Run([int] $A, [int] $B, [string] $Mode, [int] $Games, [double] $Minutes, [int] $Jobs, [string] $Folder) {
     try {
-        if ($listA.SelectedIndex -eq $listB.SelectedIndex) { $null = Show-Message 'Choisis deux versions différentes.' 'OK' 'Warning'; return }
+        if ($A -eq $B) { $null = Show-Message 'Choisis deux versions différentes.' 'OK' 'Warning'; return }
         # "cartes" on a version: the maps where it differs from the others.
-        foreach ($v in $versions[$listA.SelectedIndex], $versions[$listB.SelectedIndex]) {
-            if ($v.cartes -and $Modes[[string] $modeList.SelectedItem] -notin @($v.cartes)) {
+        foreach ($v in $versions[$A], $versions[$B]) {
+            if ($v.cartes -and $Mode -notin @($v.cartes)) {
                 $only = @($Modes.Keys | Where-Object { $Modes[$_] -in @($v.cartes) }) -join ', '
                 $null = Show-Message "La version « $($v.nom) » ne change rien sur cette carte. Choisis : $only." 'OK' 'Warning'; return
             }
         }
-        $problem = Get-SpaceProblem $work
+        $problem = Get-SpaceProblem $work $settings
         if ($problem) { $null = Show-Message "Impossible de lancer : $problem." 'OK' 'Warning'; return }
         if ((Test-LoopRunning $work) -and (Show-Message 'La boucle de nuit de Claude tourne en ce moment. Lancer quand même va la ralentir un peu, et toi aussi. Continuer ?' 'YesNo' 'Warning') -ne 'Yes') { return }
-        $games = if ($byCount.Checked) { [int] $count.Value } else { 0 }
-        $script:session = Start-Session $Root $settings $versions[$listA.SelectedIndex] $versions[$listB.SelectedIndex] $Modes[[string] $modeList.SelectedItem] $games ([double] $hours.Value * 60) ([int] $jobs.Value)
+        $script:session = Start-Session $Root $settings $versions[$A] $versions[$B] $Mode $Games $Minutes $Jobs $Folder
         $timer.Start()
         Set-Awake $true
         foreach ($c in $choices) { $c.Enabled = $false }
-        $start.Enabled = $false; $send.Enabled = $false; $stop.Enabled = $true
+        $start.Enabled = $false; $send.Enabled = $false; $resume.Enabled = $false; $stop.Enabled = $true
         $state.Text = 'Démarrage... La première partie finie apparaît après quelques minutes.'
     }
     catch { $null = Show-Message "Le lancement a échoué : $($_.Exception.Message)" 'OK' 'Error' }
+}
+
+$start.add_Click({
+    $games = if ($byCount.Checked) { [int] $count.Value } else { 0 }
+    Start-Run $listA.SelectedIndex $listB.SelectedIndex $Modes[[string] $modeList.SelectedItem] $games ([double] $hours.Value * 60) ([int] $jobs.Value) ''
+})
+
+$resume.add_Click({
+    $old = Get-Unfinished $Root
+    if (-not $old) { return }
+    $names = @($versions | ForEach-Object nom)
+    $a = [array]::IndexOf($names, [string] $old.a); $b = [array]::IndexOf($names, [string] $old.b)
+    if ($a -lt 0 -or $b -lt 0) { $null = Show-Message 'Les versions de cette série ne sont plus dans reglages.json.' 'OK' 'Warning'; return }
+    Start-Run $a $b $old.mode ([int] $old.parties) ([double] $old.minutes) ([int] $old.en_meme_temps) $old.dossier
 })
 
 $stop.add_Click({ try { Complete-Session 'Arrêté à ta demande. Les parties finies sont gardées.' } catch { $null = Show-Message "$($_.Exception.Message)" 'OK' 'Error' } })
 
 $send.add_Click({
     try {
-        $zip = New-SendZip $Root
+        $zip = New-SendZip $Root $settings.machine
         if (-not $zip) { $null = Show-Message 'Aucun nouveau résultat à envoyer.'; return }
-        $state.Text = "Fichier prêt :`r`n$zip`r`n`r`nGlisse-le dans la page du projet."
+        $state.Text = "Fichier prêt ($([math]::Ceiling((Get-Item -LiteralPath $zip).Length / 1MB)) Mo) :`r`n$zip`r`n`r`nGlisse-le dans la page du projet."
         Start-Process explorer.exe "/select,`"$zip`""
         if ($settings.page -and $settings.page.StartsWith('https://')) { Start-Process $settings.page }
     }
