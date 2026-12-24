@@ -166,6 +166,11 @@ public sealed record BotTuning
     /// built-in names, Summoner's Rift only (tools/selfplay/old.json, "gen1"). Never for a player's match.
     /// </summary>
     public bool Gen1 { get; init; }
+    /// <summary>
+    /// 1.0.0.150 (24 December 2026): a crowd of minions, which the team's judgement of a fight counts like a turret (TeamMind.Swarm), pierces no armor, as
+    /// in the game; only turrets do. Off: it pierces the turrets' share. Being measured.
+    /// </summary>
+    public bool WholeSwarm { get; init; }
     /// <summary>1.0.0.150 (23 December 2026): the same for a team of three on the Twisted Treeline, where it has its own numbers (TeamMind.Treeline.cs).</summary>
     public bool TreelineWins { get; init; } = true;
     /// <summary>

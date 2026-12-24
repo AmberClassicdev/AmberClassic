@@ -302,7 +302,7 @@ public sealed partial class TeamMind
             balance += (side ? 1.0 : -1.0) * near.Sum(m => m.AttackDamage * (m.AttackPeriod > 0.05 ? 1.0 / m.AttackPeriod : 0.6));
         }
         // A wave of six is in every fight of a lane.
-        return most < 7 ? null : new Fighter { Turret = true, Whole = _tuning.Gen1, Health = 1e9, Physical = 0.33 * balance, Weight = 1.0 };
+        return most < 7 ? null : new Fighter { Turret = true, Whole = _tuning.Gen1 || _tuning.WholeSwarm, Health = 1e9, Physical = 0.33 * balance, Weight = 1.0 };
     }
 
     /// <summary>The hero they all strike: the soonest dead under those who reach it, a carry before a tank; kept unless another is clearly better.</summary>
