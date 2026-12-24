@@ -88,6 +88,12 @@ public sealed record BotTuning
     public double Adapt { get; init; } = 1.0;
     /// <summary>With <see cref="Rework"/>, the team holds the aim it has chosen (TeamMind.Aim.cs); false: it weighs all of them again each second.</summary>
     public bool HoldsAim { get; init; } = true;
+    /// <summary>
+    /// Seconds something else has to look better, second after second, before the team turns from its aim to it; 0: it does not turn while the aim can be had.
+    /// Held so, the reworked bots killed more, died less and still lost 81 games of 125 (24 December 2026): they stood at an outer turret, or went for Dragon,
+    /// while the other team, which weighed all of it again, took an inhibitor.
+    /// </summary>
+    [Tunable(1.0, 8.0)] public double AimPatience { get; init; } = 3.0;
     /// <summary>The team leaves its aim when the fight there looks worse than this for a few seconds, in heroes' worth.</summary>
     [Tunable(-1.2, 0.0)] public double AimGiveUp { get; init; } = -0.4;
     /// <summary>NOT RETAIL (Amber Classic): the bots' team chat calls, "en" (default, owner 17 December 2026), "fr" or "off".</summary>

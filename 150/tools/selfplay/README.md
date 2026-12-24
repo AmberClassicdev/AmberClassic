@@ -32,7 +32,7 @@ without what the Rift adds). The fair play part does not check gold or paths. `-
 going to win.
 
 `look.ps1` reads the kept games of a series and says where the two sides differ. `ablations.json` holds the reworked bots with one part taken out each (the
-team's held aim, a person's attention, styles, all three), to play against `old` with the same seeds.
+team's held aim, a person's attention, styles, all three; `first` never turns from its aim), to play against `old` with the same seeds.
 
 `loop.ps1` plays a list of series unattended on a Windows machine, in one folder; its header says how.
 
