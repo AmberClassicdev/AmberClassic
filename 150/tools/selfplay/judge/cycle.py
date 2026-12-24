@@ -115,7 +115,11 @@ class Cycle:
 
     def profiles(self, new=None):
         """The settings the sides of this round play with."""
-        plain = json.loads(self.options.profile)
+        plain = self.options.profile
+        if not plain.lstrip().startswith('{'):
+            with open(plain, encoding='utf-8-sig') as file:
+                plain = file.read()
+        plain = json.loads(plain)
         best = {**plain, **({'Advice': self.state['best']} if self.state['best'] else {})}
         sides = {'start': plain, 'best': best, 'learn': {**best, **json.loads(self.options.lots)}}
         if new:
@@ -137,17 +141,18 @@ class Cycle:
     def lessons(self):
         """The folders learned from: this round's and the few before it."""
         r = self.state['round']
-        folders = [self.at(f'round-{i:03d}', 'games') for i in range(max(1, r - self.options.memory + 1), r + 1)]
+        folders = [self.at(f'round-{i:03d}', 'games') for i in range(max(1, self.options.since, r - self.options.memory + 1), r + 1)]
         return [f for f in folders if os.path.isdir(f)]
 
     def teach(self):
         here = self.at(f'round-{self.state["round"]:03d}')
-        judge, advice = os.path.join(here, 'judge.json'), os.path.join(here, 'advice.json')
-        self.call([sys.executable, os.path.join(HERE, 'judge.py'), 'train', *self.lessons(), '--format', '2', '--out', judge], os.path.join(here, 'judge.txt'))
-        self.call([sys.executable, os.path.join(HERE, 'advise.py'), 'learn', *self.lessons(), '--judge', judge, '--out', advice], os.path.join(here, 'advice.txt'))
+        judge, advice, folds = os.path.join(here, 'judge.json'), os.path.join(here, 'advice.json'), str(self.options.folds)
+        # Without hidden layers: on the 142 draws of the first round that was better on games not seen (by 0.004 to 0.017 of log loss).
+        self.call([sys.executable, os.path.join(HERE, 'judge.py'), 'train', *self.lessons(), '--format', '2', '--hidden', '', '--folds', folds, '--out', judge], os.path.join(here, 'judge.txt'))
+        self.call([sys.executable, os.path.join(HERE, 'advise.py'), 'learn', *self.lessons(), '--judge', judge, '--folds', folds, '--out', advice], os.path.join(here, 'advice.txt'))
         with open(advice, encoding='utf-8') as file:
             learned = json.load(file)
-        return {'advice': advice, 'proven': learned['proven'], 'decisions': learned['decisions'], 'gain': learned['measured_on_unseen_draws']['the judge']}
+        return {'advice': advice, 'promising': learned['promising'], 'decisions': learned['decisions'], 'gain': learned['measured_on_unseen_draws']['the judge']}
 
     def meet(self, name, a, b, series, most):
         """A against B on new draws, until one is ruled out or `most` pairs are played. Returns the tool's word and its line of figures."""
@@ -183,14 +188,14 @@ class Cycle:
             found = self.step(f'learned-{part}', self.teach)
             low, high = 100 * found['gain'][1], 100 * found['gain'][2]
             self.say(f'round {r}: {games} games, {found["decisions"]} decisions open to a lot; on draws never seen the new advice gains {100 * found["gain"][0]:+.2f} points a decision ({low:+.2f} to {high:+.2f})')
-            if found['proven'] or part + 1 >= self.options.parts:
+            if found['promising'] or part + 1 >= self.options.parts:
                 break
             part += 1
         kept, (best, number) = False, self.names()
         new = f'candidate for Gen {number}'
         verdict = figures = control = None
-        if not found['proven']:
-            self.say(f'round {r}: nothing proven in {games} games, no duel; {best} stays the best')
+        if not found['promising']:
+            self.say(f'round {r}: nothing promising in {games} games, no duel; {best} stays the best')
         else:
             steps['advice'] = found['advice']
             verdict, figures = self.step('duel', lambda: self.meet('duel', 'new', 'best', 200000, self.options.most))
@@ -255,12 +260,14 @@ def main():
     one.add_argument('--tool', required=True)
     one.add_argument('--jobs', type=int, default=max(1, (os.cpu_count() or 2) - 2))
     one.add_argument('--games', type=int, default=150, help='games played before each lesson')
-    one.add_argument('--parts', type=int, default=4, help='how often more games are played in one round while nothing is proven')
+    one.add_argument('--parts', type=int, default=4, help='how often more games are played in one round while nothing is promising')
+    one.add_argument('--folds', type=int, default=5, help='parts the draws are split in, each judged by what the others taught; fewer only for a trial of some twenty games')
     one.add_argument('--memory', type=int, default=4, help='rounds whose games are learned from')
+    one.add_argument('--since', type=int, default=1, help='learn from no round before this one: the bots carry out their decisions differently since')
     one.add_argument('--most', type=int, default=400, help='pairs of games at most in a duel')
     one.add_argument('--edge', type=float, default=0.1, help='the difference of score a duel looks for (0.1: about 55 games won in 100)')
-    one.add_argument('--profile', default='{"base":"hard"}', help='the bots of the start')
-    one.add_argument('--start', default='Gen 4', help='their name')
+    one.add_argument('--profile', default='{"base":"hard","FairEyes":true,"DodgeReaction":0.2}', help='the bots of the start, or a file that holds their settings: those before the rework, told only what a player knows (Gen 4 lost to them, 107 to 142)')
+    one.add_argument('--start', default='fair old bots', help='their name')
     one.add_argument('--next', type=int, default=5, help='the number the first version kept will have')
     one.add_argument('--lots', default='{"Lots":0.6}', help='what makes them draw lots')
     one.add_argument('--rounds', type=int, help='stop after this round')
@@ -270,7 +277,7 @@ def main():
     one.set_defaults(do=lambda args: sys.exit(Cycle(args.folder, args).run()))
     one = commands.add_parser('tell')
     one.add_argument('folder')
-    one.add_argument('--start', default='Gen 4')
+    one.add_argument('--start', default='fair old bots')
     one.add_argument('--next', type=int, default=5)
     one.set_defaults(do=lambda args: Cycle(args.folder, args).tell())
     args = parser.parse_args()

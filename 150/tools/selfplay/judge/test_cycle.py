@@ -3,7 +3,7 @@
 import argparse, os, sys, tempfile
 import cycle
 
-OPTIONS = argparse.Namespace(games=10, parts=3, memory=2, most=50, edge=0.1, profile='{"base":"hard"}', lots='{"Lots":0.3}', rounds=None, one=False, start='Gen 4', next=5, free=0.0, pause=0.0, jobs=1, tool='none')
+OPTIONS = argparse.Namespace(games=10, parts=3, memory=2, since=1, most=50, edge=0.1, profile='{"base":"hard"}', lots='{"Lots":0.3}', rounds=None, one=False, start='Gen 4', next=5, free=0.0, pause=0.0, jobs=1, tool='none')
 
 
 class Made(cycle.Cycle):
@@ -21,11 +21,11 @@ class Made(cycle.Cycle):
         return 10 * (part + 1)
 
     def teach(self):
-        proven = self.lessons_.pop(0)
+        promising = self.lessons_.pop(0)
         advice = self.at(f'advice-{self.state["round"]}')
         with open(advice, 'w') as file:
             file.write(advice)
-        return {'advice': advice, 'proven': proven, 'decisions': 100, 'gain': [0.01, 0.001 if proven else -0.01, 0.02]}
+        return {'advice': advice, 'promising': promising, 'decisions': 100, 'gain': [0.01, 0.001 if promising else -0.01, 0.02]}
 
     def meet(self, name, a, b, series, most):
         self.did.append(f'{name} {a}-{b}')
@@ -42,14 +42,14 @@ def main():
     with tempfile.TemporaryDirectory() as root:
         new = lambda name, *rest, **more: Made(os.path.join(root, name), *rest, **more)
         c = new('a', [True], [cycle.BETTER]); c.run()
-        good &= check('a proven advice that wins its duel becomes the best', c.state['best'] == c.at('gen-5.json') and c.did == ['play 0', 'duel new-best'])
+        good &= check('a promising advice that wins its duel becomes the best', c.state['best'] == c.at('gen-5.json') and c.did == ['play 0', 'duel new-best'])
         for word in (cycle.WORSE, cycle.UNCLEAR):
             c = new('b' + word[-3:], [True], [word]); c.run()
             good &= check(f'one that does not win ({word}) is not kept', c.state['best'] is None)
         c = new('c', [False, False, True], [cycle.BETTER]); c.run()
-        good &= check('nothing proven: more games first', c.did == ['play 0', 'play 1', 'play 2', 'duel new-best'] and c.state['best'] == c.at('gen-5.json'))
+        good &= check('nothing promising: more games first', c.did == ['play 0', 'play 1', 'play 2', 'duel new-best'] and c.state['best'] == c.at('gen-5.json'))
         c = new('d', [False] * 3, []); c.run()
-        good &= check('never proven: no duel, the best stays', c.did == ['play 0', 'play 1', 'play 2'] and c.state['best'] is None)
+        good &= check('never promising: no duel, the best stays', c.did == ['play 0', 'play 1', 'play 2'] and c.state['best'] is None)
         c = new('e', [True, True], [cycle.BETTER, cycle.BETTER], [cycle.WORSE], rounds=2); c.run()
         good &= check('a second best that is behind the bots of the start is taken back', c.state['best'] == c.at('gen-5.json') and c.did[-1] == 'control new-start')
         c = new('f', [True], [cycle.BETTER], fail=[True, False]); c.run()
@@ -65,6 +65,14 @@ def main():
         c = new('l', [True] * 3, [cycle.BETTER, cycle.WORSE, cycle.BETTER], [cycle.BETTER], rounds=3); c.run(); c.tell()
         good &= check('only what is kept takes a number', [h['name'] for h in c.state['history']] == ['Gen 5', 'candidate for Gen 6', 'Gen 6'] and c.state['name'] == 'Gen 6'
                       and open(c.state['best']).read().endswith('advice-3') and open(c.at('gen-5.json')).read().endswith('advice-1'))
+        c = new('m', [], []); c.state['round'] = 3
+        for r in (1, 2, 3):
+            os.makedirs(c.at(f'round-{r:03d}', 'games'))
+        with open(c.at('bots.json'), 'w') as file:
+            file.write('{"base":"easy"}')
+        c.options = argparse.Namespace(**{**vars(OPTIONS), 'memory': 4, 'since': 2, 'profile': c.at('bots.json')})
+        good &= check('settings out of a file, and no lesson from before a change of the bots', [f.split(os.sep)[-2] for f in c.lessons()] == ['round-002', 'round-003']
+                      and '"base": "easy"' in open(c.profiles()).read())
         c = new('i', [True] * 4, [cycle.UNCLEAR] * 4, rounds=4); c.run()
         left = [r for r in range(1, 5) if os.path.isdir(c.at(f'round-{r:03d}', 'games'))]
         good &= check('games too old to learn from are cleared, the last are kept', left == [3, 4])
