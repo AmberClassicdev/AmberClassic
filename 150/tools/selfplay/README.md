@@ -18,7 +18,9 @@ Two versions of the bots' settings (`BotTuning`) play complete headless matches 
 - The server's scripts are copied at the start of a run, so the checkout may move on while it plays.
 - Quote the last two lines only. The pairs printed before them are partial.
 
-The same seed does not give the same match in two builds, or with and without a tuning file, even when no setting differs: the order of some collections follows the runtime's object hash codes, and one extra object created at the start changes it. Compare series, never one match.
+The same seed does not give the same match in two builds, or with and without a tuning file, even when no setting differs: a bot decides whether it dodges a shot by the shot's id, and while the caster winds up that id is a runtime object hash code (`BrainSeats.Observe`), so one more or one fewer object hashed before it changes the dodge. Compare series, never one match.
+
+A change that must not alter the game (speed, for example) can still be proved: keep the objects hashed on the match's thread the same, and play the same seeds with `match` on both builds. `bots-report.json`, `bot-report.csv`, `minion-fates.csv` and `structure-damage.csv` must be byte for byte the same.
 
 It compares settings, not builds: both sides run the same code. To compare new logic with old, keep the old behind a setting, as `TeamMind` does.
 

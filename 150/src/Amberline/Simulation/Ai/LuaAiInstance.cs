@@ -131,10 +131,11 @@ public sealed partial class LuaAiInstance
         // First the clocks: a timer ResetAndStartTimer started counts its own interval, and this
         // step's dt is what it runs. A lazy InitTimer arm has no counter and stays on the
         // Deadline grid below.
-        foreach (var timer in _timers.ToArray())
+        foreach (var timer in _timers)
         {
             if (!timer.Stopped && timer.Elapsed is { } counted) timer.Elapsed = counted + dt;
         }
+        if (_timers.Count == 0) return;
         foreach (var timer in _timers.ToArray())
         {
             if (timer.Stopped) continue;
