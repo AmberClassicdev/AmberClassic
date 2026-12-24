@@ -278,6 +278,8 @@ public sealed class SelfPlay
         async Task<(SelfPlayGame, SelfPlayGame)> Pair(SelfPlayDraw draw, BotTuning a, BotTuning b)
         {
             var first = Seat(draw, a, b, true);
+            // Settings against themselves: the sides changed, it is the same game, second by second.
+            if (Plain(a, "").ToJsonString() == Plain(b, "").ToJsonString()) return (await first, Turned(await first));
             var second = Seat(draw, a, b, false);
             return (await first, await second);
         }
