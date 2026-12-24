@@ -12,6 +12,9 @@ A round:
     4. duel     bots with the new advice against the best, on new draws, until one is ruled out. Only a new version that wins becomes the best.
     5. control  a new best also meets the bots of the very start, on new draws: small gains that were luck would show here. Behind them, it is taken back.
 
+Each version kept has the next generation's number (Gen 5, Gen 6...) and its advice in gen-<number>.json; one that has not won yet, or did not, is only a
+candidate for that number.
+
 Everything is under <folder>; a file named `stop` there ends it, and running it again goes on where it was (finished games are not played twice). It installs
 nothing. The game's data come from the environment, as for the tool itself (GAME_DATA_ROOT, AMBERLINE_EXEHOST, AMBERLINE_AUTHORED_SCRIPTS).
 """
@@ -29,9 +32,9 @@ class Cycle:
     def __init__(self, folder, options):
         self.folder, self.options = os.path.abspath(folder), options
         os.makedirs(self.folder, exist_ok=True)
-        self.file = self.at('state.json')
+        self.file, self.clock = self.at('state.json'), time.time()
         # The rounds done, the round at hand with its steps so far, and the best advice (None: the bots as they were given).
-        self.state = {'best': None, 'round': 1, 'steps': {}, 'history': []}
+        self.state = {'best': None, 'name': None, 'round': 1, 'steps': {}, 'history': []}
         if os.path.exists(self.file):
             with open(self.file, encoding='utf-8') as file:
                 self.state = json.load(file)
@@ -45,11 +48,23 @@ class Cycle:
             json.dump(self.state, file, indent=1)
         os.replace(self.file + '.new', self.file)
 
+    def beat(self):
+        """The time spent on the round, told as it goes: a loop that is killed must not forget it."""
+        now, steps = time.time(), self.state['steps']
+        steps['hours'] = steps.get('hours', 0.0) + (now - self.clock) / 3600.0
+        self.clock = now
+        self.save()
+
     def say(self, line):
         line = f'{time.strftime("%Y-%m-%d %H:%M:%S")} {line}'
         print(line, flush=True)
         with open(self.at('log.txt'), 'a', encoding='utf-8') as file:
             file.write(line + '\n')
+
+    def names(self):
+        """The best bots' name, and the number a new version would get."""
+        name = self.state['name'] or self.options.start
+        return name, int(name.split()[1]) + 1 if self.state['name'] else self.options.next
 
     # ---- The outside: the tool and the two learners ----
 
@@ -65,6 +80,8 @@ class Cycle:
                         break
                     except subprocess.TimeoutExpired:
                         self.may_go_on()
+                        if time.time() - self.clock > 60.0:
+                            self.beat()
             except BaseException:
                 self.end(child)
                 raise
@@ -152,10 +169,9 @@ class Cycle:
         steps = self.state['steps']
         if name not in steps:
             self.may_go_on()
-            began = time.time()
+            self.clock = time.time()
             steps[name] = do()
-            steps['hours'] = round(steps.get('hours', 0.0) + (time.time() - began) / 3600.0, 3)
-            self.save()
+            self.beat()
         return steps[name]
 
     def round(self):
@@ -170,23 +186,28 @@ class Cycle:
             if found['proven'] or part + 1 >= self.options.parts:
                 break
             part += 1
-        kept = False
+        kept, (best, number) = False, self.names()
+        new = f'candidate for Gen {number}'
         verdict = figures = control = None
         if not found['proven']:
-            self.say(f'round {r}: nothing proven in {games} games, no duel; the best stays')
+            self.say(f'round {r}: nothing proven in {games} games, no duel; {best} stays the best')
         else:
             steps['advice'] = found['advice']
             verdict, figures = self.step('duel', lambda: self.meet('duel', 'new', 'best', 200000, self.options.most))
-            self.say(f'round {r}: new against best: {verdict}. {figures}')
+            self.say(f'round {r}: {new} (A) against {best}: {verdict}. {figures}')
             kept = verdict == BETTER
             if kept and self.state['best']:
                 control = self.step('control', lambda: self.meet('control', 'new', 'start', 300000, self.options.most))
-                self.say(f'round {r}: new against the bots of the start: {control[0]}. {control[1]}')
+                self.say(f'round {r}: {new} (A) against {self.options.start}, the start: {control[0]}. {control[1]}')
                 kept = control[0] != WORSE
         if kept:
-            self.state['best'] = steps['advice']
-            self.say(f'round {r}: the new advice is the best now')
-        self.state['history'].append({'round': r, 'games': games, 'decisions': found['decisions'], 'gain': found['gain'], 'duel': verdict, 'figures': figures, 'control': control, 'kept': kept, 'hours': steps['hours']})
+            # Under its own name, out of reach of whatever clears the rounds.
+            self.state['best'], self.state['name'] = self.at(f'gen-{number}.json'), f'Gen {number}'
+            shutil.copyfile(steps['advice'], self.state['best'])
+            self.say(f'round {r}: kept. This is Gen {number}, the best now')
+        elif verdict:
+            self.say(f'round {r}: the {new} is not kept; {best} stays the best')
+        self.state['history'].append({'round': r, 'games': games, 'decisions': found['decisions'], 'gain': found['gain'], 'duel': verdict, 'figures': figures, 'control': control, 'kept': kept, 'name': f'Gen {number}' if kept else new, 'hours': round(steps['hours'], 3)})
         self.state['round'], self.state['steps'] = r + 1, {}
         self.save()
         self.tidy()
@@ -198,10 +219,10 @@ class Cycle:
             shutil.rmtree(self.at(f'round-{old:03d}', 'games'), ignore_errors=True)
 
     def run(self):
-        failed = 0
-        self.say(f'start: round {self.state["round"]}, best advice {self.state["best"] or "none yet"}')
+        failed, last = 0, self.state['round'] if self.options.one else self.options.rounds
+        self.say(f'start: round {self.state["round"]}, the best is {self.names()[0]}')
         try:
-            while self.options.rounds is None or self.state['round'] <= self.options.rounds:
+            while last is None or self.state['round'] <= last:
                 try:
                     self.round()
                     failed = 0
@@ -212,15 +233,18 @@ class Cycle:
                         raise Stopped('three errors in a row')
                     time.sleep(self.options.pause)
             self.say('stop: the rounds asked for are done')
+            return 0
         except Stopped as why:
             self.say(f'stop: {why}')
         except KeyboardInterrupt:
             self.say('stop: interrupted')
+        # Whoever started it must not take this for the work done and start it again at once.
+        return 3
 
     def tell(self):
         for h in self.state['history']:
-            print(f'round {h["round"]}: {h["games"]} games, {h["decisions"]} decisions, {h["hours"]:.1f} h; advice {100 * h["gain"][0]:+.2f} points; duel: {h["duel"] or "none"}; {"KEPT" if h["kept"] else "not kept"}')
-        print(f'at round {self.state["round"]}; best: {self.state["best"] or "the bots of the start"}')
+            print(f'round {h["round"]}: {h["games"]} games, {h["decisions"]} decisions, {h["hours"]:.1f} h; advice {100 * h["gain"][0]:+.2f} points; duel: {h["duel"] or "none"}; {h["name"]}{"" if h["kept"] else ", not kept"}')
+        print(f'at round {self.state["round"]}; best: {self.names()[0]}')
 
 
 def main():
@@ -236,13 +260,18 @@ def main():
     one.add_argument('--most', type=int, default=400, help='pairs of games at most in a duel')
     one.add_argument('--edge', type=float, default=0.1, help='the difference of score a duel looks for (0.1: about 55 games won in 100)')
     one.add_argument('--profile', default='{"base":"hard"}', help='the bots of the start')
+    one.add_argument('--start', default='Gen 4', help='their name')
+    one.add_argument('--next', type=int, default=5, help='the number the first version kept will have')
     one.add_argument('--lots', default='{"Lots":0.3}', help='what makes them draw lots')
     one.add_argument('--rounds', type=int, help='stop after this round')
+    one.add_argument('--one', action='store_true', help='stop when the round at hand is done, so that loop.ps1 can play what else waits')
     one.add_argument('--free', type=float, default=15.0, help='GB to leave free on the disk')
     one.add_argument('--pause', type=float, default=30.0, help='seconds after an error')
-    one.set_defaults(do=lambda args: Cycle(args.folder, args).run())
+    one.set_defaults(do=lambda args: sys.exit(Cycle(args.folder, args).run()))
     one = commands.add_parser('tell')
     one.add_argument('folder')
+    one.add_argument('--start', default='Gen 4')
+    one.add_argument('--next', type=int, default=5)
     one.set_defaults(do=lambda args: Cycle(args.folder, args).tell())
     args = parser.parse_args()
     args.do(args)
