@@ -158,6 +158,49 @@ public static class Map10VilemawChecks
         TestAssert.Equal(0, lair.Failures.Count, "no script failure: " + string.Join("; ", lair.Failures));
     }
 
+    // Riot's other fight (LoLReplay 1.0.0.152 ee246c03, 13:39.5): a Smash_3 at Xin Zhao, 333 from Vilemaw's centre and 82 degrees to its right; when
+    // the first slam fell, he and Lee Sin were about 105 from the centre, more than 300 from the slam's point, and each took 15 stacks. A champion
+    // off the line is missed.
+    [Check("map10.vilemaw-smash-strikes-the-whole-line-from-its-body", Serial = true, TimeoutSeconds = 300)]
+    public static void SmashStrikesTheWholeLineFromItsBody()
+    {
+        using var lair = Lair.Open();
+        var (vilemaw, hero, other) = (lair.Vilemaw, lair.Order, lair.Chaos);
+        other.Team = hero.Team;
+        foreach (var beside in new[] { false, true })
+        {
+            lair.Place(hero, -82.0, 333.0);
+            lair.Place(other, -90.0, 900.0);
+            lair.Wake(hero);
+            var timeline = lair.RunUntil(20.0, () => Has(vilemaw, "TT_SpiderbossSmashSequence"));
+            TestAssert.True(Has(vilemaw, "TT_SpiderbossSmashSequence"), "a Smash begins; " + timeline);
+            lair.RunUntil(1.1, () => false);
+            var before = Stacks(hero);
+            var health = hero.Health;
+            if (!beside)
+            {
+                lair.Place(hero, -16.0, 103.0);
+                lair.Place(other, -5.0, 106.0);
+            }
+            timeline = lair.RunUntil(0.5, () => Stacks(hero) > before);
+            if (beside)
+            {
+                TestAssert.True(Stacks(hero) <= before && hero.Health >= health - 1e-6, "a champion beside the line is missed; " + timeline);
+                continue;
+            }
+            TestAssert.Equal(before + 15, Stacks(hero), "the slam strikes the champion against Vilemaw's body; " + timeline);
+            TestAssert.Equal(15, Stacks(other), "and the one next to him; " + timeline);
+            TestAssert.True(hero.Health < health, "with damage");
+            lair.RunUntil(0.6, () => false);
+            TestAssert.Equal(before + 15, Stacks(hero), "the two other slams only show their ground hit");
+            // Out of the series: the two Smashes left, then a pair and the cooldown.
+            lair.Place(hero, 0.0, 3000.0);
+            lair.Place(other, 0.0, 3200.0);
+            lair.RunUntil(5.0, () => false);
+        }
+        TestAssert.Equal(0, lair.Failures.Count, "no script failure: " + string.Join("; ", lair.Failures));
+    }
+
     // Riot's server replicated Vilemaw's action state as 0x0A from its spawn (OnReplication 0xC1, LoLReplay 1.0.0.151 spectators 0b45a6be, 8c52f4f3
     // and 6204835c): it can cast and is immovable, it neither attacks nor moves, as the Baron. Leashed.luaobj 1.0.0.150 then gives up a target out of
     // an immovable monster's attack range (TimerAttack: GetAmImmovable -> Retreat) and Vilemaw leaves the fight until somebody hits it again.
