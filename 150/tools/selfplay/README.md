@@ -32,6 +32,7 @@ game is closed. Exit: 0 watched, 1 usage, 3 the match or the client failed.
 
 - The match is kept in `--folder` (a temporary one by default, printed at the start). `match watch --client <folder> --again <that folder>` shows it again at once.
 - `--from 20` starts at the 20th minute.
+- The last panel says VICTORY whichever side won, as the client does on Riot's own 2012 spectator recordings; its button closes the game.
 - The client cannot jump back or play faster than real speed: the stream has no keyframes, and the client is where it takes the live match to be. Its pause works
   as in any spectated match.
 - `--client none` prints the launch line instead of opening the game.
