@@ -31,7 +31,9 @@ public sealed class MainWindow : Window
     private DateTime _checked;
     private int _ticks;
 
-    private readonly TextBlock _status = Text(), _load = Text();
+    private readonly TextBlock _status = Text(), _load = Text(), _update = Text();
+    private readonly Update _updates = null!;
+    private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromHours(3) };
     // Loop
     private readonly TextBlock _loopState = Heading(), _loopNote = Text();
     private readonly StackPanel _loopRows = new() { Spacing = 4 };
@@ -137,7 +139,7 @@ public sealed class MainWindow : Window
             _choose, _picks, Row(_watchStart, _watchRandom, _watchAgain, _watchStop), _watchState)));
         tabs.SelectedIndex = Math.Clamp(tab, 0, tabs.Items.Count - 1);
 
-        var bottom = new StackPanel { Margin = new Thickness(18, 4, 18, 10), Spacing = 2, Children = { _load, _status } };
+        var bottom = new StackPanel { Margin = new Thickness(18, 4, 18, 10), Spacing = 2, Children = { _load, _update, _status } };
         DockPanel.SetDock(bottom, Dock.Bottom);
         Content = new DockPanel { Children = { bottom, tabs } };
 
@@ -165,11 +167,19 @@ public sealed class MainWindow : Window
             }
             _lock?.Dispose();
         };
+        _updates = new Update(_set);
+        _updateTimer.Tick += async (_, _) => await LookForUpdate();
+        _updateTimer.Start();
+        Opened += async (_, _) => await LookForUpdate();
         Try(Refresh);
         _timer.Start();
     }
 
     private bool _closing, _watchCancelled;
+
+    /// <summary>The download runs beside the window; the series that runs keeps its own robots.</summary>
+    private Task LookForUpdate() => Task.Run(() => _updates.Look(() => Session.Folders(_set).Where(f => !File.Exists(Path.Combine(f, "fini")))
+        .Select(f => Session.ReadChoice(f)?.Robots ?? 0).ToList()));
     private DateTime _resumeAsked;
 
     private Control Team(string title, List<ComboBox> boxes, int column)
@@ -244,6 +254,8 @@ public sealed class MainWindow : Window
         var cpu = _machine.Processor();
         _load.Text = string.Create(Program.French,
             $"Processeur : {(cpu is { } c ? $"{c:0} %" : "...")}    Mémoire libre : {free:0.0} Go sur {total:0.0}    Disque libre : {Files.FreeGB(_set.Work):0.0} Go");
+
+        _update.Text = _updates.Said;
 
         var loopRunning = RefreshLoop();
 

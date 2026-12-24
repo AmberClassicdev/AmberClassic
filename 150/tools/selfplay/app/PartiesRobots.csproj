@@ -8,11 +8,14 @@
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- The public half of the key that signs publications; empty: no update. -->
+    <ClePublique Condition="'$(ClePublique)' == ''">cle-publique.pem</ClePublique>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" Version="11.3.24" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.24" />
     <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.24" />
     <EmbeddedResource Include="champions.txt" LogicalName="champions.txt" />
+    <EmbeddedResource Include="$(ClePublique)" LogicalName="cle-publique.pem" />
   </ItemGroup>
 </Project>

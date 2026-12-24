@@ -71,3 +71,16 @@ Build one file for Windows, from any system (use `linux-x64` for SteamOS):
 
 `champions.txt` is the list of `ChampionCatalog`'s playable champions: update it when that list changes. Watching is offered on Windows only:
 the client has not been tried under Proton on the consoles. Not yet done for SteamOS: asking the machine number, keeping the console awake.
+
+### Updates (`Update.cs`, `publier.ps1`)
+
+The program looks at start, then every 3 hours, at `manifeste.json` under `mise_a_jour` (reglages.json; default
+`https://files.amberclassic.dev/parties-robots/`, "" for none). It takes only what the manifest lists with a higher number, when the manifest's
+signature matches the public key built in (`cle-publique.pem`; while that file is empty there is no update) and each package matches its size
+and SHA-256. Kept under `maj/`: the new version and the one before. A series keeps the robots it began with. The software replaces itself
+when the window is closed (the old file stays as `PartiesRobots.ancien`). The judge is only downloaded: no robot reads it yet. The loop of
+the work folder is not touched: it plays the builds its `queue.txt` names.
+
+To publish: `publier.ps1 cle` once, commit `cle-publique.pem` (never the private key), build, then `publier.ps1 publier` (its header lists
+the arguments; `-NumeroLogiciel` must equal `Update.Build`). Copy the packages to the server first, `manifeste.json` and its `.sig` last,
+and keep that manifest for the next `-Precedent`.
