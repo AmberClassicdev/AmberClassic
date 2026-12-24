@@ -7,7 +7,8 @@ to be copied as it is to the file server. Nothing is sent from here.
     pwsh publier.ps1 publier -Cle ...\cle-privee.pem -Sortie <folder> [-Precedent <last manifeste.json>]
         [-Juge <judge .json>] [-RobotsWindows <folder>] [-RobotsLinux <folder>] [-LogicielWindows <exe>] [-LogicielLinux <file>] [-NumeroLogiciel n]
 
-A robots folder holds outil\ (published self-contained), scripts\ and exehost\. What is not given stays as in -Precedent.
+A robots folder holds outil\ (published self-contained), scripts\ and exehost\. What is not given stays as in -Precedent. Without -Cle the
+manifest is written unsigned, for the action signer on the machine that holds the key.
 #>
 param(
     [Parameter(Mandatory, Position = 0)] [ValidateSet('cle', 'publier', 'signer')] [string] $Action,
@@ -52,12 +53,14 @@ if ($Action -eq 'signer') {
     return
 }
 
-if (-not $Cle -or -not $Sortie) { throw '-Cle et -Sortie sont nécessaires' }
+if (-not $Sortie) { throw '-Sortie est nécessaire' }
 $Sortie = Full $Sortie
 if ((Test-Path -LiteralPath $Sortie) -and (Get-ChildItem -LiteralPath $Sortie -Force)) { throw "le dossier de sortie n'est pas vide : $Sortie" }
-if (-not $MotDePasse) { $MotDePasse = Read-Host 'Mot de passe de la clé' -AsSecureString }
-$key = [Security.Cryptography.ECDsa]::Create()
-$key.ImportFromEncryptedPem([IO.File]::ReadAllText((Full $Cle)), [char[]](Plain $MotDePasse))
+if ($Cle) {
+    if (-not $MotDePasse) { $MotDePasse = Read-Host 'Mot de passe de la clé' -AsSecureString }
+    $key = [Security.Cryptography.ECDsa]::Create()
+    $key.ImportFromEncryptedPem([IO.File]::ReadAllText((Full $Cle)), [char[]](Plain $MotDePasse))
+}
 
 $parts = [ordered]@{}
 if ($Precedent) { foreach ($p in (Get-Content -LiteralPath $Precedent -Raw | ConvertFrom-Json).composants) { $parts["$($p.nom)/$($p.systeme)"] = $p } }
@@ -108,8 +111,11 @@ finally { if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Re
 
 $manifest = Join-Path $Sortie 'manifeste.json'
 [IO.File]::WriteAllText($manifest, ([pscustomobject]@{ format = 1; composants = @($parts.Values) } | ConvertTo-Json -Depth 4))
-$signature = $key.SignData([IO.File]::ReadAllBytes($manifest), [Security.Cryptography.HashAlgorithmName]::SHA256)
-[IO.File]::WriteAllText("$manifest.sig", [Convert]::ToBase64String($signature))
-Write-Output "Publication prête dans $Sortie"
+if ($Cle) {
+    $signature = $key.SignData([IO.File]::ReadAllBytes($manifest), [Security.Cryptography.HashAlgorithmName]::SHA256)
+    [IO.File]::WriteAllText("$manifest.sig", [Convert]::ToBase64String($signature))
+    Write-Output "Publication prête dans $Sortie"
+}
+else { Write-Output "Publication préparée dans $Sortie, PAS signée : action « signer » là où se trouve la clé." }
 $parts.Values | ForEach-Object { '  {0} {1} version {2} : {3}' -f $_.nom, $_.systeme, $_.numero, $_.fichier }
 Write-Output 'Les paquets inchangés ne sont pas recopiés ici : ils restent sur le serveur.'

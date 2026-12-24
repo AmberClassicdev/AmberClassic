@@ -50,7 +50,9 @@ public sealed class MainWindow : Window
     private readonly Button _send = Big("Préparer l'envoi");
     private readonly TextBlock _sent = Text();
     // Watch
-    private readonly ComboBox _watchMap = new(), _watchA = new(), _watchB = new();
+    private readonly ComboBox _watchMap = new(), _watchA = new(), _watchB = new(), _oldA = new(), _oldB = new();
+    private readonly TextBlock _who = Text();
+    private string _version = "";
     private readonly CheckBox _choose = new() { Content = "Choisir les champions" };
     private readonly Grid _picks = new() { ColumnDefinitions = new ColumnDefinitions("*,*"), IsVisible = false };
     private readonly List<ComboBox> _blue = new(), _purple = new();
@@ -125,6 +127,7 @@ public sealed class MainWindow : Window
         var levels = new[] { "difficile", "normal", "facile" };
         _watchA.ItemsSource = levels; _watchA.SelectedIndex = 0;
         _watchB.ItemsSource = levels; _watchB.SelectedIndex = 0;
+        foreach (var box in new[] { _oldA, _oldB }) { box.ItemsSource = new[] { "nouveaux (refonte)", "anciens" }; box.SelectedIndex = 0; }
 
         var tabs = new TabControl { Margin = new Thickness(12, 6) };
         var work = _set.Work;
@@ -135,7 +138,8 @@ public sealed class MainWindow : Window
         tabs.Items.Add(Tab("Résultats", Column(Text("Les séries lancées depuis « Nouvelle série »."), Head(), _results, Row(_send), _sent)));
         _picks.Children.Add(Team("Équipe bleue", _blue, 0));
         _picks.Children.Add(Team("Équipe violette", _purple, 1));
-        tabs.Items.Add(Tab("Regarder", Column(Field("Carte", _watchMap), Field("Niveau de l'équipe bleue", _watchA), Field("Niveau de l'équipe violette", _watchB),
+        tabs.Items.Add(Tab("Regarder", Column(Field("Carte", _watchMap), Field("Robots de l'équipe bleue", _oldA), Field("Niveau de l'équipe bleue", _watchA),
+            Field("Robots de l'équipe violette", _oldB), Field("Niveau de l'équipe violette", _watchB), _who,
             _choose, _picks, Row(_watchStart, _watchRandom, _watchAgain, _watchStop), _watchState)));
         tabs.SelectedIndex = Math.Clamp(tab, 0, tabs.Items.Count - 1);
 
@@ -150,7 +154,9 @@ public sealed class MainWindow : Window
         _resume.Click += (_, _) => Try(Resume);
         _send.Click += (_, _) => Try(Send);
         _choose.IsCheckedChanged += (_, _) => _picks.IsVisible = _choose.IsChecked == true;
-        _watchMap.SelectionChanged += (_, _) => TeamSizes();
+        _watchMap.SelectionChanged += (_, _) => { TeamSizes(); Try(Announce); };
+        foreach (var box in new[] { _oldA, _oldB, _watchA, _watchB }) box.SelectionChanged += (_, _) => Try(Announce);
+        Try(Announce);
         _watchStart.Click += (_, _) => Try(() => StartWatch(false));
         _watchRandom.Click += (_, _) => Try(() => StartWatch(true));
         _watchAgain.Click += (_, _) => Try(() => { _watch.Start(_set, null, null, null, null, Watch.Last(_set)); _watchCancelled = false; Refresh(); });
@@ -196,6 +202,17 @@ public sealed class MainWindow : Window
         }
         Grid.SetColumn(panel, column);
         return panel;
+    }
+
+    /// <summary>Says which bots will play, before a match is asked for.</summary>
+    private void Announce()
+    {
+        var mode = Maps[_watchMap.SelectedIndex].Mode;
+        _oldA.IsEnabled = _oldB.IsEnabled = mode == "rift";
+        string Team(string side, ComboBox old, ComboBox level) => $"Équipe {side} : {Watch.Who(mode, Watch.Profile(mode, old.SelectedIndex == 1, level.SelectedIndex))}.";
+        _version = Watch.Version(_set);
+        _who.Text = $"{Team("bleue", _oldA, _watchA)}\n{Team("violette", _oldB, _watchB)}\n{_version}"
+            + (mode == "rift" ? "" : "\nLa refonte ne vaut que pour la Faille : sur cette carte il n'y a pas de choix entre nouveaux et anciens.");
     }
 
     private void TeamSizes()
@@ -256,6 +273,7 @@ public sealed class MainWindow : Window
             $"Processeur : {(cpu is { } c ? $"{c:0} %" : "...")}    Mémoire libre : {free:0.0} Go sur {total:0.0}    Disque libre : {Files.FreeGB(_set.Work):0.0} Go");
 
         _update.Text = _updates.Said;
+        if (_version != Watch.Version(_set)) Announce();
 
         var loopRunning = RefreshLoop();
 
@@ -408,7 +426,8 @@ public sealed class MainWindow : Window
 
     private void StartWatch(bool random)
     {
-        var mode = Maps[random ? Random.Shared.Next(Maps.Length) : _watchMap.SelectedIndex];
+        var old = _oldA.SelectedIndex == 1 || _oldB.SelectedIndex == 1;
+        var mode = Maps[!random ? _watchMap.SelectedIndex : old ? 0 : Random.Shared.Next(Maps.Length)];
         if (random) _watchMap.SelectedIndex = Array.IndexOf(Maps, mode);
         List<string>? roster = null;
         if (!random && _choose.IsChecked == true)
@@ -417,8 +436,8 @@ public sealed class MainWindow : Window
             if (roster.Contains("")) throw new InvalidOperationException("choisis tous les champions, ou décoche « Choisir les champions ».");
             if (roster.Distinct().Count() != roster.Count) throw new InvalidOperationException("un champion est choisi deux fois.");
         }
-        string[] levels = ["hard", "normal", "easy"];
-        _watch.Start(_set, mode.Mode, levels[_watchA.SelectedIndex], levels[_watchB.SelectedIndex], roster, null);
+        _watch.Start(_set, mode.Mode, Watch.Profile(mode.Mode, _oldA.SelectedIndex == 1, _watchA.SelectedIndex),
+            Watch.Profile(mode.Mode, _oldB.SelectedIndex == 1, _watchB.SelectedIndex), roster, null);
         _watchCancelled = false;
         Refresh();
     }

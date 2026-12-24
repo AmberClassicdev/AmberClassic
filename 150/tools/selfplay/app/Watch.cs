@@ -1,6 +1,7 @@
 // Watching a match of bots in the 1.0.0.150 client: the tool's "match watch".
 using System.Diagnostics;
 using System.Globalization;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
 namespace PartiesRobots;
@@ -9,6 +10,41 @@ public sealed class Watch
 {
     private Process? _process;
     private readonly Queue<string> _said = new();
+
+    /// <summary>The profiles of the bots from before the rework, one per level: the built-in numbers without what the rework adds on the Rift.</summary>
+    private static readonly string[] Levels = ["hard", "normal", "easy"], OldLevels = ["old", "oldnormal", "oldeasy"];
+    private static readonly string[] LevelNames = ["difficile", "normal", "facile"];
+
+    /// <summary>The tool's profile for a team. Off the Rift the rework changes nothing, so there is one kind of bot only.</summary>
+    public static string Profile(string mode, bool old, int level) => old && mode == "rift" ? OldLevels[level] : Levels[level];
+
+    /// <summary>A team's bots in the program's words.</summary>
+    public static string Who(string mode, string profile)
+    {
+        var (old, level) = (Array.IndexOf(OldLevels, profile), Array.IndexOf(Levels, profile));
+        if (old >= 0) return $"anciens robots, {LevelNames[old]}";
+        if (level < 0) return profile;
+        return (mode == "rift" ? "nouveaux robots (refonte), " : "robots d'avant la refonte, ") + LevelNames[level];
+    }
+
+    /// <summary>Which build of the robots a new match is played with.</summary>
+    public static string Version(Settings set)
+    {
+        var updated = Update.Robots(set.Folder);
+        if (updated > 0) return $"Version des robots : mise à jour n° {updated}.";
+        var tool = set.Resolve(set.WatchTool);
+        return File.Exists(tool) ? $"Version des robots : celle posée sur ce PC, construite le {File.GetLastWriteTime(tool):dd/MM 'à' HH:mm}." : "";
+    }
+
+    /// <summary>reglages.json's profiles, if any, and the old bots'; written beside the watched matches.</summary>
+    private static string Tuning(Settings set)
+    {
+        var profiles = set.WatchTuning.Length > 0 ? JsonNode.Parse(File.ReadAllText(set.Resolve(set.WatchTuning)))!["profiles"]!.DeepClone().AsObject() : new JsonObject();
+        for (var i = 0; i < Levels.Length; i++) profiles[OldLevels[i]] = new JsonObject { ["base"] = Levels[i] };
+        var file = Path.Combine(Directory.CreateDirectory(Store(set)).FullName, "profils.json");
+        File.WriteAllText(file, new JsonObject { ["profiles"] = profiles }.ToJsonString());
+        return file;
+    }
 
     public bool Running => _process is { HasExited: false };
     public int? ExitCode => _process is { HasExited: true } p ? p.ExitCode : null;
@@ -27,8 +63,12 @@ public sealed class Watch
 
     private void Note(string line)
     {
-        if (Regex.Match(line, @"^match [^:]*: \S+ \(blue\) (.+) against \S+ \(purple\) (.+)$") is { Success: true } teams)
-            _teams = $"Équipe bleue : {teams.Groups[1].Value.Replace(" ", ", ")}\nÉquipe violette : {teams.Groups[2].Value.Replace(" ", ", ")}";
+        // The profiles are read from the tool's own line, so a match watched again is told as it was played.
+        if (Regex.Match(line, @"^match (\S+), seed \d+: (\S+) \(blue\) (.+) against (\S+) \(purple\) (.+)$") is { Success: true } m)
+        {
+            string Team(string side, int profile) => $"Équipe {side} : {Who(m.Groups[1].Value, m.Groups[profile].Value)}\n    {m.Groups[profile + 1].Value.Replace(" ", ", ")}";
+            _teams = $"{Team("bleue", 2)}\n{Team("violette", 4)}";
+        }
         else if (Regex.Match(line, @"^computing the match: (\d+) min") is { Success: true } done) _step = $"Calcul en cours : {done.Groups[1].Value} minutes de jeu calculées.";
         else if (line == "the game client is starting") _step = "Le jeu s'ouvre.";
         else if (line.StartsWith("the game client closed", StringComparison.Ordinal)) _step = "Le jeu est fermé. « Revoir la dernière » rejoue la même partie.";
@@ -67,7 +107,7 @@ public sealed class Watch
             Add("--mode", mode!);
             Add("--a", a!);
             Add("--b", b!);
-            if (set.WatchTuning.Length > 0) Add("--bot-tuning", set.Resolve(set.WatchTuning));
+            Add("--bot-tuning", Tuning(set));
             if (roster is not null) Add("--roster", string.Join(',', roster));
             Add("--folder", Path.Combine(Store(set), DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture)));
         }
