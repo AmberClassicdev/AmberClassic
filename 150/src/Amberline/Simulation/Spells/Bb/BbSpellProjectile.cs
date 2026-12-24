@@ -165,15 +165,46 @@ internal sealed class BbSpellProjectile : ISharedSpellProjectile, ILaunchAnnounc
         else system.Effects.RetireCastMissile(_missileNetId);
     }
 
-    /// <summary>Target gone during the windup: the cast ends unpaid and the client is told so, once. Returns whether it did.</summary>
-    public bool RefundOnTargetLoss(SpellSystem system)
+    /// <summary>
+    /// Target gone during the windup: the cast ends unpaid and the client is told so, once. Returns whether it did.
+    /// <paramref name="atCastFrame"/>: the target is alive but out of reach of the spell at its cast frame (<see cref="LostAtCastFrame"/>).
+    /// 1.0.0.150: the caster's client gets Riot's stop with it (<see cref="SpellSystem.StopLostTargetCast"/>), except when the target of a
+    /// missile spell dies: Riot's servers sent none then (43 casts).
+    /// </summary>
+    public bool RefundOnTargetLoss(SpellSystem system, bool atCastFrame = false)
     {
         // A child cast (BBSpellCast) costs nothing and has no cooldown of its own: there is nothing to give back.
         if (Cancelled || _child || _castRemaining <= 1e-9 || !Caster.Alive) return false;
         Cancelled = true;
         system.RefundChampionCast(Caster, _slot, _cast);
+        if (atCastFrame || CastType == 0) system.StopLostTargetCast(Caster, atCastFrame);
         return true;
     }
+
+    /// <summary>
+    /// 1.0.0.150: the shared queue took this flight out for a target that turned untargetable (<c>BBDestroyMissileForTarget</c>) while it was still
+    /// in its windup: it goes back in, because the cast is only decided at its cast frame (<see cref="LostAtCastFrame"/>).
+    /// </summary>
+    public bool KeepWindup(SpellSystem system)
+    {
+        if (Cancelled || _child || _castRemaining <= 1e-9 || !Caster.Alive) return false;
+        system.EnqueueSharedProjectile(this);
+        return true;
+    }
+
+    // The client's own record: it decides what the client does with the cast (BbChampionModule.CastType may answer the 132 script's type).
+    private int CastType => BbChampionModule.RawCount(_cast.Data, "SpellData*CastType");
+
+    /// <summary>
+    /// 1.0.0.150: whether a living target is lost to a player's cast at its cast frame: it may no longer be aimed at (protected, untargetable,
+    /// outside the spell's flags) or, for an enemy, the caster's team no longer sees it (stealth, fog, brush). Riot's servers decided it there and
+    /// not before: in the 1.0.0.150 to 1.0.0.154 replays an enemy that left the sight of the caster's team in the windup got the caster a stop
+    /// (0x33, flags 0x14) at the cast frame, and the spell could be cast again within seconds (Volibear's W 2.5 s, Cho'Gath's R 4.0 s,
+    /// Darius's R 3.3 s). The sight half is limited to the cast types those replays show (0, no missile, and 1, a homing missile).
+    /// </summary>
+    private bool LostAtCastFrame(SpellSystem system, Entity target) =>
+        target.Protected || !StillAdmitted(target) || !system.Combat.IsTargetable(target, Caster) ||
+        (CastType is 0 or 1 && WorldState.IsEnemy(Caster, target) && !system.CanSeeTarget(Caster, target));
 
     /// <summary>
     /// Batch 801: the windup's cast frame now, before its own end (<see cref="BbChampionModule.FireWindupCastFrames"/>). The rest of the windup
@@ -217,14 +248,15 @@ internal sealed class BbSpellProjectile : ISharedSpellProjectile, ILaunchAnnounc
     private bool TickHoming(SpellSystem system, double dt)
     {
         var target = system.World.Get(_chain is null ? TargetNetId : _chain[_hop]);
-        // Reconstruction (batch 252): a player's cast loses its target in the windup when the target dies or stops being one it may aim at
-        // (protected, untargetable, outside the spell's flags). A child cast (BBSpellCast) takes the script's TargetVar as it is, with no
+        // Batch 252, 1.0.0.150: a player's cast loses its target in the windup when the target dies, and at its cast frame when the target may
+        // no longer be aimed at or seen (LostAtCastFrame). A child cast (BBSpellCast) takes the script's TargetVar as it is, with no
         // admission at the call (CastChild), so its wait keeps only the dead-or-gone end. Maokai's Sapling Toss aims MaokaiSapling2Boom at the
         // invulnerable, untargetable placemarker it has just spawned; the admission refused it, so the burst, sproutling and mine never came.
-        if (_castRemaining > 1e-9 && (target is not { Alive: true } ||
-                                      (!_child && (target.Protected || !StillAdmitted(target) || !system.Combat.IsTargetable(target, Caster)))))
+        var lostAtCastFrame = !_child && _castRemaining > 1e-9 && _castRemaining - dt <= 1e-9 && target is { Alive: true } &&
+                              LostAtCastFrame(system, target);
+        if (_castRemaining > 1e-9 && (target is not { Alive: true } || lostAtCastFrame))
         {
-            RefundOnTargetLoss(system);
+            RefundOnTargetLoss(system, lostAtCastFrame);
             if (_missileNetId != 0) RetireMissile(system);
             _forget(this);
             return false;
