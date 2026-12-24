@@ -171,6 +171,12 @@ public sealed record BotTuning
     /// in the game; only turrets do. Off: it pierces the turrets' share. Being measured.
     /// </summary>
     public bool WholeSwarm { get; init; }
+    /// <summary>
+    /// 1.0.0.150 (24 December 2026): on the Rift after the lane phase a team that has set out for Dragon or Baron ends it (TeamMind.Boss): one look at an enemy,
+    /// one of its own who had to go or a turret about as good no longer turns it back. In 256 games 57 of 711 calls for Baron ended with him dead, half of
+    /// them with nobody there yet. Off: as before. Being measured.
+    /// </summary>
+    public bool Finishes { get; init; }
     /// <summary>1.0.0.150 (23 December 2026): the same for a team of three on the Twisted Treeline, where it has its own numbers (TeamMind.Treeline.cs).</summary>
     public bool TreelineWins { get; init; } = true;
     /// <summary>
