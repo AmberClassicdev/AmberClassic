@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Parties de robots
+Exec=konsole -e bash -c "exec bash ~/parties-robots/lancer.sh"
+Icon=utilities-terminal
+Terminal=false

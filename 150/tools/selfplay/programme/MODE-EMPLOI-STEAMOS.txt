@@ -1,0 +1,37 @@
+PARTIES DE ROBOTS SUR LEGION GO 2 ET STEAM DECK : MODE D'EMPLOI
+
+Installer (une seule fois par console)
+1. Passe en mode Bureau : bouton Steam, Alimentation, Passer en mode Bureau.
+2. Récupère le fichier parties-robots-steamos.tar.gz : télécharge-le depuis la discussion du projet avec le navigateur de la console, ou copie-le par clé USB.
+3. Ouvre Dolphin (le gestionnaire de fichiers). Déplace le fichier dans ton dossier personnel (« Accueil »).
+4. Clic droit sur le fichier, « Extraire l'archive ici ». Tu dois obtenir un dossier « parties-robots » directement dans « Accueil ».
+5. Ouvre ce dossier. Double-clique sur « Parties-robots.desktop ». Si la console demande confirmation, accepte. Si rien ne se lance : clic droit, Propriétés, Permissions, coche « Est exécutable », puis double-clique à nouveau.
+6. Au premier lancement, indique quelle machine c'est (Legion Go 2 ou Steam Deck).
+7. Tu peux ensuite supprimer le fichier .tar.gz.
+Pour taper les numéros sans clavier : Steam + X affiche le clavier à l'écran.
+
+Lancer des parties
+- « 1 » lance avec les valeurs par défaut : 1 heure, Faille, Refonte contre Actuels.
+- « 2 » permet de choisir. Pour jour et nuit : durée, puis 0 heure.
+- La fenêtre montre les parties jouées, le score avec sa marge, le temps, le processeur, la mémoire libre, le disque libre et les parties par heure. La première partie finie arrive après quelques minutes.
+
+Jour et nuit
+- Laisse la console branchée, en mode Bureau, avec le programme ouvert.
+- Le programme demande à la console de ne pas se mettre en veille. Ce n'est pas essayé sur SteamOS : la première fois, vérifie après une heure qu'elle tourne toujours. Sinon, mets la mise en veille sur « jamais » dans Configuration du système, Gestion de l'énergie.
+- Ne mets pas la console en veille avec le bouton d'alimentation : les parties s'arrêtent.
+- Pose-la à l'air libre : le processeur travaille à fond.
+
+Arrêter et reprendre
+- Appuie sur A (clavier à l'écran) ou ferme la fenêtre. Les parties finies sont gardées, les parties en cours sont perdues.
+- Au lancement suivant, « 5 » reprend la dernière série là où elle en était, même après une coupure.
+
+Envoyer les résultats
+1. Choisis « 3 » (Préparer l'envoi).
+2. Le zip est dans parties-robots/envois. Il contient les résultats et les parties enregistrées pour l'apprentissage. Sa taille s'affiche.
+3. Glisse-le dans la page du projet. Rien ne part tout seul.
+
+Place
+- Le programme occupe environ 0,7 Go. Prévois 2 Go libres au moins. Une partie enregistrée pèse environ 0,1 Mo.
+
+Désinstaller
+- Supprime le dossier parties-robots. Rien n'est installé ailleurs.

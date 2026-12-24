@@ -51,5 +51,7 @@ A setting can be tuned if its field in `BotTuning.cs` has `[Tunable(min, max)]`.
 
 A window over `match duel`: choose the map, two versions and a duration or a count, follow the score, stop, prepare a zip to send.
 To install it, copy `Parties-robots.cmd`, `MODE-EMPLOI.txt` and `programme/` (the two `.ps1`) into one folder, next to a
-`reglages.json` made from `reglages.exemple.json`. `moteur.ps1` holds the logic, `fenetre.ps1` the Windows window.
+`reglages.json` made from `reglages.exemple.json`. `moteur.ps1` holds the logic, `fenetre.ps1` the Windows window, `console.ps1` the same in a terminal (SteamOS, started by
+`lancer.sh` / `Parties-robots.desktop` with `reglages-steamos.json` and `MODE-EMPLOI-STEAMOS.txt`; the package adds a self-contained
+publish of `Amberline.Tools`, PowerShell, exehost, the scripts and the game data, which never go in the repository).
 The address of the page to open after "Préparer l'envoi" is set only in the local `reglages.json`, never in the repository.
