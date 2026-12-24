@@ -5,8 +5,8 @@ namespace Amberline.Simulation.Bots.Brains;
 /// <summary>
 /// NOT RETAIL (owner, 23 December 2026: the bots' rework). One aim at a time, held. The team weighed all it could do again each second, and each
 /// second's sight of an enemy turned it: in a game of 41 minutes it set out for something 100 times and reached 21. Now what it has chosen
-/// is carried out by those who set out for it, until it falls or there is a lasting reason to leave it, as a team that has made its call does;
-/// what it has left it does not try again at once.
+/// is carried out by those who set out for it, until it falls, the fight there goes badly, or something else has looked better for a few seconds in a row
+/// (<see cref="BotTuning.AimPatience"/>), as a team that has made its call does.
 /// </summary>
 public sealed partial class TeamMind
 {
@@ -15,7 +15,7 @@ public sealed partial class TeamMind
         public required Errand Kind;
         public required uint Target;
         public required HashSet<uint> Team;
-        public double Since, Moved, Health = 1.0, Bad = -1.0, Short = -1.0;
+        public double Since, Moved, Health = 1.0, Bad = -1.0, Short = -1.0, Turning = -1.0;
         public bool There;
     }
 
@@ -76,7 +76,8 @@ public sealed partial class TeamMind
         if (!aim.There && there.Count >= least) (aim.There, aim.Moved) = (true, o.Time);
         var why = aim.Short >= 0.0 && o.Time - aim.Short >= 3.0 ? 10.0
             : aim.Bad >= 0.0 && o.Time - aim.Bad >= (edge < 2.0 * _tuning.AimGiveUp ? 1.0 : 3.0) ? 25.0
-            // Nothing comes of it: no blow on it for the time of a wave and more, or nobody got there.
+            // Nothing comes of it: no blow on it for the time of a wave and more, or nobody got there. (A team that may turn has turned by then.)
+            : _tuning.AimPatience > 0.0 ? 0.0
             : aim.There && o.Time - aim.Moved > (camp is not null ? 15.0 : 42.0) ? 40.0
             : !aim.There && o.Time - aim.Since > 45.0 ? 20.0 : 0.0;
         if (why > 0.0)
@@ -105,14 +106,62 @@ public sealed partial class TeamMind
         return true;
     }
 
+    /// <summary>What most of the team is sent to, if two or more go together.</summary>
+    private static (Errand Kind, uint Target)? Called(Dictionary<uint, Orders> orders)
+    {
+        var most = orders.Where(x => x.Value.Kind is Errand.Press or Errand.Boss && x.Value.Target != 0).GroupBy(x => (x.Value.Kind, x.Value.Target))
+            .OrderByDescending(g => g.Count()).FirstOrDefault();
+        return most is null || most.Count() < 2 ? null : most.Key;
+    }
+
+    /// <summary>
+    /// The team's next move. It weighs all it could do each second; what it finds becomes its aim, and an aim it has gives way to another (or to none) only when
+    /// that has been the better one for <see cref="BotTuning.AimPatience"/> seconds in a row.
+    /// </summary>
+    private void Choose(Observation o, List<UnitView> fit, List<LaneNow> lanes, ref Dictionary<uint, Orders> orders, ref HashSet<uint> free)
+    {
+        if (!Holds || _aim is null || _tuning.AimPatience <= 0.0)
+        {
+            if (KeepAim(o, fit, lanes, orders, free)) return;
+            Weigh(o, fit, lanes, orders, free);
+            TakeAim(o, orders);
+            return;
+        }
+        var before = (_press, _pressLane, _pressWorth, _pressUntil, _pressSure, _pressBare, _ending, _groupLane, _groupSince, _boss, _bossUntil, _bossSure);
+        var (found, left) = (new Dictionary<uint, Orders>(orders), new HashSet<uint>(free));
+        Weigh(o, fit, lanes, found, left);
+        var next = Called(found);
+        var same = next == (_aim.Kind, _aim.Target);
+        if (same)
+        {
+            (_aim.Turning, _aim.Bad, _aim.Short) = (-1.0, -1.0, -1.0);
+            _aim.Team.UnionWith(found.Where(x => x.Value.Kind == _aim.Kind && x.Value.Target == _aim.Target).Select(x => x.Key));
+        }
+        else if (_aim.Turning < 0.0) _aim.Turning = o.Time;
+        if (!same && o.Time - _aim.Turning < _tuning.AimPatience)
+        {
+            var after = (_press, _pressLane, _pressWorth, _pressUntil, _pressSure, _pressBare, _ending, _groupLane, _groupSince, _boss, _bossUntil, _bossSure);
+            (_press, _pressLane, _pressWorth, _pressUntil, _pressSure, _pressBare, _ending, _groupLane, _groupSince, _boss, _bossUntil, _bossSure) = before;
+            if (KeepAim(o, fit, lanes, orders, free)) return;
+            (_press, _pressLane, _pressWorth, _pressUntil, _pressSure, _pressBare, _ending, _groupLane, _groupSince, _boss, _bossUntil, _bossSure) = after;
+        }
+        (orders, free) = (found, left);
+        if (same) return;
+        _aim = null;
+        TakeAim(o, orders);
+    }
+
     /// <summary>What the team has just chosen becomes its aim, if two or more go.</summary>
     private void TakeAim(Observation o, Dictionary<uint, Orders> orders)
     {
         if (!Holds) return;
-        var chosen = orders.Where(x => x.Value.Kind is Errand.Press or Errand.Boss && x.Value.Target != 0).GroupBy(x => (x.Value.Kind, x.Value.Target))
-            .OrderByDescending(g => g.Count()).FirstOrDefault();
-        if (chosen is null || chosen.Count() < 2) return;
-        var (health, _) = Left(o, chosen.Key.Kind, chosen.Key.Target, 1.0);
-        _aim = new Aim { Kind = chosen.Key.Kind, Target = chosen.Key.Target, Team = chosen.Select(x => x.Key).ToHashSet(), Since = o.Time, Moved = o.Time, Health = health };
+        if (Called(orders) is not { } called) return;
+        var (kind, target) = called;
+        var (health, _) = Left(o, kind, target, 1.0);
+        _aim = new Aim
+        {
+            Kind = kind, Target = target, Team = orders.Where(x => x.Value.Kind == kind && x.Value.Target == target).Select(x => x.Key).ToHashSet(),
+            Since = o.Time, Moved = o.Time, Health = health,
+        };
     }
 }

@@ -264,16 +264,7 @@ public sealed partial class TeamMind
             Sweep(o, bots, lanes, orders, free);
         }
         else Hold(o, alive, lanes, orders, free);
-        if (!KeepAim(o, fit, lanes, orders, free))
-        {
-            var pressed = Press(o, fit, lanes, orders, free, out var apply);
-            if (!Boss(o, fit, orders, free, pressed))
-            {
-                if (_steady && apply is not null) _boss = -1;
-                apply?.Invoke();
-            }
-            TakeAim(o, orders);
-        }
+        Choose(o, fit, lanes, ref orders, ref free);
         if (!Laning) Spread(o, bots, lanes, orders, free);
 
         _orders.Clear();
@@ -282,6 +273,14 @@ public sealed partial class TeamMind
             _orders[id] = order;
             _orderedAt[id] = o.Time;
         }
+    }
+
+    private void Weigh(Observation o, List<UnitView> fit, List<LaneNow> lanes, Dictionary<uint, Orders> orders, HashSet<uint> free)
+    {
+        var pressed = Press(o, fit, lanes, orders, free, out var apply);
+        if (Boss(o, fit, orders, free, pressed)) return;
+        if (_steady && apply is not null) _boss = -1;
+        apply?.Invoke();
     }
 
     /// <summary>
