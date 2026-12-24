@@ -63,7 +63,7 @@ def main():
         half, m, lens, seen, w = taught(d, width, 100.0)
         advantage, truth = seen @ w, np.array([true(o) for o in d.facts])
         off = np.sqrt(((advantage - truth)[~half[d.of]] ** 2).mean())
-        g = advise.gains(d, advise.picks(d, advantage, 0.0), d.moved - m)[~half]
+        g = advise.gains(d, advise.picks(d, advantage), d.moved - m)[~half]
         low, high = advise.interval(g, d.draw[~half])
         good &= check(f'what options are worth, {width} bends', off < 0.02 and low < best < high and low > 0.0,
                       f'off by {100 * off:.1f} points; gain read off the lots {100 * g.mean():+.1f} ({100 * low:+.1f} to {100 * high:+.1f}), the best possible is {100 * best:+.1f}')
@@ -75,7 +75,7 @@ def main():
     for i in range(40):
         d, _ = made_up(1500, lambda o: 0.0, random)
         half, m, _, seen, w = taught(d)
-        low, _ = advise.interval(advise.gains(d, advise.picks(d, seen @ w, 0.0), d.moved - m)[~half], d.draw[~half])
+        low, _ = advise.interval(advise.gains(d, advise.picks(d, seen @ w), d.moved - m)[~half], d.draw[~half])
         wrong += low > 0.0
     good &= check('nothing to learn', wrong <= 4, f'called better {wrong} times in 40')
     sys.exit(0 if good else 1)
