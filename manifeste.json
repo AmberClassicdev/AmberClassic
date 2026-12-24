@@ -1,0 +1,29 @@
+{
+  "format": 1,
+  "composants": [
+    {
+      "nom": "juge",
+      "systeme": "tous",
+      "numero": 1,
+      "fichier": "juge-tous-1.zip",
+      "taille": 13137,
+      "sha256": "f313a11700527e7980936bf7d1268a07b7ab3965a1a18a7be7ae577dbfffb775"
+    },
+    {
+      "nom": "robots",
+      "systeme": "windows",
+      "numero": 2,
+      "fichier": "robots-windows-2.zip",
+      "taille": 42240152,
+      "sha256": "525bf60c19e42ae36cc28ab6f17d97451bdc2cc77b14078b6e992e1d55828eda"
+    },
+    {
+      "nom": "logiciel",
+      "systeme": "windows",
+      "numero": 3,
+      "fichier": "logiciel-windows-3.zip",
+      "taille": 42472135,
+      "sha256": "987be03874cc3815289428d7200aa48e5e54b57a817e52f270c3005595876a1e"
+    }
+  ]
+}
