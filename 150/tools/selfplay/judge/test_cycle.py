@@ -3,7 +3,7 @@
 import argparse, os, sys, tempfile
 import cycle
 
-OPTIONS = argparse.Namespace(games=10, parts=3, memory=2, most=50, edge=0.1, profile='{"base":"hard"}', lots='{"Lots":0.3}', rounds=None, free=0.0, pause=0.0, jobs=1, tool='none')
+OPTIONS = argparse.Namespace(games=10, parts=3, memory=2, most=50, edge=0.1, profile='{"base":"hard"}', lots='{"Lots":0.3}', rounds=None, one=False, free=0.0, pause=0.0, jobs=1, tool='none')
 
 
 class Made(cycle.Cycle):
@@ -51,8 +51,8 @@ def main():
         good &= check('a second best that is behind the bots of the start is taken back', c.state['best'] == 'advice-1' and c.did[-1] == 'control new-start')
         c = new('f', [True], [cycle.BETTER], fail=[True, False]); c.run()
         good &= check('an error is told and the step done again', c.state['best'] == 'advice-1' and c.did == ['play 0', 'play 0', 'duel new-best'])
-        c = new('g', [True], [cycle.BETTER], fail=[True] * 3); c.run()
-        good &= check('three errors in a row end it, nothing changed', c.state['best'] is None and c.state['round'] == 1)
+        c = new('g', [True], [cycle.BETTER], fail=[True] * 3)
+        good &= check('three errors in a row end it, nothing changed', c.run() != 0 and c.state['best'] is None and c.state['round'] == 1)
         # Stopped after the lesson, taken up again: the games are not played again.
         c = new('h', [True], [cycle.BETTER])
         c.meet = lambda *_: (_ for _ in ()).throw(cycle.Stopped('here'))
@@ -62,6 +62,8 @@ def main():
         c = new('i', [True] * 4, [cycle.UNCLEAR] * 4, rounds=4); c.run()
         left = [r for r in range(1, 5) if os.path.isdir(c.at(f'round-{r:03d}', 'games'))]
         good &= check('games too old to learn from are cleared, the last are kept', left == [3, 4])
+        c = new('k', [True, True], [cycle.UNCLEAR] * 2, rounds=None); c.options.one = True
+        good &= check('one round at a time', c.run() == 0 and c.state['round'] == 2 and c.run() == 0 and c.state['round'] == 3 and c.state['history'][0]['hours'] >= 0.0)
         # The real way out: a child is run, heard, and ended by the stop file.
         c = new('j', [], [])
         good &= check('what a program says is heard', c.call([sys.executable, '-c', 'print("A is better")'], c.at('x.txt')).strip() == cycle.BETTER)

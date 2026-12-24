@@ -29,7 +29,7 @@ class Cycle:
     def __init__(self, folder, options):
         self.folder, self.options = os.path.abspath(folder), options
         os.makedirs(self.folder, exist_ok=True)
-        self.file = self.at('state.json')
+        self.file, self.clock = self.at('state.json'), time.time()
         # The rounds done, the round at hand with its steps so far, and the best advice (None: the bots as they were given).
         self.state = {'best': None, 'round': 1, 'steps': {}, 'history': []}
         if os.path.exists(self.file):
@@ -44,6 +44,13 @@ class Cycle:
         with open(self.file + '.new', 'w', encoding='utf-8') as file:
             json.dump(self.state, file, indent=1)
         os.replace(self.file + '.new', self.file)
+
+    def beat(self):
+        """The time spent on the round, told as it goes: a loop that is killed must not forget it."""
+        now, steps = time.time(), self.state['steps']
+        steps['hours'] = steps.get('hours', 0.0) + (now - self.clock) / 3600.0
+        self.clock = now
+        self.save()
 
     def say(self, line):
         line = f'{time.strftime("%Y-%m-%d %H:%M:%S")} {line}'
@@ -65,6 +72,8 @@ class Cycle:
                         break
                     except subprocess.TimeoutExpired:
                         self.may_go_on()
+                        if time.time() - self.clock > 60.0:
+                            self.beat()
             except BaseException:
                 self.end(child)
                 raise
@@ -152,10 +161,9 @@ class Cycle:
         steps = self.state['steps']
         if name not in steps:
             self.may_go_on()
-            began = time.time()
+            self.clock = time.time()
             steps[name] = do()
-            steps['hours'] = round(steps.get('hours', 0.0) + (time.time() - began) / 3600.0, 3)
-            self.save()
+            self.beat()
         return steps[name]
 
     def round(self):
@@ -186,7 +194,7 @@ class Cycle:
         if kept:
             self.state['best'] = steps['advice']
             self.say(f'round {r}: the new advice is the best now')
-        self.state['history'].append({'round': r, 'games': games, 'decisions': found['decisions'], 'gain': found['gain'], 'duel': verdict, 'figures': figures, 'control': control, 'kept': kept, 'hours': steps['hours']})
+        self.state['history'].append({'round': r, 'games': games, 'decisions': found['decisions'], 'gain': found['gain'], 'duel': verdict, 'figures': figures, 'control': control, 'kept': kept, 'hours': round(steps['hours'], 3)})
         self.state['round'], self.state['steps'] = r + 1, {}
         self.save()
         self.tidy()
@@ -198,10 +206,10 @@ class Cycle:
             shutil.rmtree(self.at(f'round-{old:03d}', 'games'), ignore_errors=True)
 
     def run(self):
-        failed = 0
+        failed, last = 0, self.state['round'] if self.options.one else self.options.rounds
         self.say(f'start: round {self.state["round"]}, best advice {self.state["best"] or "none yet"}')
         try:
-            while self.options.rounds is None or self.state['round'] <= self.options.rounds:
+            while last is None or self.state['round'] <= last:
                 try:
                     self.round()
                     failed = 0
@@ -212,10 +220,13 @@ class Cycle:
                         raise Stopped('three errors in a row')
                     time.sleep(self.options.pause)
             self.say('stop: the rounds asked for are done')
+            return 0
         except Stopped as why:
             self.say(f'stop: {why}')
         except KeyboardInterrupt:
             self.say('stop: interrupted')
+        # Whoever started it must not take this for the work done and start it again at once.
+        return 3
 
     def tell(self):
         for h in self.state['history']:
@@ -238,9 +249,10 @@ def main():
     one.add_argument('--profile', default='{"base":"hard"}', help='the bots of the start')
     one.add_argument('--lots', default='{"Lots":0.3}', help='what makes them draw lots')
     one.add_argument('--rounds', type=int, help='stop after this round')
+    one.add_argument('--one', action='store_true', help='stop when the round at hand is done, so that loop.ps1 can play what else waits')
     one.add_argument('--free', type=float, default=15.0, help='GB to leave free on the disk')
     one.add_argument('--pause', type=float, default=30.0, help='seconds after an error')
-    one.set_defaults(do=lambda args: Cycle(args.folder, args).run())
+    one.set_defaults(do=lambda args: sys.exit(Cycle(args.folder, args).run()))
     one = commands.add_parser('tell')
     one.add_argument('folder')
     one.set_defaults(do=lambda args: Cycle(args.folder, args).tell())
