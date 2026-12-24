@@ -1,106 +1,106 @@
-Ahri
-Akali
-Alistar
-Amumu
-Anivia
-Annie
-Ashe
-Blitzcrank
-Brand
-Caitlyn
-Cassiopeia
-Chogath
-Corki
-Darius
-Diana
-DrMundo
-Draven
-Elise
-Evelynn
-Ezreal
-FiddleSticks
-Fiora
-Fizz
-Galio
-Gangplank
-Garen
-Gragas
-Graves
-Hecarim
-Heimerdinger
-Irelia
-Janna
-JarvanIV
-Jax
-Jayce
-Karma
-Karthus
-Kassadin
-Katarina
-Kayle
-Kennen
-Khazix
-KogMaw
-Leblanc
-LeeSin
-Leona
-Lulu
-Lux
-Malphite
-Malzahar
-Maokai
-MasterYi
-MissFortune
-MonkeyKing
-Mordekaiser
-Morgana
-Nasus
-Nautilus
-Nidalee
-Nocturne
-Nunu
-Olaf
-Orianna
-Pantheon
-Poppy
-Rammus
-Renekton
-Rengar
-Riven
-Rumble
-Ryze
-Sejuani
-Shaco
-Shen
-Shyvana
-Singed
-Sion
-Sivir
-Skarner
-Sona
-Soraka
-Swain
-Syndra
-Talon
-Taric
-Teemo
-Tristana
-Trundle
-Tryndamere
-TwistedFate
-Twitch
-Udyr
-Urgot
-Varus
-Vayne
-Veigar
-Viktor
-Vladimir
-Volibear
-Warwick
-Xerath
-XinZhao
-Yorick
-Ziggs
-Zilean
-Zyra
+Ahri mid
+Akali mid
+Alistar support
+Amumu jungle
+Anivia mid
+Annie mid
+Ashe adc
+Blitzcrank support
+Brand mid
+Caitlyn adc
+Cassiopeia mid
+Chogath top
+Corki mid
+Darius top
+Diana mid
+DrMundo top
+Draven adc
+Elise jungle
+Evelynn mid
+Ezreal adc
+FiddleSticks jungle
+Fiora top
+Fizz mid
+Galio tank
+Gangplank top
+Garen top
+Gragas jungle
+Graves adc
+Hecarim jungle
+Heimerdinger mid
+Irelia top
+Janna support
+JarvanIV jungle
+Jax top
+Jayce top
+Karma support
+Karthus mid
+Kassadin mid
+Katarina mid
+Kayle top
+Kennen top
+Khazix jungle
+KogMaw adc
+Leblanc mid
+LeeSin jungle
+Leona support
+Lulu support
+Lux support
+Malphite top
+Malzahar mid
+Maokai top
+MasterYi jungle
+MissFortune adc
+MonkeyKing top
+Mordekaiser top
+Morgana support
+Nasus top
+Nautilus support
+Nidalee top
+Nocturne jungle
+Nunu jungle
+Olaf top
+Orianna mid
+Pantheon mid
+Poppy top
+Rammus jungle
+Renekton top
+Rengar jungle
+Riven top
+Rumble top
+Ryze mid
+Sejuani jungle
+Shaco jungle
+Shen top
+Shyvana jungle
+Singed top
+Sion top
+Sivir adc
+Skarner jungle
+Sona support
+Soraka support
+Swain mid
+Syndra mid
+Talon mid
+Taric support
+Teemo top
+Tristana adc
+Trundle jungle
+Tryndamere top
+TwistedFate mid
+Twitch adc
+Udyr jungle
+Urgot top
+Varus adc
+Vayne adc
+Veigar mid
+Viktor mid
+Vladimir mid
+Volibear top
+Warwick jungle
+Xerath mid
+XinZhao jungle
+Yorick top
+Ziggs mid
+Zilean support
+Zyra support

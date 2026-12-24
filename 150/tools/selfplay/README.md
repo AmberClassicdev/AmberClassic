@@ -69,7 +69,10 @@ Build one file for Windows, from any system (use `linux-x64` for SteamOS):
 
     AVALONIA_TELEMETRY_OPTOUT=1 dotnet publish 150/tools/selfplay/app -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
 
-`champions.txt` is the list of `ChampionCatalog`'s playable champions: update it when that list changes. Watching is offered on Windows only:
+`Theme.cs` holds the look, after the 2012 client. Portraits and splash arts are read at run time from `..\air\assets` beside the client folder named in `reglages.json`; they are never
+shipped, and without them names are shown instead.
+
+`champions.txt` is the list of `ChampionCatalog`'s playable champions with their role, which fills the places left empty: update it when that list changes. Watching is offered on Windows only:
 the client has not been tried under Proton on the consoles. Not yet done for SteamOS: asking the machine number, keeping the console awake.
 
 ### Updates (`Update.cs`, `publier.ps1`)
