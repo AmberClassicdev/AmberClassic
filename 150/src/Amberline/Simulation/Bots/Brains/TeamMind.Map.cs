@@ -710,16 +710,21 @@ public sealed partial class TeamMind
             var dps = going.Sum(g => Strength(g.Unit) is var f ? f.Physical + 0.35 * (f.BurstPhysical + f.BurstMagic) / 3.0 : 0.0) * 100.0 / (100.0 + Math.Max(0.0, boss.Armor));
             var kill = health / Math.Max(1.0, dps);
             var taken = camp.Monsters.Sum(m => m.Ad * m.Hits) * kill * 0.7;
-            if (kill > (baron && !treeline ? 45.0 : 30.0) || taken > (kept ? 0.75 : nashor ? 0.65 : 0.5) * going.Sum(g => g.Unit.Health)) continue;
+            // Begun, it is not given up because one of them had to go and the rest need a few seconds more (BotTuning.Finishes).
+            var longer = _tuning.Finishes && _steady && kept;
+            if (kill > (baron && !treeline ? 45.0 : 30.0) * (longer ? 1.4 : 1.0) || taken > (longer ? 0.85 : kept ? 0.75 : nashor ? 0.65 : 0.5) * going.Sum(g => g.Unit.Health)) continue;
             var arrive = going.Max(g => g.Eta);
             var answers = Answers(o, camp.Position).Where(a => a.Eta <= arrive + kill).ToList();
             List<Fighter> Of(bool hidden) => answers.Where(a => a.Hidden == hidden).Select(a => Strength(a.Foe, Math.Max(0.0, Math.Min(5.0, a.Eta - arrive)), hidden ? 0.5 : 1.0)).ToList();
-            // Those who come find the team as the boss leaves it, not whole.
-            var worn = 1.0 - Math.Min(0.8, taken / Math.Max(1.0, going.Sum(g => g.Unit.Health)));
+            // Those who come find the team as the boss leaves it, not whole; those in sight who come sooner find it less worn (BotTuning.Finishes).
+            var share = _tuning.Finishes && _steady && answers.Any(a => !a.Hidden)
+                ? Math.Clamp((answers.Where(a => !a.Hidden).Average(a => a.Eta) - arrive) / Math.Max(1.0, kill), 0.0, 1.0) : 1.0;
+            var worn = 1.0 - Math.Min(0.8, share * taken / Math.Max(1.0, going.Sum(g => g.Unit.Health)));
             var us = going.Select(g => Strength(g.Unit) is var f ? f with { Health = Math.Max(1.0, f.Health * worn) } : f).ToList();
             var (them, maybe) = (Of(false), Of(true));
             var (edge, needed) = (them.Count > 0 ? Judge(us, them) : 2.0, kept ? _steady ? -0.2 : 0.0 : nashor ? 0.3 : baron ? 0.8 : 0.4);
-            var allowed = them.Count == 0 || edge >= needed;
+            // One look at them does not turn back a team on its way, unless they are much the stronger.
+            var allowed = them.Count == 0 || edge >= needed || (_tuning.Finishes && _steady && kept && edge > -1.0 && o.Time - _bossSure < Grace);
             if (!allowed && !Watched) continue;
             // Those out of sight may come: Baron is worth no such fight, Dragon an even one.
             var feared = maybe.Count > 0 && Expect(us, them, maybe) < (kept ? -0.4 : nashor ? -0.2 : baron ? 0.2 : -0.2);
@@ -728,8 +733,8 @@ public sealed partial class TeamMind
                 if (!Watched) continue;
                 allowed = false;
             }
-            if (allowed && kept && !feared) _bossSure = o.Time;
-            var score = Leaning(Errand.Boss, -1) * (nashor ? 8.0 : baron ? 4.0 : 1.1) / (arrive + kill + 12.0) * (!kept ? 1.0 : !_steady ? 1.4 : health < 0.95 * boss.Hp ? 5.0 : 2.5);
+            if ((_tuning.Finishes ? them.Count == 0 || edge >= needed : allowed) && kept && !feared) _bossSure = o.Time;
+            var score = Leaning(Errand.Boss, -1) * (nashor ? 8.0 : baron ? 4.0 : 1.1) / (arrive + kill + 12.0) * (!kept ? 1.0 : !_steady ? 1.4 : health < 0.95 * boss.Hp ? 5.0 : _tuning.Finishes ? 5.0 : 2.5);
             score = Weighed(Errand.Boss, (uint)camp.Index, baron ? "Baron" : "Dragon", allowed, score, () => Match(o, 0, 0, 0, baron ? 0 : 1, baron ? 1 : 0, 0, 0, 1.0,
                 health / Math.Max(1.0, boss.Hp), arrive, arrive + kill, 0, 60.0, going.Count, answers.Count, maybe.Count, edge, needed, 0, 1, taken / Math.Max(1.0, going.Sum(g => g.Unit.Health)),
                 kept ? 1 : 0));
