@@ -61,6 +61,49 @@ public static class HeldOrderChecks150
         TestAssert.True(failures.Count == 0, string.Join("; ", failures));
     }
 
+    /// <summary>
+    /// A click never turns the caster before the server's own cast frame, in the last steps of a windup or right after it. Xerath's Arcanopulse reads his
+    /// facing there (its beam and its damage rectangle leave along it), Twisted Fate's Wild Cards throws its cards along it: a click accepted in
+    /// the last step, the one a cast packet sent a step late adds, sent both the way the hero walked and the foe took nothing. Riot's 1.0.0.151
+    /// replay 462aa71d: no walk before the beam in 28 Arcanopulses followed by one.
+    /// </summary>
+    [Check("orders.150-a-click-in-a-windup-never-turns-the-caster-before-the-cast-frame")]
+    public static void AClickInAWindupNeverTurnsTheCasterBeforeTheCastFrame()
+    {
+        var failures = new List<string>();
+        foreach (var (champion, castTime, locus) in new[] { ("Xerath", 0.6, false), ("Xerath", 0.6, true), ("TwistedFate", 0.25, false) })
+            foreach (var step in new[] { Step, 0.016 })
+                for (var clickStep = (int)((castTime - 0.05) / step); clickStep * step < castTime + 0.07; clickStep++)
+                {
+                    using var match = new Match(champion, foeChampion: "Orianna");
+                    var hero = match.Hero;
+                    void Advance(double seconds)
+                    {
+                        for (var elapsed = 0.0; elapsed < seconds - 1e-9; elapsed += step) match.Runtime.Tick(step);
+                    }
+                    hero.Level = 9;
+                    match.Learn(5);
+                    match.Foe.MaxHealth = match.Foe.Health = 50000.0;
+                    match.Runtime.HeroStats.Refresh(hero, push: false);
+                    match.Refill();
+                    if (locus)
+                    {
+                        TestAssert.True(match.Cast(1, hero), "Locus of Power casts");
+                        Advance(1.0);
+                    }
+                    match.Foe.Position = new Position2(hero.Position.X + 400.0, hero.Position.Z);
+                    var hits = HitsOn(match, "Foe").Count;
+                    TestAssert.True(match.Cast(0, at: new Position2(hero.Position.X + 900.0, hero.Position.Z)), $"{champion}: Q casts");
+                    Advance(clickStep * step);
+                    Order(match, 2, hero.Position + new Position2(-900, 0));
+                    Advance(1.5 - clickStep * step);
+                    if (HitsOn(match, "Foe").Count != hits + 1)
+                        failures.Add($"{champion}{(locus ? " in Locus" : "")}, step {step:0.000}: a click {clickStep * step:0.000} s after the press, {HitsOn(match, "Foe").Count - hits} hits");
+                    if (!locus && hero.Position.X > 6999.0) failures.Add($"{champion}, step {step:0.000}: the click at {clickStep * step:0.000} s was lost");
+                }
+        TestAssert.True(failures.Count == 0, string.Join("; ", failures));
+    }
+
     private static void Order(Match match, byte order, Position2 at, uint target = 0)
     {
         var packet = ClientGameplayPackets.MoveOrder(match.Hero.NetId, order, at, target);
