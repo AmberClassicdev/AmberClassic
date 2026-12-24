@@ -149,6 +149,9 @@ public static class Loop
         catch (UnauthorizedAccessException) { return true; }
     }
 
+    /// <summary>Whether the queue is played to its end: the loop then waits for new lines, and says nothing meanwhile.</summary>
+    public static bool Waiting(string work) => LastEvent(work) is not { What: "play" or "run" } && !Queue(work).Any(q => q.Forever || !q.Done);
+
     /// <summary>
     /// Since when nothing has come out of a loop that holds its lock, when that is too long: two minutes between two series, 25 while games are played. A console window
     /// with text selected in it holds the loop so.
@@ -160,6 +163,7 @@ public static class Loop
         var last = File.GetLastWriteTime(log);
         var happened = LastEvent(work);
         var playing = happened is { What: "play" };
+        if (happened is { What: "run" } || Waiting(work)) return null;
         if (playing)
         {
             // A line of the queue that runs another program may keep no journal here: nothing can be said of it.
@@ -199,7 +203,7 @@ public static class Loop
     private static (string What, string Name)? LastEvent(string work)
     {
         foreach (var line in Lines(Path.Combine(work, "results", "loop.log")).Reverse())
-            if (Regex.Match(line, @"^\S+ \S+ (play|done|FAILED|stop:|start:)\s*([^:\s]*)") is { Success: true } m)
+            if (Regex.Match(line, @"^\S+ \S+ (play|run|done|FAILED|stop:|start:)\s*([^:\s]*)") is { Success: true } m)
                 return (m.Groups[1].Value, m.Groups[2].Value);
         return null;
     }
