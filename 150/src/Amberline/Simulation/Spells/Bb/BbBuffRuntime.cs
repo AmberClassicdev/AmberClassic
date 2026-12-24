@@ -2543,8 +2543,13 @@ internal sealed class BbBuffRuntime
     /// </summary>
     public BbBuffInstance[] WithHook(Entity unit, string hook)
     {
-        var found = _instances.Values.Where(item => ReferenceEquals(item.Owner, unit) && item.Script.Event(hook) is not null &&
-                                                    unit.Buffs.Contains(item.State)).ToArray();
+        if (unit.Buffs.Count == 0) return [];
+        List<BbBuffInstance>? held = null;
+        foreach (var item in _instances.Values)
+            if (ReferenceEquals(item.Owner, unit) && item.Script.Event(hook) is not null && unit.Buffs.Contains(item.State))
+                (held ??= new()).Add(item);
+        if (held is null) return [];
+        var found = held.ToArray();
         if (found.Length > 1) Array.Sort(found, (first, second) => unit.Buffs.IndexOf(first.State).CompareTo(unit.Buffs.IndexOf(second.State)));
         return found;
     }

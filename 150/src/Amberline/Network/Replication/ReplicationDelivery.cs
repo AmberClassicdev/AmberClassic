@@ -458,27 +458,31 @@ public sealed partial class ReplicationDelivery : IReplicationIntentQueue
         // counting it would change what gameplay queues for the players of a game with a bot team (Created steers a script's cast through a
         // temporary caster, BbChampionModule, and the status pushes); a recording never changes the game its players get.
         var seats = active.Where(observer => !observer.Spectator).ToArray();
-        if (seats.Length > 0)
+        // A post-spawn replay observer deliberately keeps the
+        // authoritative entity visibility flag from its capture. It
+        // still receives queued packets through Route, but must not
+        // turn an offline command corpus into a synthetic world
+        // visibility mutation merely because it was attached for
+        // packet capture.
+        if (!seats.All(observer => observer.View.VisibilityRefreshSuppressed))
         {
             foreach (var entity in World.Entities.Values)
             {
-                // A post-spawn replay observer deliberately keeps the
-                // authoritative entity visibility flag from its capture. It
-                // still receives queued packets through Route, but must not
-                // turn an offline command corpus into a synthetic world
-                // visibility mutation merely because it was attached for
-                // packet capture.
-                if (seats.All(observer => observer.View.VisibilityRefreshSuppressed))
-                    continue;
                 if (entity.Placemarker && !entity.Announced) continue;
-                var created = seats.Any(observer => observer.View.Known.Contains(entity.NetId));
+                var (created, visible) = (false, false);
+                foreach (var seat in seats)
+                {
+                    created |= seat.View.Known.Contains(entity.NetId);
+                    visible |= seat.View.Visible.Contains(entity.NetId);
+                    if (created && visible) break;
+                }
                 if (created && entity.Waypoints.Count > 0 && RouteDrift is { } drift && !drift.Follows(entity))
                 {
                     drift.Follow(entity);
                     CreatedWithRoute?.Invoke(entity);
                 }
                 entity.Created = created;
-                entity.Visible = seats.Any(observer => observer.View.Visible.Contains(entity.NetId));
+                entity.Visible = visible;
             }
         }
         _pending.Clear();

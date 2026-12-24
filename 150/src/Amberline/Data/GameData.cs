@@ -173,8 +173,11 @@ public sealed record SpellData(
     // the toggle handlers), shows "Click to turn on/off" in its tooltip (the state-2 string) and treats a cast of a
     // state-2 slot as a turn-on (the spellbook's cast handler). 46 of the 66 spells that have a SpellToggleSlot buff set it, so
     // it marks a slot with an on/off display, not a spell that is free to turn off.
-    public bool IsToggleSpell => Raw.TryGetValue(InibinReader.KeyHash("SpellData*IsToggleSpell"), out var toggle) &&
+    public bool IsToggleSpell => Raw.TryGetValue(ToggleKey, out var toggle) &&
         (toggle.Kind == InibinValueKind.Boolean ? toggle.Boolean : toggle.IsNumeric && toggle.AsDouble() != 0);
+
+    // Read for every slot of every hero at every stats snapshot: its key is worked out once.
+    private static readonly uint ToggleKey = InibinReader.KeyHash("SpellData*IsToggleSpell");
 
     /// <summary>
     /// <c>SpellData*CastRangeUseBoundingBoxes</c> (default false): the unit targeters' range test is edge to
