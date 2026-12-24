@@ -242,8 +242,8 @@ public sealed partial class TeamMind
             var party = Math.Max(1, (int)Math.Round(visitors.Sum(v => v.Chance) / press));
             var them = visitors.OrderByDescending(v => v.Chance).Take(party)
                 .Select(v => v.Fighter with { Arrives = Math.Min(11.0, Math.Max(0.0, v.Arrives - first)), Weight = 1.0 }).ToList();
-            if (owner > 0) us.Add(Turret(point));
-            else if (owner < 0) them.Add(Turret(point) with { Weight = 0.6 });
+            if (owner > 0) us.Add(Guard(point));
+            else if (owner < 0) them.Add(Guard(point) with { Weight = 0.6 });
             var edge = Judge(us, them);
             win = 1.0 / (1.0 + Math.Exp(-edge / 0.45));
             fate.Worth += press * _tuning.PointLife * Math.Clamp(edge, -hands, 3.0);

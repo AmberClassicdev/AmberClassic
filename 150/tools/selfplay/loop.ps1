@@ -12,6 +12,7 @@ Root holds:
     builds\     the tool's builds
     results\    <name>.txt (what the tool said), <name>.jsonl (every finished game); loop.log
     stop        create this file to stop at once; delete it and start again to go on: finished games are not played twice.
+It needs no window: whoever starts it may hide it (a window left open stops it as soon as somebody selects text in it).
 It writes nowhere else, installs nothing and starts nothing with Windows. The environment gives the game: GAME_DATA_ROOT, AMBERLINE_EXEHOST, AMBERLINE_AUTHORED_SCRIPTS.
 #>
 param(

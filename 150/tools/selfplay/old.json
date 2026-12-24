@@ -1,1 +1,12 @@
-{"profiles":{"old":{"base":"hard"}}}
+{
+  "profiles": {
+    "old": {
+      "base": "hard"
+    },
+    "gen1": {
+      "base": "hard",
+      "Gen1": true,
+      "Emboldens": true
+    }
+  }
+}

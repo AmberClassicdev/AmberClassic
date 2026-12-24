@@ -44,7 +44,7 @@ public sealed partial class TeamMind
         foreach (var t in o.Structures)
         {
             if (t.Dead || t.Kind != UnitKind.Turret || t.AttackDamage <= 0.0) continue;
-            if (t.Team != _team && MinimalBrain.Distance(contact, t.Position) <= t.AttackRange + t.Radius + 250.0) foes.Add(Turret(t));
+            if (t.Team != _team && MinimalBrain.Distance(contact, t.Position) <= t.AttackRange + t.Radius + 250.0) foes.Add(Guard(t));
         }
         var etas = mates.Select(m => (Unit: m, Eta: Eta(m))).Where(x => x.Eta <= BrawlJoin).ToList();
         var here = etas.Where(x => x.Eta <= 1.2).ToList();
@@ -57,7 +57,7 @@ public sealed partial class TeamMind
         Cover = null;
         if (turret is not null && now < _tuning.AbyssEngage && seen.Any(e => MinimalBrain.Distance(e.Position, turret.Position) < turret.AttackRange + turret.Radius))
         {
-            var held = new List<Fighter> { Turret(turret) };
+            var held = new List<Fighter> { Guard(turret) };
             (all, now) = (Read(etas, held), Read(here, held));
             Cover = turret;
         }

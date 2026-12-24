@@ -160,6 +160,12 @@ public sealed record BotTuning
     /// the way from one siege it could not hold to the next.
     /// </summary>
     public bool Emboldens { get; init; }
+    /// <summary>
+    /// 1.0.0.150 (24 December 2026): plays as the robots of the 0.1.31 release did, to measure the later ones against: their purchases, their spells
+    /// without the check of 23 December, turrets that pierce no armor in their eyes. With <see cref="Emboldens"/>, on a "hard" that is not one of the
+    /// built-in names, Summoner's Rift only (tools/selfplay/old.json, "gen1"). Never for a player's match.
+    /// </summary>
+    public bool Gen1 { get; init; }
     /// <summary>1.0.0.150 (23 December 2026): the same for a team of three on the Twisted Treeline, where it has its own numbers (TeamMind.Treeline.cs).</summary>
     public bool TreelineWins { get; init; } = true;
     /// <summary>
