@@ -865,7 +865,7 @@ public sealed partial class UtilityBrain : IBrain
             }
         }
         // Locus of Power roots Xerath until it ends or he presses it again: pressed again once no enemy champion is within 1600 for 1 s.
-        if (Tuning.CastSense)
+        if (Tuning.CastSense && !Tuning.Gen1)
             foreach (var locus in o.Self.Spells)
             {
                 if (locus.Name != LocusLeave || !locus.Ready) continue;
@@ -885,7 +885,7 @@ public sealed partial class UtilityBrain : IBrain
         bool Hero(double radius) => o.Enemies.Any(e => !e.Dead && e.Targetable && Distance(e.Position, me.Position) < radius);
         foreach (var s in o.Self.Spells)
         {
-            if (s.Rank == 0 || !ToggleSpells.TryGetValue(s.Name, out var buff)) continue;
+            if (s.Rank == 0 || !Toggles(s.Name, out var buff)) continue;
             var on = o.Self.Buffs.Contains(buff) || s.Name.EndsWith("Toggle", StringComparison.Ordinal);
             var want = s.Name switch
             {
@@ -913,6 +913,17 @@ public sealed partial class UtilityBrain : IBrain
             acts.Add(BrainAction.Cast(s.Slot, me.Position, me.Id));
             return;
         }
+    }
+
+    /// <summary>A turret's shot as it reads it (BotTuning.Gen1: no armor pierced).</summary>
+    private double TurretShot(UnitView turret, double armor) => MinimalBrain.TurretShot(turret, armor, !Tuning.Gen1);
+
+    /// <summary>The spell is a toggle to it (BotTuning.Gen1: Blood Scent is not).</summary>
+    private bool Toggles(string spell, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? buff)
+    {
+        if (ToggleSpells.TryGetValue(spell, out buff) && !(Tuning.Gen1 && spell.Equals("BloodScent", StringComparison.OrdinalIgnoreCase))) return true;
+        buff = null;
+        return false;
     }
 
     private const string LocusLeave = "XerathLocusOfPowerToggle";
@@ -3034,7 +3045,7 @@ public sealed partial class UtilityBrain : IBrain
     /// spells, its allies near the hero and one shot of that turret take the hero's health; no other enemy hero is within 1100 of it; and
     /// one basic attack of the hero, when it is in the hero's reach, does not kill it first. Its own health does not matter: the turret covers it, and the kill is its gold.
     /// </summary>
-    private static UnitView? TurnOn(Observation o)
+    private UnitView? TurnOn(Observation o)
     {
         var me = o.Self.Unit;
         if (me.Dead || o.Self.Channeling) return null;
@@ -3266,7 +3277,7 @@ public sealed partial class UtilityBrain : IBrain
             if (Distance(m.Position, e.Position) < 700.0) taken += MinionHitsASecond * m.AttackDamage * armour * window;
         }
         if (TurretCovering(o, standAt, 0.0) is { Team: var team } turret && team != me.Team && !turret.Guardian)
-            taken += TurretShot(turret, me.Armor) * window / 0.83;
+            taken += o.Gen1 ? turret.AttackDamage * armour * window / 0.83 : MinimalBrain.TurretShot(turret, me.Armor) * window / 0.83;
         var bait = false;
         if (d > strike && e.Path.Count > 0 && Distance(e.Path[^1], me.Position) > d + 150.0)
         {
@@ -3634,7 +3645,7 @@ public sealed partial class UtilityBrain : IBrain
                 if (fierce) return true;
                 continue;
             }
-            if (!s.Ready || s.Rank == 0 || s.Targeting < 0 || Passives.Contains(s.Name) || ToggleSpells.ContainsKey(s.Name) || s.Name == TurretSpell ||
+            if (!s.Ready || s.Rank == 0 || s.Targeting < 0 || Passives.Contains(s.Name) || Toggles(s.Name, out _) || s.Name == TurretSpell ||
                 s.Name == CougarSpell || LastStands.Contains(s.Name) || s.Name == "KarmaChakra" ||
                 // Amber Classic (owner, 18 December 2026): Sivir's Spell Shield only against a spell about to hit her (SpellShieldUp).
                 s.Name == "SpellShield" || !RecastNow(o, s, escaping) ||
@@ -3905,7 +3916,7 @@ public sealed partial class UtilityBrain : IBrain
     /// </summary>
     private bool? Resonate(Observation o, SpellView s, int slot, bool escaping, List<BrainAction> acts)
     {
-        if (!s.Name.Equals("BlindMonkQTwo", StringComparison.OrdinalIgnoreCase)) return null;
+        if (Tuning.Gen1 || !s.Name.Equals("BlindMonkQTwo", StringComparison.OrdinalIgnoreCase)) return null;
         var me = o.Self.Unit;
         if (!s.Ready || s.Rank == 0 || o.Time - _slotTried[slot] < 0.5 || o.Time - _slotRefused[slot] < 2.0) return false;
         static bool Marked(UnitView u) => !u.Dead && (u.Buffs.Contains("BlindMonkQOne") || u.Buffs.Contains("BlindMonkQOneChaos"));
@@ -3929,11 +3940,16 @@ public sealed partial class UtilityBrain : IBrain
         {
             "defensiveballcurlcancel" => false,
             "leblancslidereturn" => escaping || me.HealthFraction < 0.35,
+            "blindmonkqtwo" when Tuning.Gen1 => o.Enemies.FirstOrDefault(e => !e.Dead && e.Kind == UnitKind.Hero && e.Buffs.Contains("BlindMonkSonicWave")) is { } marked &&
+                me.HealthFraction >= 0.5 && !UnderEnemyTurret(o, marked.Position, 0.0) &&
+                o.Enemies.Count(e => !e.Dead && e.Kind == UnitKind.Hero && Distance(e.Position, marked.Position) < 800.0) <=
+                1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, marked.Position) < 1000.0),
+            "xerathlocusofpowertoggle" when Tuning.Gen1 => !o.Enemies.Any(e => !e.Dead && e.Kind == UnitKind.Hero && Distance(e.Position, me.Position) < 1600.0),
             // Toggle presses Locus of Power, Resonate the Strike.
             "xerathlocusofpowertoggle" or "blindmonkqtwo" => false,
             // Owner, 23 December 2026 (spell check of every robot): the second press cuts the spin short. The robots pressed it after
             // about a second, Judgment half the time and Cyclone most of the time; Riot's players did 26 times in 484 and once in 54.
-            "garenbladestormleave" or "monkeykingspintowinleave" => !Tuning.CastSense,
+            "garenbladestormleave" or "monkeykingspintowinleave" => !Tuning.CastSense || Tuning.Gen1,
             _ => true,
         };
     }
@@ -4255,10 +4271,10 @@ public sealed partial class UtilityBrain : IBrain
         foreach (var s in o.Self.Spells)
         {
             if (s.Slot == Ultimate || !Usable(s)) continue;
-            if (ToggleSpells.ContainsKey(s.Name))
+            if (Toggles(s.Name, out var toggled))
             {
                 // Defile: on with a champion near (it is free now), never switched off in this life.
-                if (!o.Self.Buffs.Contains(ToggleSpells[s.Name]) && heroes.Any(e => Distance(e.Position, me.Position) < Math.Max(s.Radius, 425.0) + 75.0))
+                if (!o.Self.Buffs.Contains(toggled) && heroes.Any(e => Distance(e.Position, me.Position) < Math.Max(s.Radius, 425.0) + 75.0))
                 {
                     acts.Add(BrainAction.Cast(s.Slot, me.Position, me.Id));
                     _slotTried[s.Slot] = o.Time;
@@ -4540,7 +4556,7 @@ public sealed partial class UtilityBrain : IBrain
             case SelfAoe:
                 if (Tuning.CastSense && s.Name.Equals("DianaVortex", StringComparison.OrdinalIgnoreCase))
                     return MoonfallCatches(o) ? BrainAction.Cast(s.Slot, me.Position, me.Id) : null;
-                if (Tuning.CastSense && SelfHitReach.TryGetValue(s.Name, out var hit))
+                if (Tuning.CastSense && !Tuning.Gen1 && SelfHitReach.TryGetValue(s.Name, out var hit))
                     return Reaches(o, target, hit) ? BrainAction.Cast(s.Slot, me.Position, me.Id) : null;
                 var area = SelfAoeReach.TryGetValue(s.Name, out var reach150) ? reach150 : Math.Max(s.Radius, s.Range);
                 return !enemies ? (d <= me.AttackRange + 300.0 ? BrainAction.Cast(s.Slot, me.Position, me.Id) : null)

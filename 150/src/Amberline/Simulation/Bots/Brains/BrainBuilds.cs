@@ -15,6 +15,9 @@ public interface IBrainShop
 
     /// <summary>The client's own recommended items for its champion and mode, final items it sells, cheapest first; empty for none.</summary>
     IReadOnlyList<int> Recommended { get; }
+
+    /// <summary>The purchases of the 0.1.31 release (BotTuning.Gen1).</summary>
+    bool Gen1 { get => false; set { } }
 }
 
 /// <summary>
@@ -98,11 +101,12 @@ public static class BrainBuilds
     public static IReadOnlyList<int> Build(ChampionClass c, IBrainShop shop, string? champion = null)
     {
         // An assassin's short list is not filled with a front liner's item (Talon's ended with a Spirit Visage).
-        var assassin = champion is not null && Assassins.Contains(champion);
+        var assassin = !shop.Gen1 && champion is not null && Assassins.Contains(champion);
         // The places a short list leaves are filled with the list's own kind of damage, not the class's: Evelynn's list is attack
         // damage and was completed with Rabadon's Deathcap, Shaco's Twisted Treeline list is ability power and got a Black Cleaver.
         int ability = shop.Recommended.Count(AbilityItems.Contains), attack = shop.Recommended.Count(AttackItems.Contains);
-        if (c == ChampionClass.Mage && attack >= 2 && ability == 0) c = ChampionClass.Fighter;
+        if (shop.Gen1) { }
+        else if (c == ChampionClass.Mage && attack >= 2 && ability == 0) c = ChampionClass.Fighter;
         else if (c == ChampionClass.Fighter && ability >= 3 && attack == 0) c = ChampionClass.Mage;
         return
         // A short recommendation (the Crystal Scar's lists name four or five finished items) is filled up from its class's candidates.
@@ -136,7 +140,7 @@ public static class BrainBuilds
         // Randuin's Omen left five items and the gold unspent).
         int Finished()
         {
-            var parts = list.SelectMany(item => AllComponents(item, shop)).ToHashSet();
+            var parts = shop.Gen1 ? [] : list.SelectMany(item => AllComponents(item, shop)).ToHashSet();
             return list.Count(item => !IsStarter(item, shop) && !parts.Contains(item));
         }
         foreach (var item in items.Distinct())
@@ -228,7 +232,7 @@ public static class BrainBuilds
         // Owner, 23 December 2026 ("they must adapt, not ruin their build"): the champion's own items first, the answer to the enemy
         // after them and limited. An assassin is classed Fighter but takes no front liner's item: its answer is its boots, and after
         // four deaths Guardian Angel against physical damage or the Maw of Malmortius against magic.
-        var assassin = c == ChampionClass.Fighter && champion is not null && Assassins.Contains(champion);
+        var assassin = !shop.Gen1 && c == ChampionClass.Fighter && champion is not null && Assassins.Contains(champion);
         var added = 0;
         var list = build.ToList();
         bool Sold(int item) => shop.Cost(item) is not null;
@@ -251,7 +255,7 @@ public static class BrainBuilds
         var mostlyMagic = enemies.Count > 0 && magic * 3 >= enemies.Count * 2;
         void Put(int item, int index)
         {
-            if (added >= Answers || !Sold(item) || list.Contains(item)) return;
+            if (added >= Answers && !shop.Gen1 || !Sold(item) || list.Contains(item)) return;
             added++;
             list.Insert(Math.Clamp(index, 0, list.Count), item);
         }
@@ -322,7 +326,7 @@ public static class BrainBuilds
     public static int Next(IReadOnlyList<int> build, IReadOnlyList<int> owned, double gold, IBrainShop shop, bool makingRoom = false)
     {
         // With its six places taken, only what is built from something it holds can be bought (unless the caller is about to sell).
-        var full = !makingRoom && owned.Count >= 6 && owned.Take(6).All(item => item != 0);
+        var full = !makingRoom && !shop.Gen1 && owned.Count >= 6 && owned.Take(6).All(item => item != 0);
         bool Fits(int item) => !full || AllComponents(item, shop).Any(owned.Contains);
         // A second pair of boots never: with finished boots in the bag no other boots, nor a Boots of Speed, is bought.
         var hasBoots = owned.Any(item => item != BootsOfSpeed && IsBoots(item, shop));
@@ -330,7 +334,7 @@ public static class BrainBuilds
         {
             if (owned.Contains(item) || (hasBoots && IsBoots(item, shop))) continue;
             // Already built into something it owns (the Brutalizer of a Youmuu's Ghostblade): not bought again.
-            if (owned.Any(held => held != 0 && AllComponents(held, shop).Contains(item)) && !IsStarter(item, shop)) continue;
+            if (!shop.Gen1 && owned.Any(held => held != 0 && AllComponents(held, shop).Contains(item)) && !IsStarter(item, shop)) continue;
             if (!Fits(item)) continue;
             if (shop.Cost(item) is double cost && cost <= gold) return item;
             var best = 0;
@@ -341,7 +345,7 @@ public static class BrainBuilds
             while (stack.Count > 0)
             {
                 var part = stack.Pop();
-                if (held.Remove(part) || (hasBoots && part == BootsOfSpeed)) continue;
+                if ((shop.Gen1 ? owned.Contains(part) : held.Remove(part)) || (hasBoots && part == BootsOfSpeed)) continue;
                 if (Fits(part) && shop.Cost(part) is double partCost && partCost <= gold && partCost > bestCost)
                 {
                     best = part;
@@ -361,6 +365,8 @@ public sealed class CatalogShop(Data.ItemCatalog catalog, Core.Entity hero, Data
 {
     private static readonly Dictionary<string, IReadOnlyList<int>> Cache = new(StringComparer.OrdinalIgnoreCase);
 
+    public bool Gen1 { get; set; }
+
     public IReadOnlyList<int> Recommended
     {
         get
@@ -368,15 +374,15 @@ public sealed class CatalogShop(Data.ItemCatalog catalog, Core.Entity hero, Data
             if (paths is null) return [];
             // 1.0.0.150: the new Twisted Treeline has its own lists (RecItemsCLASSICMap10), none of them the Summoner's Rift list.
             var suffix = mode == "CLASSIC" && mapId == Core.GameMaps.TwistedTreeline2012 ? "Map10" : "";
-            var key = $"{hero.ChampionName}/{mode}{suffix}";
+            var key = $"{hero.ChampionName}/{mode}{suffix}{(Gen1 ? "/gen1" : "")}";
             lock (Cache)
             {
                 if (!Cache.TryGetValue(key, out var list))
                 {
-                        Cache[key] = list = mode == "CLASSIC" && suffix.Length == 0 && BrainBuilds.Season2.TryGetValue(hero.ChampionName, out var season2)
+                        Cache[key] = list = mode == "CLASSIC" && suffix.Length == 0 && BrainBuilds.Season2.TryGetValue(hero.ChampionName, out var season2) && !(Gen1 && hero.ChampionName == "Evelynn")
                             ? season2.Where(item => catalog.Get(item) is { InStore: true } data && data.HasShippedStoreFlag).ToList()
                             : RecommendedItems.Read(paths, catalog, hero.ChampionName, mode + suffix);
-                    if (mode == "CLASSIC" && suffix.Length == 0 && BrainBuilds.RiotBoots.TryGetValue(hero.ChampionName, out var riotBoots) &&
+                    if (!Gen1 && mode == "CLASSIC" && suffix.Length == 0 && BrainBuilds.RiotBoots.TryGetValue(hero.ChampionName, out var riotBoots) &&
                         list.Any(item => BrainBuilds.IsBoots(item, this)))
                         Cache[key] = list = list.Select(item => BrainBuilds.IsBoots(item, this) ? riotBoots : item).ToList();
                 }
@@ -391,7 +397,7 @@ public sealed class CatalogShop(Data.ItemCatalog catalog, Core.Entity hero, Data
     /// <summary>Whether the match's map sells the item (its LEVELS item rules, the ones the server's shop judges a purchase by).</summary>
     private bool SoldOnMap(int item)
     {
-        if (paths is null || mapId == 0) return true;
+        if (Gen1 || paths is null || mapId == 0) return true;
         Data.MapItemRules? rules;
         lock (Rules)
         {

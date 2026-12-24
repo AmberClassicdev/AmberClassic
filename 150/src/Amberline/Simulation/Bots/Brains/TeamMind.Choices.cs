@@ -144,9 +144,10 @@ public sealed partial class TeamMind
             (_forced, _missing) = (null, -1.0);
         }
         var before = (_press, _pressLane, _pressWorth, _pressUntil, _pressSure, _pressBare, _ending, _groupLane, _groupSince, _boss, _bossUntil, _bossSure);
-        var (found, left) = (new Dictionary<uint, Orders>(orders), new HashSet<uint>(free));
-        Weigh(o, fit, lanes, found, left);
-        var would = Called(found) is { } called ? _options.FindIndex(x => (x.Kind, x.Target) == called) : -1;
+        // The rules work on the team's own sets, not on copies: a copy may list the same heroes in another order, which now and then changed a match.
+        var (untouched, unsent) = (new Dictionary<uint, Orders>(orders), new HashSet<uint>(free));
+        Weigh(o, fit, lanes, orders, free);
+        var would = Called(orders) is { } called ? _options.FindIndex(x => (x.Kind, x.Target) == called) : -1;
         if (_choices.Count > 0 && _choices[^1] is { Why: "open" } last && Taken(last) != (would < 0 ? "" : _options[would].Name))
             (last.Why, last.Ended) = ("changed", Math.Round(o.Time, 1));
         var slot = (int)Math.Floor((o.Time + Slot * Drawn(0, 7)) / Slot);
@@ -170,12 +171,11 @@ public sealed partial class TeamMind
                 if (chosen != would)
                 {
                     (_press, _pressLane, _pressWorth, _pressUntil, _pressSure, _pressBare, _ending, _groupLane, _groupSince, _boss, _bossUntil, _bossSure) = before;
+                    (orders, free) = (untouched, unsent);
                     Weigh(o, fit, lanes, orders, free);
-                    return;
                 }
             }
         }
-        (orders, free) = (found, left);
 
         static string Taken(TeamChoiceRow row) => row.Chosen < 0 ? "" : row.Targets[row.Chosen];
     }

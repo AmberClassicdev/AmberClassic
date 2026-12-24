@@ -396,8 +396,8 @@ public sealed class MinimalBrain : IBrain
     internal const double TurretPierce = 0.3;
 
     /// <summary>One shot of a structure on this much armor.</summary>
-    internal static double TurretShot(UnitView turret, double armor) =>
-        turret.AttackDamage * 100.0 / (100.0 + (turret.Shrine || turret.Guardian ? 1.0 : 1.0 - TurretPierce) * Math.Max(0.0, armor));
+    internal static double TurretShot(UnitView turret, double armor, bool pierces = true) =>
+        turret.AttackDamage * 100.0 / (100.0 + (!pierces || turret.Shrine || turret.Guardian ? 1.0 : 1.0 - TurretPierce) * Math.Max(0.0, armor));
 
     // --- vectors ---
 
