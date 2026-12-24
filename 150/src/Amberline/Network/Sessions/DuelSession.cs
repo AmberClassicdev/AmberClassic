@@ -748,10 +748,9 @@ public sealed partial class DuelSession
     /// Batch 847: the spectator stream's start-up chunk. The replay client reads the stream as a player's and needs from it what a seat gets
     /// before its first flush: SynchVersionS2C first (its main loop waits for that answer out of the stream, design 845 B3), the game number,
     /// the spawn burst with every hero as another seat's (no local hero), then the map-ready burst ending in StartGame, which needs no local
-    /// player while replaying. The client holds the stream after
-    /// SynchVersionS2C and after StartSpawn until the client's own world load, so the
-    /// loading-screen roster packets of channel 6 (TeamRosterUpdate, RequestReskin, RequestRename) would play after the load: they are left
-    /// out, the cards coming from SynchVersionS2C's PlayerLiteInfo. The view learns the heroes and the map units as a seat's does.
+    /// player while replaying. The loading-screen packets of channel 6 (TeamRosterUpdate, RequestReskin,
+    /// RequestRename), then each seat's registry entry and PingLoadInfo, follow SynchVersionS2C as in Riot's 1.0.0.150 stream (97b4, October 2012): without the first
+    /// the 1.0.0.150 client shows empty cards while it loads, without the others "Not Connected" ones. The view learns the heroes and the map units as a seat's does.
     /// </summary>
     internal IReadOnlyList<PlaintextPacket> BuildSpectatorStartup(Amberline.Network.Replication.ReplicationView view)
     {
@@ -760,6 +759,12 @@ public sealed partial class DuelSession
             LoadingPackets.SynchVersionS2C(players: Roster, mapId: _mapId, mode: _mode),
             LoadingPackets.WorldSendGameNumber(),
         };
+        packets.AddRange(LoadingPackets.LoadingBurst(0, players: Roster));
+        foreach (var member in _participants)
+        {
+            packets.Add(LoadingPackets.RegistryAdd(member.ClientId, member.PlayerId));
+            packets.Add(LoadingPackets.PingLoadInfo(member.ClientId, member.PlayerId));
+        }
         packets.AddRange(_spawn.BuildHeroSpawnBurst(null, _participants));
         foreach (var member in _participants)
             if (member.Hero is { } hero) view.Known.Add(hero.NetId);

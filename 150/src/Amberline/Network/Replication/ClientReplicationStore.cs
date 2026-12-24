@@ -99,6 +99,12 @@ public sealed partial class ClientReplicationStore
     private static readonly Field[] RevealWrites = [new(3, 0b101), new(1, 0b1_0000_0101)];
 
     /// <summary>
+    /// The 1.0.0.150 spectator: Riot's stream to one (97b4, October 2012) carries CLIENT_ONLY for all ten heroes (24 032 values of mGold alone),
+    /// so nothing is kept back as another player's.
+    /// </summary>
+    internal bool EveryOwnersFields { get; set; }
+
+    /// <summary>
     /// Notes everything one packet changes in the client's store and returns the packet to send: the packet itself, a 0xCC block
     /// reduced to its changed fields, or null when a 0xCC carries nothing the client lacks. <paramref name="ownerNetId"/> is the
     /// hero this client plays: the CLIENT_ONLY registry (experience, gold, spell permission bits and mana costs, the player's own
@@ -313,7 +319,7 @@ public sealed partial class ClientReplicationStore
         for (var registry = 0; registry < Registries; registry++)
         {
             if (mask[registry] == 0) continue;
-            if (registry == 0 && netId != ownerNetId)
+            if (registry == 0 && netId != ownerNetId && !EveryOwnersFields)
             {
                 // Experience, gold, permission bits and mana costs are the owner's HUD data; another client is not sent them.
                 changed = true;
