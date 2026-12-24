@@ -139,13 +139,25 @@ public sealed partial class GameDataPaths
 
         bool IsStub(string folder, string name, string source) =>
             (folder == "Spells" ? stubs : folder == "Items" ? itemStubs : talentStubs).TryGetValue(name, out var stub) && string.Equals(stub, source, StringComparison.OrdinalIgnoreCase);
-        try { Directory.Move(building, target); }
-        catch (IOException) when (File.Exists(Path.Combine(target, Stamp)))
-        {
-            // Another process moved the same plan into place first.
-            try { Directory.Delete(building, recursive: true); } catch (IOException) { }
-        }
-        return target;
+        // Windows refuses to rename a folder while another program (a virus scanner, the indexer) reads one of the files just written in it.
+        for (var tries = 0; ; tries++)
+            try
+            {
+                Directory.Move(building, target);
+                return target;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                if (File.Exists(Path.Combine(target, Stamp)))
+                {
+                    // Another process moved the same plan into place first.
+                    try { Directory.Delete(building, recursive: true); } catch (Exception f) when (f is IOException or UnauthorizedAccessException) { }
+                    return target;
+                }
+                // It never let go: this process reads its own copy, which is whole.
+                if (tries == 20) return building;
+                Thread.Sleep(100);
+            }
     }
 
     /// <summary>
