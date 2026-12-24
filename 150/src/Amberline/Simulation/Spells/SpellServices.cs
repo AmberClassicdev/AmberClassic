@@ -216,6 +216,8 @@ public interface ISpellEffectSink
     /// the ordinary stop.
     /// </summary>
     void SendForcedStop(Entity unit) => SendStopAttack(unit);
+    /// <summary>1.0.0.150: the stop of a windup whose target is lost (<c>CombatPackets.LostTargetStop</c>). A sink without that wire sends the forced stop.</summary>
+    void SendLostTargetStop(Entity unit, bool atCastFrame) => SendForcedStop(unit);
     void SendFinishCast(Entity unit) =>
         throw new NotSupportedException("The spell effect sink does not implement cast completion.");
     void SendCooldown(Entity unit, int slot, double seconds, bool summoner = false);
