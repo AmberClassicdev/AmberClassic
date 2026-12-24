@@ -616,7 +616,7 @@ public sealed class MainWindow : Window
         if (!_progress.IsVisible) return;
         _step.Text = failed ? "La partie n'a pas pu s'ouvrir" : _watch.Step;
         var match = _watch.Match;
-        Fill(_preparing, $"{failed}|{_watch.Opened}|{match?.When.Ticks}|{(failed ? _watch.Said : "")}", () =>
+        Fill(_preparing, $"{failed}|{_watch.Opened}|{_watch.Minutes}|{_watch.Computed}|{match?.When.Ticks}|{(failed ? _watch.Said : "")}", () =>
         {
             var parts = new List<Control>();
             if (match is not null) parts.AddRange([Ui.Text(MapName(match.Mode), Ui.Soft), Faces(match, 64)]);
@@ -630,8 +630,10 @@ public sealed class MainWindow : Window
             else
             {
                 if (!_watch.Opened) parts.Add(new ProgressBar { IsIndeterminate = true, Height = 4 });
-                parts.Add(Ui.Text(_watch.Opened ? "Ferme le jeu quand tu as fini de regarder. La partie reste dans la liste ci-dessous."
-                    : "La partie est calculée en entier avant de s'ouvrir : compte quelques minutes. Le jeu s'ouvre ensuite tout seul.", Ui.Soft));
+                var minutes = _watch.Minutes > 0 ? $" {_watch.Minutes} minutes de jeu calculées." : "";
+                parts.Add(Ui.Text(!_watch.Opened ? "Le jeu s'ouvre tout seul dès que le début de la partie est calculé." + minutes
+                    : _watch.Computed ? "Ferme le jeu quand tu as fini de regarder. La partie reste dans la liste ci-dessous."
+                    : $"La suite se calcule pendant que tu regardes.{minutes} Si tu fermes le jeu avant la fin du calcul, tu ne pourras pas revoir cette partie.", Ui.Soft));
                 parts.Add(Ui.Row(Ui.Press(_watch.Opened ? "Arrêter" : "Annuler", () => Try(() => { _watchCancelled = true; _watch.Stop(); Refresh(); }))));
             }
             return parts;
