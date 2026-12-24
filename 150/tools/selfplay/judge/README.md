@@ -46,9 +46,9 @@ what both hold (a wave of format 1 counts only near something of the team's own)
 # Which decision is good
 
 The judge cannot say it: teams that are ahead go for Baron, so going for Baron looks good. In games played to learn from, a lot now and then chooses instead of
-the rules, and the kept game tells it under `choices`: `Columns` (the facts of an option) and `Rows`, each with `Team`, `Time`, `Drawn` (a lot was drawn here),
-`Options`, `Chosen` and `Would` (what the rules would have done; -1: stay in the lanes) and `Probs`, the chance staying and each option had. Only what the lots
-changed teaches anything.
+the rules, and the kept game tells it under `choices`: `Columns` (the facts of an option) and `Rows`, each with `Team`, `Time`, `Drawn` (a lot was
+drawn), `Options`, `Chosen` and `Would` (what the rules would have done; -1: stay in the lanes) and `Probs`, the chance staying and each option had. A decision where a lot could
+have fallen counts whether it fell or not; one where only one thing could happen teaches nothing.
 
     python3 advise.py need <folder>... --judge judge.json                    how many such decisions it takes
     python3 advise.py learn <folder>... --judge judge.json --out advice.json learns, and says what following it would gain on draws it has not seen
