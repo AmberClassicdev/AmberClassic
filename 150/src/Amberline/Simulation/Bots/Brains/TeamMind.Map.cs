@@ -277,6 +277,7 @@ public sealed partial class TeamMind
 
     private void Weigh(Observation o, List<UnitView> fit, List<LaneNow> lanes, Dictionary<uint, Orders> orders, HashSet<uint> free)
     {
+        _options.Clear();
         var pressed = Press(o, fit, lanes, orders, free, out var apply);
         if (Boss(o, fit, orders, free, pressed)) return;
         if (_steady && apply is not null) _boss = -1;
@@ -586,7 +587,8 @@ public sealed partial class TeamMind
             if (sure) { if (kept) _pressSure = o.Time; }
             else if (kept && o.Time - _pressSure < Grace && calm >= (guarded ? 0.0 : Math.Min(-0.35, stake)) && (done < 1e5 || wave.Eta < 25.0)) sure = true;
             if (!sure && finish) going = going.Where(g => g.Eta < 8.0).ToList();
-            else if (!sure && !passing) continue;
+            var allowed = sure || finish || passing;
+            if (!allowed && !Watched) continue;
             // The structure it is already at is finished before another is looked at: a team two steps from a turret with thirteen minions turned
             // to the middle and back within thirty seconds, and took neither.
             var score = Worth(s, lane.Next.Kind == UnitKind.Turret && Along(lane.Route, s.Position) > 0.75) / (done + 12.0) * (s.Id == _press ? arrive < 5.0 && (_siege < 0 || _holds) ? 3.0 : _steady || _holds ? 2.5 : 1.6
@@ -596,6 +598,9 @@ public sealed partial class TeamMind
                 : _steady && arrive < 5.0 ? 1.5 : 1.0) * (sure || finish ? 1.0 : part) *
                 // What falls before the first of theirs is back comes before what does not.
                 (_three && Lead > 0 ? done <= Window ? 1.5 : 0.7 : 1.0) * Leaning(Errand.Press, lane.Id);
+            score = end ? score : Weighed(Errand.Press, s.Id, $"{s.Kind} {lane.Id}", allowed, score, () => Match(o, s.Kind == UnitKind.Turret ? 1 : 0, s.Kind == UnitKind.Inhibitor ? 1 : 0,
+                s.Kind == UnitKind.Nexus ? 1 : 0, 0, 0, Base(s) ? 1 : 0, lane.Id == 1 ? 1 : 0, Worth(s, false), s.HealthFraction, arrive, done, wave.Count, Math.Min(60.0, wave.Eta), going.Count,
+                heroes, maybe.Count, edge, needed, covered ? 1 : 0, bare < 1e5 ? 1 : 0, part, s.Id == _press ? 1 : 0));
             if (score <= bestScore) continue;
             (best, bestLane, bestScore, team, _ending, _pressBare) = (s, lane.Id, score, going.Select(g => g.Unit).ToList(), end, sure && bare < 1e5 && (won || bare <= with + 2.0));
         }
@@ -712,12 +717,21 @@ public sealed partial class TeamMind
             var worn = 1.0 - Math.Min(0.8, taken / Math.Max(1.0, going.Sum(g => g.Unit.Health)));
             var us = going.Select(g => Strength(g.Unit) is var f ? f with { Health = Math.Max(1.0, f.Health * worn) } : f).ToList();
             var (them, maybe) = (Of(false), Of(true));
-            if (them.Count > 0 && Judge(us, them) < (kept ? _steady ? -0.2 : 0.0 : nashor ? 0.3 : baron ? 0.8 : 0.4)) continue;
+            var (edge, needed) = (them.Count > 0 ? Judge(us, them) : 2.0, kept ? _steady ? -0.2 : 0.0 : nashor ? 0.3 : baron ? 0.8 : 0.4);
+            var allowed = them.Count == 0 || edge >= needed;
+            if (!allowed && !Watched) continue;
             // Those out of sight may come: Baron is worth no such fight, Dragon an even one.
             var feared = maybe.Count > 0 && Expect(us, them, maybe) < (kept ? -0.4 : nashor ? -0.2 : baron ? 0.2 : -0.2);
-            if (feared && !(_steady && kept && o.Time - _bossSure < Grace)) continue;
-            if (kept && !feared) _bossSure = o.Time;
+            if (feared && !(_steady && kept && o.Time - _bossSure < Grace))
+            {
+                if (!Watched) continue;
+                allowed = false;
+            }
+            if (allowed && kept && !feared) _bossSure = o.Time;
             var score = Leaning(Errand.Boss, -1) * (nashor ? 8.0 : baron ? 4.0 : 1.1) / (arrive + kill + 12.0) * (!kept ? 1.0 : !_steady ? 1.4 : health < 0.95 * boss.Hp ? 5.0 : 2.5);
+            score = Weighed(Errand.Boss, (uint)camp.Index, baron ? "Baron" : "Dragon", allowed, score, () => Match(o, 0, 0, 0, baron ? 0 : 1, baron ? 1 : 0, 0, 0, 1.0,
+                health / Math.Max(1.0, boss.Hp), arrive, arrive + kill, 0, 60.0, going.Count, answers.Count, maybe.Count, edge, needed, 0, 1, taken / Math.Max(1.0, going.Sum(g => g.Unit.Health)),
+                kept ? 1 : 0));
             if (score <= bestScore) continue;
             (best, bestScore, team) = (camp, score, going.Select(g => g.Unit).ToList());
         }

@@ -35,7 +35,11 @@ function Why-Stop {
     if (Test-Path -LiteralPath (Join-Path $Root 'stop')) { return 'a stop file is there' }
     if (((Get-Date) - $script:sized).TotalSeconds -ge 60) {
         $script:sized = Get-Date
-        $script:size = ((Get-ChildItem -LiteralPath $Root -Recurse -File -Force -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum) / 1GB
+        # The games' own files come and go meanwhile: one gone between its listing and its measure stopped the loop (24 December 2026).
+        $sum = 0L
+        $all = [IO.EnumerationOptions]@{ RecurseSubdirectories = $true; IgnoreInaccessible = $true; AttributesToSkip = 0 }
+        foreach ($file in [IO.Directory]::EnumerateFiles($Root, '*', $all)) { try { $sum += [IO.FileInfo]::new($file).Length } catch { } }
+        $script:size = $sum / 1GB
     }
     if ($script:size -gt $MaxGB) { return ('the folder holds {0:0.0} GB, more than {1}' -f $script:size, $MaxGB) }
     $free = ([IO.DriveInfo]::new([IO.Path]::GetPathRoot($Root))).AvailableFreeSpace / 1GB
@@ -73,7 +77,9 @@ try {
         $list = "`"$tool`" match $words --jobs $Jobs --journal `"$(Join-Path $results "$name.jsonl")`""
         if ($other) { $list = $rest.Replace('{tool}', "`"$tool`"").Replace('{jobs}', "$Jobs"); Say "run ${name}: $program $list" }
         else { $program = 'dotnet'; Say "play ${name}: match $words" }
-        $play = Start-Process $program -ArgumentList $list -PassThru -RedirectStandardOutput $said -RedirectStandardError "$said.err" -WorkingDirectory $temp
+        # No window of its own: closing it would end the games.
+        $hidden = if ($IsWindows) { @{ WindowStyle = 'Hidden' } } else { @{} }
+        $play = Start-Process $program -ArgumentList $list -PassThru -RedirectStandardOutput $said -RedirectStandardError "$said.err" -WorkingDirectory $temp @hidden
         $null = $play.Handle
         try { $play.PriorityClass = 'BelowNormal' } catch { Say "priority unchanged: $_" }
         while (-not $play.WaitForExit($PollSeconds * 1000)) {
