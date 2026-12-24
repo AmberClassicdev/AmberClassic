@@ -55,3 +55,19 @@ To install it, copy `Parties-robots.cmd`, `MODE-EMPLOI.txt` and `programme/` (th
 `lancer.sh` / `Parties-robots.desktop` with `reglages-steamos.json` and `MODE-EMPLOI-STEAMOS.txt`; the package adds a self-contained
 publish of `Amberline.Tools`, PowerShell, exehost, the scripts and the game data, which never go in the repository).
 The address of the page to open after "Préparer l'envoi" is set only in the local `reglages.json`, never in the repository.
+
+## The window program (`app/`)
+
+The same job as `programme/` as a real application (Avalonia, .NET 10, one code for Windows and Linux), plus the loop of the work folder
+(follow, stop through the `stop` file, resume through `REPRENDRE les parties`) and watching a match (`match watch`). It reads the same
+`reglages.json`, kept next to it, with an optional block for watching:
+
+    "regarder": { "outil": "<build of the tool that has match watch>/Amberline.Tools.dll", "client": "<folder of 'League of Legends.exe'>",
+                  "dossier": "<where watched matches are kept>", "environnement": { "AMBERLINE_AUTHORED_SCRIPTS": "<that build's scripts>" } }
+
+Build one file for Windows, from any system (use `linux-x64` for SteamOS):
+
+    AVALONIA_TELEMETRY_OPTOUT=1 dotnet publish 150/tools/selfplay/app -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+
+`champions.txt` is the list of `ChampionCatalog`'s playable champions: update it when that list changes. Watching is offered on Windows only:
+the client has not been tried under Proton on the consoles. Not yet done for SteamOS: asking the machine number, keeping the console awake.
