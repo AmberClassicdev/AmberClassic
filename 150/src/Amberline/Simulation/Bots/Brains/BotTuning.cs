@@ -86,6 +86,8 @@ public sealed record BotTuning
     public double Slower { get; init; }
     /// <summary>How much an opponent who has killed it, and its own last kills and deaths, change its judgement (0: not at all).</summary>
     public double Adapt { get; init; } = 1.0;
+    /// <summary>With <see cref="Rework"/>, the team holds the aim it has chosen (TeamMind.Aim.cs); false: it weighs all of them again each second.</summary>
+    public bool HoldsAim { get; init; } = true;
     /// <summary>The team leaves its aim when the fight there looks worse than this for a few seconds, in heroes' worth.</summary>
     [Tunable(-1.2, 0.0)] public double AimGiveUp { get; init; } = -0.4;
     /// <summary>NOT RETAIL (Amber Classic): the bots' team chat calls, "en" (default, owner 17 December 2026), "fr" or "off".</summary>
