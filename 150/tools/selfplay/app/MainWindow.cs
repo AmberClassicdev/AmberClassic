@@ -448,7 +448,7 @@ public sealed class MainWindow : Window
         Cards(_versus, versus, "Aucune génération n'a encore été comparée à une plus ancienne.");
 
         // Results
-        if (paused) Fill(_loopResults, string.Join('\n', loop.Select(Key)), () => [Ui.Box([Ui.Heading("Séries prévues sur ce PC"), .. loop.Select(s => (Control)Ui.Column(6, Card(s).ToArray()))])]);
+        if (paused) Fill(_loopResults, string.Join('\n', loop.Select(Key)), () => [Ui.Box([Ui.Heading("Séries de ce PC"), .. loop.Select(s => (Control)Ui.Column(6, Card(s).ToArray()))])]);
         Cards(_ownResults, own, "Tu n'as pas encore lancé de série.");
         _start.IsEnabled = _session is null && !running;
         _startNote.Text = _start.IsEnabled ? "" : "Des parties tournent déjà. Arrête-les depuis l'accueil pour lancer une autre série.";
@@ -489,12 +489,13 @@ public sealed class MainWindow : Window
         var list = new List<Series>();
         if (!Loop.Exists(_set.Work)) return list;
         var current = running ? Loop.Current(_set.Work) : null;
-        foreach (var s in Loop.Queue(_set.Work))
+        var queue = Loop.Queue(_set.Work);
+        foreach (var s in queue.Concat(Loop.Past(_set.Work, Path.Combine(_set.Folder, "series-de-la-file.txt"))))
         {
             var playing = current is not null && (current == s.Name || current.StartsWith(s.Name + "-", StringComparison.Ordinal));
             var number = _generations.Build(s.Build);
             var score = Summary.Of(Loop.Journals(_set.Work, s).SelectMany(Games).ToList());
-            list.Add(new Series(_generations.Who(s.Mode, s.A, number), _generations.Who(s.Mode, s.B, number), s.Mode, s.Done ? "finie" : playing ? "en cours" : score.Played > 0 ? "en pause" : s.Forever ? "à la suite, sans fin" : "à venir",
+            list.Add(new Series(_generations.Who(s.Mode, s.A, number), _generations.Who(s.Mode, s.B, number), s.Mode, s.Done ? "finie" : !queue.Contains(s) ? "retirée de la file" : playing ? "en cours" : score.Played > 0 ? "en pause" : s.Forever ? "à la suite, sans fin" : "à venir",
                 score, s.Forever ? 0 : s.Pairs * 2, s.A == s.B, playing, _generations.Older(s.B, number) && !_generations.Older(s.A, number)));
         }
         return list;

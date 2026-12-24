@@ -11,7 +11,7 @@ namespace PartiesRobots;
 public sealed class Update
 {
     /// <summary>The number of this build of the software: raised by one for every publication of it.</summary>
-    public const int Build = 3;
+    public const int Build = 4;
     private const long ManifestLimit = 64 * 1024, PackageLimit = 1L << 30;
     private static readonly string System_ = OperatingSystem.IsWindows() ? "windows" : "linux";
     private static string Exe(string name) => OperatingSystem.IsWindows() ? name + ".exe" : name;

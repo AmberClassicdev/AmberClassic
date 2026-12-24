@@ -181,10 +181,12 @@ public static class Loop
         return reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 
-    public static List<LoopSeries> Queue(string work)
+    public static List<LoopSeries> Queue(string work) => Parse(work, Lines(Path.Combine(work, "queue.txt")));
+
+    private static List<LoopSeries> Parse(string work, IEnumerable<string> lines)
     {
         var list = new List<LoopSeries>();
-        foreach (var line in Lines(Path.Combine(work, "queue.txt")))
+        foreach (var line in lines)
         {
             var part = line.Split('|', StringSplitOptions.TrimEntries);
             // "run" plays another program, such as the learning one: no series to count.
@@ -195,6 +197,22 @@ public static class Loop
                 forever, !forever && File.Exists(Path.Combine(work, "results", part[0] + ".done"))));
         }
         return list;
+    }
+
+    /// <summary>
+    /// Series that were taken out of the queue and left games behind, the newest first. The queue alone says who played, so its lines are kept, as they are, in
+    /// "file" the first time they are seen; a name used again for another series is told by its newest line.
+    /// </summary>
+    public static List<LoopSeries> Past(string work, string file)
+    {
+        static string NameOf(string line) => line.Split('|')[0].Trim();
+        var now = Lines(Path.Combine(work, "queue.txt")).Where(l => !l.StartsWith('#') && l.Contains('|')).ToList();
+        var kept = Lines(file).ToList();
+        var fresh = now.Except(kept).ToList();
+        if (fresh.Count > 0) File.AppendAllLines(file, fresh);
+        var names = now.Select(NameOf).ToHashSet();
+        var gone = kept.Where(l => !names.Contains(NameOf(l))).GroupBy(NameOf).Select(g => g.Last());
+        return Parse(work, gone).Where(s => Journals(work, s).Any()).Reverse().ToList();
     }
 
     /// <summary>The series being played: the last "play" of loop.log with nothing said after that ends it.</summary>
