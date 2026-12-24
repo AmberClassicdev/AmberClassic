@@ -21,11 +21,11 @@ class Made(cycle.Cycle):
         return 10 * (part + 1)
 
     def teach(self):
-        proven = self.lessons_.pop(0)
+        promising = self.lessons_.pop(0)
         advice = self.at(f'advice-{self.state["round"]}')
         with open(advice, 'w') as file:
             file.write(advice)
-        return {'advice': advice, 'proven': proven, 'decisions': 100, 'gain': [0.01, 0.001 if proven else -0.01, 0.02]}
+        return {'advice': advice, 'promising': promising, 'decisions': 100, 'gain': [0.01, 0.001 if promising else -0.01, 0.02]}
 
     def meet(self, name, a, b, series, most):
         self.did.append(f'{name} {a}-{b}')
@@ -42,14 +42,14 @@ def main():
     with tempfile.TemporaryDirectory() as root:
         new = lambda name, *rest, **more: Made(os.path.join(root, name), *rest, **more)
         c = new('a', [True], [cycle.BETTER]); c.run()
-        good &= check('a proven advice that wins its duel becomes the best', c.state['best'] == c.at('gen-5.json') and c.did == ['play 0', 'duel new-best'])
+        good &= check('a promising advice that wins its duel becomes the best', c.state['best'] == c.at('gen-5.json') and c.did == ['play 0', 'duel new-best'])
         for word in (cycle.WORSE, cycle.UNCLEAR):
             c = new('b' + word[-3:], [True], [word]); c.run()
             good &= check(f'one that does not win ({word}) is not kept', c.state['best'] is None)
         c = new('c', [False, False, True], [cycle.BETTER]); c.run()
-        good &= check('nothing proven: more games first', c.did == ['play 0', 'play 1', 'play 2', 'duel new-best'] and c.state['best'] == c.at('gen-5.json'))
+        good &= check('nothing promising: more games first', c.did == ['play 0', 'play 1', 'play 2', 'duel new-best'] and c.state['best'] == c.at('gen-5.json'))
         c = new('d', [False] * 3, []); c.run()
-        good &= check('never proven: no duel, the best stays', c.did == ['play 0', 'play 1', 'play 2'] and c.state['best'] is None)
+        good &= check('never promising: no duel, the best stays', c.did == ['play 0', 'play 1', 'play 2'] and c.state['best'] is None)
         c = new('e', [True, True], [cycle.BETTER, cycle.BETTER], [cycle.WORSE], rounds=2); c.run()
         good &= check('a second best that is behind the bots of the start is taken back', c.state['best'] == c.at('gen-5.json') and c.did[-1] == 'control new-start')
         c = new('f', [True], [cycle.BETTER], fail=[True, False]); c.run()

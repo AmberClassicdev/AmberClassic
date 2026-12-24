@@ -235,7 +235,11 @@ def learn(args):
         print(f'    following it gains, by {what:10}: {100 * g.mean():+.2f} points of the chance to win a decision ({100 * low:+.2f} to {100 * high:+.2f})')
     low = measured['the judge'][1]
     proven = low > 0.0
-    print('    ' + ('It is better than the rules by the judge; a duel has to confirm it.' if proven else 'NOT PROVEN better than the rules: more games, or other facts.'))
+    # The duel is what proves. It is worth its games once the odds are four in five that the advice is good: to be sure here would take more games than the duel.
+    mean, low, high = measured['the judge']
+    promising = mean > 0.84 * (high - low) / 3.92
+    print('    ' + ('It is better than the rules by the judge; a duel has to confirm it.' if proven else
+                    'NOT PROVEN better than the rules, but likely enough for a duel to tell.' if promising else 'NOT PROVEN better than the rules: more games, or other facts.'))
 
     # The one that is kept learns from all of them, with what the parts chose most often.
     width, held = max(sorted(set(chosen)), key=chosen.count)
@@ -246,7 +250,7 @@ def learn(args):
         order = np.argsort(-np.abs(w[:-1]))
         print('\nWhat it goes by, most first (points for one usual step of the fact): ' + ', '.join(f'{d.columns[i]} {100 * w[i]:+.1f}' for i in order[:12]))
     kept_file = {
-        'kind': 'amberline team advice', 'version': 1, 'mode': kept['mode'], 'fair_in_a_match': True, 'proven': proven, 'decisions': len(d.moved), 'draws': len(draws),
+        'kind': 'amberline team advice', 'version': 1, 'mode': kept['mode'], 'fair_in_a_match': True, 'proven': proven, 'promising': promising, 'decisions': len(d.moved), 'draws': len(draws),
         'after': args.after, 'features': d.columns, 'mean': lens.mean.tolist(), 'scale': lens.scale.tolist(), 'clip': 5.0, 'layers': lens.layers(w),
         'out': 'points of the chance to win over staying in the lanes (0.01 = one point)', 'measured_on_unseen_draws': measured,
     }
