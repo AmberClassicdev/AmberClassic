@@ -3,7 +3,7 @@
 import argparse, os, sys, tempfile
 import cycle
 
-OPTIONS = argparse.Namespace(games=10, parts=3, memory=2, most=50, edge=0.1, profile='{"base":"hard"}', lots='{"Lots":0.3}', rounds=None, one=False, start='Gen 4', next=5, free=0.0, pause=0.0, jobs=1, tool='none')
+OPTIONS = argparse.Namespace(games=10, parts=3, memory=2, since=1, most=50, edge=0.1, profile='{"base":"hard"}', lots='{"Lots":0.3}', rounds=None, one=False, start='Gen 4', next=5, free=0.0, pause=0.0, jobs=1, tool='none')
 
 
 class Made(cycle.Cycle):
@@ -65,6 +65,14 @@ def main():
         c = new('l', [True] * 3, [cycle.BETTER, cycle.WORSE, cycle.BETTER], [cycle.BETTER], rounds=3); c.run(); c.tell()
         good &= check('only what is kept takes a number', [h['name'] for h in c.state['history']] == ['Gen 5', 'candidate for Gen 6', 'Gen 6'] and c.state['name'] == 'Gen 6'
                       and open(c.state['best']).read().endswith('advice-3') and open(c.at('gen-5.json')).read().endswith('advice-1'))
+        c = new('m', [], []); c.state['round'] = 3
+        for r in (1, 2, 3):
+            os.makedirs(c.at(f'round-{r:03d}', 'games'))
+        with open(c.at('bots.json'), 'w') as file:
+            file.write('{"base":"easy"}')
+        c.options = argparse.Namespace(**{**vars(OPTIONS), 'memory': 4, 'since': 2, 'profile': c.at('bots.json')})
+        good &= check('settings out of a file, and no lesson from before a change of the bots', [f.split(os.sep)[-2] for f in c.lessons()] == ['round-002', 'round-003']
+                      and '"base": "easy"' in open(c.profiles()).read())
         c = new('i', [True] * 4, [cycle.UNCLEAR] * 4, rounds=4); c.run()
         left = [r for r in range(1, 5) if os.path.isdir(c.at(f'round-{r:03d}', 'games'))]
         good &= check('games too old to learn from are cleared, the last are kept', left == [3, 4])
