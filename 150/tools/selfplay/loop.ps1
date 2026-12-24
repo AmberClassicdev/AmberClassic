@@ -6,7 +6,9 @@ Plays a list of self-play series one after another, alone, inside one folder, an
 Root holds:
     queue.txt   one series a line: name | build folder (under builds) | arguments of the tool (match simulate ...). Read again before each series, so lines
                 may be added while it runs. '#' starts a comment. A line with 'forever' as its fourth part is played again with a new --series number
-                whenever nothing else is left.
+                whenever nothing else is left. A third part that starts with 'run' is another program and its words, '{tool}' standing for the
+                build's Amberline.Tools.dll and '{jobs}' for -Jobs, as they are (judge/cycle.py learns round after round this way); it must go on where it was
+                when it is started again.
     builds\     the tool's builds
     results\    <name>.txt (what the tool said), <name>.jsonl (every finished game); loop.log
     stop        create this file to stop at once; delete it and start again to go on: finished games are not played twice.
@@ -58,7 +60,9 @@ try {
             if ($null -eq $next) { Start-Sleep -Seconds $PollSeconds; continue }
         }
         $name = $next.Name; $words = $next.Words
-        if ($next.Forever) {
+        $other = $words -match '^run\s+("[^"]+"|\S+)\s*(.*)$'
+        if ($other) { $program = $Matches[1].Trim('"'); $rest = $Matches[2] }
+        if ($next.Forever -and -not $other) {
             # The first round not finished yet, also after a restart.
             $round = 1; while (Test-Path -LiteralPath (Join-Path $results "$($next.Name)-$round.done")) { $round++ }
             $rounds[$next.Name] = $round; $name = "$($next.Name)-$round"; $words += " --series $(1000 + $round)"
@@ -67,8 +71,9 @@ try {
         $tool = Join-Path $Root "builds/$($next.Build)/Amberline.Tools.dll"
         $said = Join-Path $results "$name.txt"
         $list = "`"$tool`" match $words --jobs $Jobs --journal `"$(Join-Path $results "$name.jsonl")`""
-        Say "play ${name}: match $words"
-        $play = Start-Process dotnet -ArgumentList $list -PassThru -RedirectStandardOutput $said -RedirectStandardError "$said.err" -WorkingDirectory $temp
+        if ($other) { $list = $rest.Replace('{tool}', "`"$tool`"").Replace('{jobs}', "$Jobs"); Say "run ${name}: $program $list" }
+        else { $program = 'dotnet'; Say "play ${name}: match $words" }
+        $play = Start-Process $program -ArgumentList $list -PassThru -RedirectStandardOutput $said -RedirectStandardError "$said.err" -WorkingDirectory $temp
         $null = $play.Handle
         try { $play.PriorityClass = 'BelowNormal' } catch { Say "priority unchanged: $_" }
         while (-not $play.WaitForExit($PollSeconds * 1000)) {
