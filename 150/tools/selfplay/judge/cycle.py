@@ -182,7 +182,7 @@ class Cycle:
             games = self.step(f'games-{part}', lambda: self.play(part))
             found = self.step(f'learned-{part}', self.teach)
             low, high = 100 * found['gain'][1], 100 * found['gain'][2]
-            self.say(f'round {r}: {games} games, {found["decisions"]} decisions by lot; on draws never seen the new advice gains {100 * found["gain"][0]:+.2f} points a decision ({low:+.2f} to {high:+.2f})')
+            self.say(f'round {r}: {games} games, {found["decisions"]} decisions open to a lot; on draws never seen the new advice gains {100 * found["gain"][0]:+.2f} points a decision ({low:+.2f} to {high:+.2f})')
             if found['proven'] or part + 1 >= self.options.parts:
                 break
             part += 1
@@ -262,7 +262,7 @@ def main():
     one.add_argument('--profile', default='{"base":"hard"}', help='the bots of the start')
     one.add_argument('--start', default='Gen 4', help='their name')
     one.add_argument('--next', type=int, default=5, help='the number the first version kept will have')
-    one.add_argument('--lots', default='{"Lots":0.3}', help='what makes them draw lots')
+    one.add_argument('--lots', default='{"Lots":0.6}', help='what makes them draw lots')
     one.add_argument('--rounds', type=int, help='stop after this round')
     one.add_argument('--one', action='store_true', help='stop when the round at hand is done, so that loop.ps1 can play what else waits')
     one.add_argument('--free', type=float, default=15.0, help='GB to leave free on the disk')

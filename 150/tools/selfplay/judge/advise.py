@@ -18,7 +18,7 @@ import judge
 
 
 class Decisions:
-    """All decisions made by lot: one row each, and one row for each of their options."""
+    """All decisions open to a lot: one row each, and one row for each of their options."""
 
     def __init__(self, columns):
         self.columns = columns
@@ -55,7 +55,7 @@ def worth(game, said, us, at, after):
 
 
 def collect(games, kept, net, after):
-    found, lots, all_rows = None, 0, 0
+    found, lots, all_rows, drawn = None, 0, 0, 0
     for game in games:
         if not game.choices or not game.choices.get('Rows'):
             continue
@@ -67,10 +67,13 @@ def collect(games, kept, net, after):
         for row in game.choices['Rows']:
             all_rows += 1
             probs = row.get('Probs') or [1.0]
-            if not row.get('Drawn') or len(probs) < 2 or max(probs) > 1.0 - 1e-9:
+            # Where only one thing could happen there is nothing to compare. Where a lot could have fallen, a decision left to the rules counts as much as one drawn.
+            if len(probs) < 2 or max(probs) > 1.0 - 1e-9:
                 continue
-            if len(probs) != len(row['Options']) + 1 or abs(sum(probs) - 1.0) > 1e-6 or probs[row['Chosen'] + 1] <= 0.0:
+            if len(probs) != len(row['Options']) + 1 or abs(sum(probs) - 1.0) > 1e-3 or probs[row['Chosen'] + 1] <= 0.0:
                 sys.exit(f'{game.path}: at {row["Time"]} the chances of the options do not fit what was chosen')
+            probs = [p / sum(probs) for p in probs]
+            drawn += bool(row['Drawn'])
             us = row['Team']
             now, moved = worth(game, said, us, row['Time'], after)
             at = max(0, int(np.searchsorted(game.col('time'), row['Time'], 'right')) - 1)
@@ -84,8 +87,8 @@ def collect(games, kept, net, after):
                 found.taken.append(row['Chosen'] == i); found.rule.append(row['Would'] == i)
             lots += 1
     if found is None or lots == 0:
-        sys.exit('no decision made by lot in these games')
-    print(f'{lots} decisions by lot out of {all_rows} told, {len(set(found.draw))} draws, {len(found.facts) / lots:.1f} options each')
+        sys.exit('no decision of these games was open to a lot')
+    print(f'{len(games)} games: {lots} decisions open to a lot ({lots / len(games):.1f} a game), {drawn} of them drawn, out of {all_rows} told; {len(set(found.draw))} draws, {len(found.facts) / lots:.1f} options each')
     return found.done()
 
 
@@ -148,12 +151,17 @@ def fit(d, rows, y, width, held, seed):
     return lens, seen, ridge(contrasts(d, seen)[rows], y[rows], held, free_last=False)
 
 
-def picks(d, advantage, bar):
-    """The option with the best advice in each decision, if it is worth more than `bar`; -1: stay. Only among options the lots could have taken."""
-    best, index = np.full(len(d.moved), bar), np.full(len(d.moved), -1)
-    for i in np.flatnonzero(d.chance > 0.0):
-        if advantage[i] > best[d.of[i]]:
-            best[d.of[i]], index[d.of[i]] = advantage[i], i
+def picks(d, advantage):
+    """
+    The option each decision would come to with the advice, as the bots do it (TeamMind.Weighed): one worth less than staying is dropped, and the rules' own score
+    of the others is raised by what they are worth. -1: stay. Only among options the lots could have taken. Without a `score` the best advice wins.
+    """
+    pull = np.clip(10.0 * advantage, -3.0, 3.0)
+    score = d.facts[:, d.columns.index('score')] + pull if 'score' in d.columns else advantage
+    best, index = np.full(len(d.moved), -np.inf), np.full(len(d.moved), -1)
+    for i in np.flatnonzero((d.chance > 0.0) & (advantage > 0.0)):
+        if score[i] > best[d.of[i]]:
+            best[d.of[i]], index[d.of[i]] = score[i], i
     return index
 
 
@@ -208,7 +216,7 @@ def learn(args):
         here = test[d.of]
         advantage[here] = (seen @ w)[here]
 
-    index = picks(d, advantage, args.bar)
+    index = picks(d, advantage)
     rule_index = np.full(len(d.moved), -1)
     rule_index[d.of[d.rule > 0.5]] = np.flatnonzero(d.rule > 0.5)
     print(f'\nOn draws the advice never saw, it would do otherwise than the rules {100 * np.mean(index != rule_index):.0f} % of the time')
@@ -279,7 +287,6 @@ def main():
         if name == 'learn':
             one.add_argument('--out', required=True)
             one.add_argument('--after', type=float, default=90.0, help='seconds after a decision at which its worth is read')
-            one.add_argument('--bar', type=float, default=0.0, help='go only for an option worth more than this')
             one.add_argument('--folds', type=int, default=5)
             one.add_argument('--seed', type=int, default=1)
         one.set_defaults(run=run)
