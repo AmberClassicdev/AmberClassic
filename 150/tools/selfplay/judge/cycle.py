@@ -142,12 +142,12 @@ class Cycle:
 
     def teach(self):
         here = self.at(f'round-{self.state["round"]:03d}')
-        judge, advice = os.path.join(here, 'judge.json'), os.path.join(here, 'advice.json')
-        self.call([sys.executable, os.path.join(HERE, 'judge.py'), 'train', *self.lessons(), '--format', '2', '--out', judge], os.path.join(here, 'judge.txt'))
-        self.call([sys.executable, os.path.join(HERE, 'advise.py'), 'learn', *self.lessons(), '--judge', judge, '--out', advice], os.path.join(here, 'advice.txt'))
+        judge, advice, folds = os.path.join(here, 'judge.json'), os.path.join(here, 'advice.json'), str(self.options.folds)
+        self.call([sys.executable, os.path.join(HERE, 'judge.py'), 'train', *self.lessons(), '--format', '2', '--folds', folds, '--out', judge], os.path.join(here, 'judge.txt'))
+        self.call([sys.executable, os.path.join(HERE, 'advise.py'), 'learn', *self.lessons(), '--judge', judge, '--folds', folds, '--out', advice], os.path.join(here, 'advice.txt'))
         with open(advice, encoding='utf-8') as file:
             learned = json.load(file)
-        return {'advice': advice, 'proven': learned['proven'], 'decisions': learned['decisions'], 'gain': learned['measured_on_unseen_draws']['the judge']}
+        return {'advice': advice, 'promising': learned['promising'], 'decisions': learned['decisions'], 'gain': learned['measured_on_unseen_draws']['the judge']}
 
     def meet(self, name, a, b, series, most):
         """A against B on new draws, until one is ruled out or `most` pairs are played. Returns the tool's word and its line of figures."""
@@ -183,14 +183,14 @@ class Cycle:
             found = self.step(f'learned-{part}', self.teach)
             low, high = 100 * found['gain'][1], 100 * found['gain'][2]
             self.say(f'round {r}: {games} games, {found["decisions"]} decisions open to a lot; on draws never seen the new advice gains {100 * found["gain"][0]:+.2f} points a decision ({low:+.2f} to {high:+.2f})')
-            if found['proven'] or part + 1 >= self.options.parts:
+            if found['promising'] or part + 1 >= self.options.parts:
                 break
             part += 1
         kept, (best, number) = False, self.names()
         new = f'candidate for Gen {number}'
         verdict = figures = control = None
-        if not found['proven']:
-            self.say(f'round {r}: nothing proven in {games} games, no duel; {best} stays the best')
+        if not found['promising']:
+            self.say(f'round {r}: nothing promising in {games} games, no duel; {best} stays the best')
         else:
             steps['advice'] = found['advice']
             verdict, figures = self.step('duel', lambda: self.meet('duel', 'new', 'best', 200000, self.options.most))
@@ -255,7 +255,8 @@ def main():
     one.add_argument('--tool', required=True)
     one.add_argument('--jobs', type=int, default=max(1, (os.cpu_count() or 2) - 2))
     one.add_argument('--games', type=int, default=150, help='games played before each lesson')
-    one.add_argument('--parts', type=int, default=4, help='how often more games are played in one round while nothing is proven')
+    one.add_argument('--parts', type=int, default=4, help='how often more games are played in one round while nothing is promising')
+    one.add_argument('--folds', type=int, default=5, help='parts the draws are split in, each judged by what the others taught; fewer only for a trial of some twenty games')
     one.add_argument('--memory', type=int, default=4, help='rounds whose games are learned from')
     one.add_argument('--most', type=int, default=400, help='pairs of games at most in a duel')
     one.add_argument('--edge', type=float, default=0.1, help='the difference of score a duel looks for (0.1: about 55 games won in 100)')
