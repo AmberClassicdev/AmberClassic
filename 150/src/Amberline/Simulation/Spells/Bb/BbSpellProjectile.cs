@@ -200,11 +200,12 @@ internal sealed class BbSpellProjectile : ISharedSpellProjectile, ILaunchAnnounc
     /// outside the spell's flags) or, for an enemy, the caster's team no longer sees it (stealth, fog, brush). Riot's servers decided it there and
     /// not before: in the 1.0.0.150 to 1.0.0.154 replays an enemy that left the sight of the caster's team in the windup got the caster a stop
     /// (0x33, flags 0x14) at the cast frame, and the spell could be cast again within seconds (Volibear's W 2.5 s, Cho'Gath's R 4.0 s,
-    /// Darius's R 3.3 s). The sight half is limited to the cast types those replays show (0, no missile, and 1, a homing missile).
+    /// Darius's R 3.3 s). The sight half is limited to what those replays show: a champion as the target, and the cast types 0 (no missile)
+    /// and 1 (a homing missile). A minion or a monster out of sight at the cast frame is still hit, as before.
     /// </summary>
     private bool LostAtCastFrame(SpellSystem system, Entity target) =>
         target.Protected || !StillAdmitted(target) || !system.Combat.IsTargetable(target, Caster) ||
-        (CastType is 0 or 1 && WorldState.IsEnemy(Caster, target) && !system.CanSeeTarget(Caster, target));
+        (target.Kind == EntityKind.Hero && CastType is 0 or 1 && WorldState.IsEnemy(Caster, target) && !system.CanSeeTarget(Caster, target));
 
     /// <summary>
     /// Batch 801: the windup's cast frame now, before its own end (<see cref="BbChampionModule.FireWindupCastFrames"/>). The rest of the windup
