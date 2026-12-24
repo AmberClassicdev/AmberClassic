@@ -989,7 +989,8 @@ public static class HeadlessMatch
             // Batch 847: the production recorder, as the server attaches it for --spectator-stream (its chunk cadence runs on the virtual clock).
             if (options.SpectatorStream is { } stream)
                 Spectator = Amberline.Network.Spectator.SpectatorRecorder.Attach(Runtime, stream,
-                    options.SpectatorKey ?? throw new ArgumentException("A spectator stream needs its chunk key."), log, options.SpectatorWire150);
+                    options.SpectatorKey ?? throw new ArgumentException("A spectator stream needs its chunk key."), log, options.SpectatorWire150,
+                    options.SpectatorWire150 ? SpectatorFeed.FirstChunk : null);
             // DIAGNOSTICS (batch 563): seat 0 is the tutorial's player, released from the bot scripts before the first step (PilotTutorial,
             // which since batch 593 also answers the popups and audio events with the client's 0xD5 and 0x05).
             if (options.Tutorial && Runtime.Waves?.LevelScript is not null)

@@ -74,13 +74,15 @@ public sealed class SpectatorRecorder : IReplicationTransport
     private float _stamp;
     private float _chunkOpenStamp;
     private double _chunkOpenedAt;
+    private double _chunkSeconds;
     private double? _nextHeartbeat;
     private uint _pauseClientId = uint.MaxValue;
     private bool _started, _startup, _endSeen, _ended, _stopped, _attached;
 
     private SpectatorRecorder(string folder, string chunkKey, DuelSession session, ReplicationDelivery delivery, Func<double> gameTime,
-        Func<double> monotonic, ISessionLogSink? log, Patch150Units? units, WorldState world)
+        Func<double> monotonic, ISessionLogSink? log, Patch150Units? units, WorldState world, TimeSpan firstChunk)
     {
+        _chunkSeconds = firstChunk.TotalSeconds;
         _recording = new SpectatorRecording(folder, chunkKey);
         _folder = folder;
         _session = session;
@@ -105,14 +107,18 @@ public sealed class SpectatorRecorder : IReplicationTransport
     /// <see cref="MatchRuntimeNetwork"/> does for a player), so a stream for that client needs it. The checks that read a stream back with
     /// the server's own builders leave it false.
     /// </para>
+    /// <para>
+    /// <paramref name="firstChunk"/>: the first game chunk's length, where it is not <see cref="SpectatorRecording.ChunkInterval"/>.
+    /// </para>
     /// </summary>
-    public static SpectatorRecorder Attach(MatchRuntime runtime, string folder, string chunkKey, ISessionLogSink? log = null, bool clientWire150 = false)
+    public static SpectatorRecorder Attach(MatchRuntime runtime, string folder, string chunkKey, ISessionLogSink? log = null, bool clientWire150 = false,
+        TimeSpan? firstChunk = null)
     {
         ArgumentNullException.ThrowIfNull(runtime);
         Patch150Units? units = null;
         if (clientWire150) MatchRuntimeNetwork.Configure150(units = new Patch150Units(), runtime);
         var recorder = new SpectatorRecorder(folder, chunkKey, runtime.Session, runtime.Delivery, () => runtime.Combat.CurrentTime,
-            runtime.World.Clock.Monotonic, log, units, runtime.World);
+            runtime.World.Clock.Monotonic, log, units, runtime.World, firstChunk ?? SpectatorRecording.ChunkInterval);
         runtime.Session.Spectator = recorder;
         return recorder;
     }
@@ -181,7 +187,7 @@ public sealed class SpectatorRecorder : IReplicationTransport
                 Add(PausePackets.Pause(_pauseClientId, Math.Max(1, (int)Math.Ceiling(_session.PauseSecondsRemaining))));
                 Statistics.Heartbeats++;
             }
-            if (now - _chunkOpenedAt + 1e-9 < SpectatorRecording.ChunkInterval.TotalSeconds) return;
+            if (now - _chunkOpenedAt + 1e-9 < _chunkSeconds) return;
             if (_chunk.Count == 0)
             {
                 // Reconstruction: a chunk is never empty (the client's GetChunk fails on one, S1); a stretch without a packet gets the clock
@@ -190,6 +196,7 @@ public sealed class SpectatorRecorder : IReplicationTransport
                 Statistics.KeepAlives++;
             }
             Cut();
+            _chunkSeconds = SpectatorRecording.ChunkInterval.TotalSeconds;
         }
         catch (Exception error) { Stop("chunk", error); }
     }

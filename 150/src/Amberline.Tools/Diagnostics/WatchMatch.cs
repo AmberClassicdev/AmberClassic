@@ -12,8 +12,8 @@ namespace Amberline.Tools.Diagnostics;
 /// <summary>
 /// NOT RETAIL (owner, 24 December 2026: watch the bots play each other). <c>match watch</c> plays one match of bots, records it as a spectator
 /// stream (<see cref="SpectatorRecorder"/>) and shows it in the 1.0.0.150 game client started as a spectator, which downloads the stream from
-/// <see cref="SpectatorFeed"/>. The match is computed to its end first, as fast as the machine can; the client then plays it at its own clock,
-/// real time. The folder keeps the stream, so <c>--again</c> shows the same match once more without playing it.
+/// <see cref="SpectatorFeed"/>. The client starts once the match's first half minute is computed and plays at its own clock, real time; the
+/// rest is computed meanwhile, several times faster. The folder keeps the stream, so <c>--again</c> shows the same match once more without playing it.
 /// </summary>
 public static class WatchMatch
 {
@@ -97,11 +97,12 @@ public static class WatchMatch
 
         var recording = Path.Combine(folder, SpectatorRecording.FolderName);
         // Before the match is computed: a taken port is told at once.
-        using var feed = new SpectatorFeed(recording, kept.GameId, port, from);
+        using var feed = new SpectatorFeed(recording, kept.GameId, port, from, finished: match is null);
         Say($"match {kept.Mode}, seed {kept.Seed}: {kept.A} (blue) {string.Join(' ', kept.Roster.Take(kept.Roster.Count / 2))} against {kept.B} (purple) {string.Join(' ', kept.Roster.Skip(kept.Roster.Count / 2))}");
         Say($"kept in {folder}");
-        if (match is not null) Play(match, folder, kept, recording);
-        if (!SpectatorRecording.Read(recording).Chunks.Any(chunk => !chunk.Startup)) throw new InvalidOperationException("no match was recorded in " + folder);
+        var playing = match is null ? null : new Playing(match, folder, kept, feed);
+        if (match is not null) WaitUntilAhead(feed, from, TimeSpan.FromMinutes(match.Minutes));
+        if (feed.Computed == TimeSpan.Zero) throw new InvalidOperationException(playing?.Failed ?? "no match was recorded in " + folder);
 
         string[] launch = [MaestroPort, "", "", $"spectator 127.0.0.1:{port} {SpectatorChunk.WrapKey(kept.GameId, kept.Key)} {kept.GameId} {PlatformId}"];
         if (client is null)
@@ -117,43 +118,78 @@ public static class WatchMatch
         var watching = Stopwatch.StartNew();
         game.WaitForExit();
         Say($"the game client closed after {watching.Elapsed.TotalMinutes:0} min");
+        if (playing?.Failed is { } failed) throw new InvalidOperationException(failed);
+        if (!feed.Finished) Say("closed before the whole match was computed: it cannot be shown again");
         if (!feed.Asked) throw new InvalidOperationException("the game client closed without asking for the match");
         return 0;
     }
 
-    /// <summary>Plays the match to its end, telling only how far it is: its report names the winner, and this is for somebody about to watch.</summary>
-    private static void Play(HeadlessMatchOptions match, string folder, Kept kept, string recording)
+    /// <summary>
+    /// Until the client can be opened: its start is computed, and the rest will be long before it is watched, even at half the speed measured
+    /// since the first chunk. The client does not wait for a chunk that is late: the match stands still under a running clock, then jumps.
+    /// Any PC that computes at twice real speed goes on after one chunk; one kept busy by other matches opens the game later.
+    /// </summary>
+    private static void WaitUntilAhead(SpectatorFeed feed, TimeSpan from, TimeSpan longest)
     {
-        Directory.CreateDirectory(folder);
-        HeadlessMatchReport? report = null;
-        Exception? failed = null;
-        var console = Console.Out;
-        Console.SetOut(TextWriter.Null);
-        try
+        TimeSpan first;
+        while ((first = feed.Computed) == TimeSpan.Zero && !feed.Finished) Thread.Sleep(50);
+        var since = Stopwatch.StartNew();
+        var said = false;
+        for (; !feed.Finished; Thread.Sleep(50))
         {
-            var playing = new Thread(() =>
-            {
-                try { report = HeadlessMatch.Run(match); }
-                catch (Exception exception) { failed = exception; }
-            }) { IsBackground = true, Name = "match" };
-            playing.Start();
-            for (var told = 0; !playing.Join(500);)
-            {
-                var minutes = SpectatorRecording.Read(recording).Chunks.Where(chunk => !chunk.Startup).Sum(chunk => (long)chunk.DurationMs) / 60_000;
-                if (minutes < told + 5) continue;
-                told = (int)(minutes - minutes % 5);
-                console.WriteLine($"computing the match: {told} min");
-                console.Flush();
-            }
+            var computed = feed.Computed;
+            if (computed > first && computed > from && IsAhead(computed, (computed - first) / since.Elapsed, from, longest)) return;
+            if (said || since.Elapsed < TimeSpan.FromSeconds(20)) continue;
+            said = true;
+            Say("the game opens once enough of the match is computed to watch it without a break");
         }
-        finally { Console.SetOut(console); }
-        if (failed is not null) throw new InvalidOperationException($"the match failed: {failed.GetType().Name}: {failed.Message}", failed);
-        if (report!.Outcome == "crash") throw new InvalidOperationException("the match crashed; see session.jsonl in " + folder);
-        // Last, so that --again never takes a match that was cut short by closing the program.
-        File.WriteAllText(Path.Combine(folder, MatchFile), JsonSerializer.Serialize(kept));
     }
 
-    private static void Say(string line) { Console.Out.WriteLine(line); Console.Out.Flush(); }
+    /// <summary>Whether the rest of the longest match takes at most half the time to compute (<paramref name="speed"/>: seconds of the match a second) that it takes to watch.</summary>
+    public static bool IsAhead(TimeSpan computed, double speed, TimeSpan from, TimeSpan longest) => longest - computed <= speed * (longest - from) / 2;
+
+    /// <summary>The match being computed, on its own thread. It tells only how far it is: its report names the winner, and this is for somebody watching.</summary>
+    private sealed class Playing
+    {
+        private volatile string? _failed;
+        public string? Failed => _failed;
+
+        public Playing(HeadlessMatchOptions match, string folder, Kept kept, SpectatorFeed feed)
+        {
+            Directory.CreateDirectory(folder);
+            _said = Console.Out;
+            Console.SetOut(TextWriter.Null);
+            new Thread(() =>
+            {
+                try
+                {
+                    if (HeadlessMatch.Run(match).Outcome == "crash") _failed = "the match crashed; see session.jsonl in " + folder;
+                    // Last, so that --again never takes a match that was cut short by closing the program.
+                    else File.WriteAllText(Path.Combine(folder, MatchFile), JsonSerializer.Serialize(kept));
+                }
+                catch (Exception exception) { _failed = $"the match failed: {exception.GetType().Name}: {exception.Message}"; }
+                finally { feed.Finished = true; }
+            }) { IsBackground = true, Name = "match" }.Start();
+            new Thread(() =>
+            {
+                for (var told = 0; !feed.Finished; Thread.Sleep(500))
+                {
+                    var minutes = (int)feed.Computed.TotalMinutes;
+                    if (minutes < told + 5) continue;
+                    told = minutes - minutes % 5;
+                    Say($"computing the match: {told} min");
+                }
+                Say(_failed ?? "the match is computed");
+            }) { IsBackground = true, Name = "progress" }.Start();
+        }
+    }
+
+    private static TextWriter? _said;
+    private static void Say(string line)
+    {
+        var to = _said ?? Console.Out;
+        lock (to) { to.WriteLine(line); to.Flush(); }
+    }
 
     private static string? ClientOf(string given)
     {
@@ -170,32 +206,67 @@ public static class WatchMatch
 /// <summary>
 /// What a 1.0.0.150 client started as a spectator downloads a recorded match from: the answers of Riot's own service to that client, as two
 /// LoLReplay recordings of October 2012 hold them (version, getGameMetaData, getLastChunkInfo with the keyframe fields, getGameDataChunk).
-/// No keyframes: the client plays from the first chunk on and cannot jump back. This PC only.
+/// No keyframes: the client plays from the first chunk on and cannot jump back. This PC only. The match may still be played while it is watched.
 /// <para>
-/// Once it has loaded, the client winds the match forward to what it takes for live, as somebody who joins a running match: the end of the
-/// newest chunk - <c>clientAddedLag</c>. The lag is therefore the length of the match, so that it starts at 0:00 (or less, for <c>--from</c>). The match is whole before
-/// the client asks: with a match still growing, that sum moves while the client loads, and the client stops downloading for good when no new
-/// chunk comes for a minute and a half (both seen in the real client).
+/// How the 1.0.0.150 client takes these answers (read in its code, seen in its log):
+/// </para>
+/// <para>
+/// - Once loaded it winds the match forward to live: the newest chunk's start + <c>availableSince</c> - <c>clientAddedLag</c>. So while it loads
+/// it is offered the chunks up to the wanted start and no more, however many there are.
+/// </para>
+/// <para>
+/// - It winds at 100 times real speed for one frame at least, which plays at once all it has of the next seconds (28 s after a frame of 0.3 s). So
+/// the first game chunk is short (<see cref="FirstChunk"/>), and the rest is offered a moment after the winding.
+/// </para>
+/// <para>
+/// - It says when it winds: the last number of its getLastChunkInfo path is <c>clientAddedLag</c> until then, 0 from then on.
+/// </para>
+/// <para>
+/// - After that it plays on at real speed and never winds again, whatever is offered. Where no chunk is there in time the match stands still under a running clock,
+/// and jumps to that clock when the chunk comes (<see cref="WatchMatch"/> opens the client only where that is not to be expected).
+/// </para>
+/// <para>
+/// - It gives up downloading <c>chunkTimeInterval</c> + 60 s after the first chunk whose keyframe is missing, as here every one is. So that
+/// number is <see cref="Ever"/>.
 /// </para>
 /// </summary>
 public sealed class SpectatorFeed : IDisposable
 {
     private const string BasePath = "/observer-mode/rest/consumer/";
+    /// <summary>The first game chunk's length: what the client plays at once when it starts, and the time it has to get the next chunk.</summary>
+    public static readonly TimeSpan FirstChunk = TimeSpan.FromSeconds(4);
+    /// <summary>In milliseconds. Longer than anybody watches one match.</summary>
+    private const long Ever = 24 * 3600 * 1000;
+    /// <summary>In milliseconds: how often the client asks for news (it adds 100).</summary>
+    private const int AskAgain = 1000;
+    /// <summary>In milliseconds, more than <see cref="AskAgain"/>: live moves on by itself between two questions, and must not pass the wanted start.</summary>
+    private const int Slack = 1500;
+    /// <summary>From the client's word that it winds the match forward until it is offered the rest.</summary>
+    private static readonly TimeSpan Winding = TimeSpan.FromSeconds(1);
+
     private readonly string _folder;
     private readonly long _gameId;
     private readonly TimeSpan _from;
     private readonly TcpListener _listener;
-    private volatile bool _asked;
+    private readonly object _gate = new();
+    private volatile bool _finished, _asked;
+    /// <summary>Since the client started to play; null while it loads.</summary>
+    private Stopwatch? _playing;
 
-    public SpectatorFeed(string folder, long gameId, int port, TimeSpan from = default)
+    /// <param name="finished">False while the match is being recorded; see <see cref="Finished"/>.</param>
+    public SpectatorFeed(string folder, long gameId, int port, TimeSpan from = default, bool finished = true)
     {
-        (_folder, _gameId, _from) = (folder, gameId, from);
+        (_folder, _gameId, _from, _finished) = (folder, gameId, from, finished);
         _listener = new TcpListener(IPAddress.Loopback, port) { ExclusiveAddressUse = true };
         try { _listener.Start(); }
         catch (SocketException exception) { throw new IOException($"port {port} is taken ({exception.SocketErrorCode}): another match is being watched, or an Amberline server on this PC uses it; --port takes another"); }
         new Thread(Accept) { IsBackground = true, Name = "spectator feed" }.Start();
     }
 
+    /// <summary>No chunk is to come any more.</summary>
+    public bool Finished { get => _finished; set => _finished = value; }
+    /// <summary>The match's length so far.</summary>
+    public TimeSpan Computed => TimeSpan.FromMilliseconds(SpectatorRecording.Read(_folder).Chunks.Where(chunk => !chunk.Startup).Sum(chunk => chunk.DurationMs));
     /// <summary>A client asked for the match.</summary>
     public bool Asked => _asked;
 
@@ -246,23 +317,40 @@ public sealed class SpectatorFeed : IDisposable
         if (parts[0] == "version") return ("text/plain", "1.80.35"u8.ToArray());
         if (parts.Length < 4 || parts[2] != _gameId.ToString(CultureInfo.InvariantCulture)) return none;
         _asked = true;
+        // Read before the index: a match that ends in between is only told so at the next question.
+        var finished = _finished;
         var chunks = SpectatorRecording.Read(_folder).Chunks;
         var startup = chunks.Count(chunk => chunk.Startup);
-        var interval = (long)SpectatorRecording.ChunkInterval.TotalMilliseconds;
+        var last = chunks.Count;
+        // The chunk that holds the wanted start, and where it ends.
+        var (first, firstEnd) = (startup, 0L);
+        while (first < chunks.Count && firstEnd <= (long)_from.TotalMilliseconds) firstEnd += chunks[first++].DurationMs;
         switch (parts[0])
         {
             case "getGameMetaData":
+                lock (_gate) _playing = null;
                 return Json(new
                 {
-                    gameKey = new { gameId = _gameId, platformId = parts[1] }, gameServerAddress = "", port = 0, encryptionKey = "", chunkTimeInterval = interval,
-                    gameEnded = false, lastChunkId = chunks.Count, lastKeyFrameId = 0, endStartupChunkId = startup, delayTime = 0, keyFrameTimeInterval = 2 * interval,
-                    decodedEncryptionKey = "", startGameChunkId = startup + 1, gameLength = 0, clientAddedLag = Math.Max(0, chunks.Where(chunk => !chunk.Startup).Sum(chunk => (long)chunk.DurationMs) - (long)_from.TotalMilliseconds), clientBackFetchingEnabled = false, clientBackFetchingFreq = 1000,
+                    gameKey = new { gameId = _gameId, platformId = parts[1] }, gameServerAddress = "", port = 0, encryptionKey = "", chunkTimeInterval = Ever,
+                    gameEnded = false, lastChunkId = first, lastKeyFrameId = 0, endStartupChunkId = startup, delayTime = 0, keyFrameTimeInterval = Ever,
+                    decodedEncryptionKey = "", startGameChunkId = startup + 1, gameLength = 0, clientAddedLag = Math.Max(1, firstEnd - (long)_from.TotalMilliseconds + Slack),
+                    clientBackFetchingEnabled = false, clientBackFetchingFreq = 1000,
                 });
             case "getLastChunkInfo":
+                bool loading;
+                lock (_gate)
+                {
+                    if (parts[3] == "0") _playing ??= Stopwatch.StartNew();
+                    loading = _playing is null || _playing.Elapsed < Winding;
+                }
+                if (loading) last = first;
+                var ended = finished && last == chunks.Count;
+                var duration = last > 0 ? chunks[last - 1].DurationMs : 0;
                 return Json(new
                 {
-                    chunkId = chunks.Count, availableSince = interval, nextAvailableChunk = 0, keyFrameId = 0, nextChunkId = 0, endStartupChunkId = startup,
-                    startGameChunkId = startup + 1, endGameChunkId = chunks.Count, duration = chunks.Count == 0 ? 0 : chunks[^1].DurationMs,
+                    // The client takes chunkTimeInterval - duration off the age of the chunk that ends the game.
+                    chunkId = last, availableSince = ended ? Ever : duration, nextAvailableChunk = AskAgain, keyFrameId = 0, nextChunkId = 0, endStartupChunkId = startup,
+                    startGameChunkId = startup + 1, endGameChunkId = ended ? last : 0, duration,
                 });
             case "getGameDataChunk" when int.TryParse(parts[3], NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id >= 1 && id <= chunks.Count:
                 return ("application/octet-stream", File.ReadAllBytes(SpectatorRecording.ChunkPath(_folder, id)));
