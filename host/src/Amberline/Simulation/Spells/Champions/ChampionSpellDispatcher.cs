@@ -106,12 +106,8 @@ public sealed class ChampionSpellDispatcher : IChampionSpellDispatcher
     /// <summary>The champions that have a registered module (compared with the playable set of <c>ChampionCatalog</c>).</summary>
     public IEnumerable<string> RegisteredChampionNames => _modules.Select(module => module.ChampionName);
 
-    public IChampionSpellModule? FindModule(string championName)
-    {
-        for (var index = 0; index < _modules.Count; index++)
-            if (string.Equals(_modules[index].ChampionName, championName, StringComparison.OrdinalIgnoreCase)) return _modules[index];
-        return null;
-    }
+    public IChampionSpellModule? FindModule(string championName) => _modules.FirstOrDefault(module =>
+        string.Equals(module.ChampionName, championName, StringComparison.OrdinalIgnoreCase));
     private IChampionSpellModule? Find(Entity hero) => FindModule(hero.ChampionName);
     public void TickSharedProjectilePhase(SpellSystem system, double dt)
     {

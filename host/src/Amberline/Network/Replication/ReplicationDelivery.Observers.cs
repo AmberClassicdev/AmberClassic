@@ -349,9 +349,9 @@ public sealed partial class ReplicationDelivery
             var group = camp.CurrentGroupPosition;
             var marker = new Position2(group.X, group.Z);
             var currentlyVisible = World.Entities.Values.Any(unit => unit.Team == observer.Team &&
+                VisibilityRules.TerrainVisionRange(unit) > 0.0 &&
                 Environment.CampMarkerLineOfSightTest(unit.Position, unit.SelectionRadius,
-                    Math.Max(0.0, unit.PathfindingRadius ?? unit.Radius), marker) &&
-                VisibilityRules.TerrainVisionRange(unit) > 0.0);
+                    Math.Max(0.0, unit.PathfindingRadius ?? unit.Radius), marker));
             if (!camp.EmptyObservedTeams.Contains(observer.Team) && !currentlyVisible)
                 continue;
 
