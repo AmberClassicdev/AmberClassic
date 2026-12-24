@@ -40,7 +40,12 @@ class Game:
         if self.rows.ndim != 2 or self.rows.shape[1] != len(self.columns):
             raise ValueError('no rows, or rows that do not fit their columns')
         self.at = {name: i for i, name in enumerate(self.columns)}
+        # What was played, in the columns every format has: two versions that played the same match move for move wrote one game, not two.
+        shared = [i for i, name in enumerate(self.columns) if not name.endswith((':assists', ':seen', ':seencount', ':seenx', ':seenz')) and ':item' not in name]
+        self.played = hashlib.sha256(json.dumps([self.columns[i] for i in shared]).encode() + self.rows[:, shared].tobytes()).hexdigest()
         self.epics = trace.get('Epics') or []
+        # What the teams chose between and why (advise.py): only in games played to learn from.
+        self.choices = raw.get('choices')
         self.prices = {int(k): v for k, v in (trace.get('Prices') or {}).items()}
 
     @property
@@ -417,6 +422,14 @@ def load(folders, mode, say=print):
             games.append(Game(path))
         except (OSError, EOFError, ValueError, KeyError, TypeError) as error:
             broken.append(f'{os.path.basename(path)}: {error}')
+    once = {}
+    for game in games:
+        # Of two alike, the one that holds more.
+        if game.played not in once or once[game.played].format < game.format:
+            once[game.played] = game
+    if len(once) < len(games):
+        say(f'{len(games) - len(once)} games played a second time move for move are left out')
+    games = list(once.values())
     for line in broken[:10]:
         say(f'left out, unreadable: {line}')
     if len(broken) > 10:

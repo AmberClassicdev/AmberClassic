@@ -14,7 +14,7 @@ Two versions of the bots' settings (`BotTuning`) play complete headless matches 
 
 - Modes: `rift`, `treeline`, `oldtreeline`, `aram`, `dominion`.
 - `--bot-tuning file.json` adds profiles, for example `{"profiles":{"old":{"base":"hard","TeamMind":false}}}`.
-- By default it plays until the answer is clear, at most 60 pairs. `--pairs 20` plays exactly 20 and gives a 95 % interval.
+- By default it plays until the answer is clear, at most 60 pairs (`--most`). `--pairs 20` plays exactly 20 and gives a 95 % interval.
 - The server's scripts are copied at the start of a run, so the checkout may move on while it plays.
 - Quote the last two lines only. The pairs printed before them are partial.
 
@@ -29,7 +29,8 @@ It compares settings, not builds: both sides run the same code. To compare new l
 `simulate` plays whole matches and says, for each side: who won, how long they took, how much the games differ, how the team plays together (aims reached,
 players there at the same time) and whether anything was used that a player could not know. `old` is the bots as they were before the rework (the same build,
 without what the Rift adds). The fair play part does not check gold or paths. `--keep` writes every game in numbers, to learn from. `judge/` learns from them who is
-going to win.
+going to win, and which team decisions help. `--fork-at 600 --fork 2` plays the same games up to that second, then with other rolls: how often forks end alike says
+how much was settled by then.
 
 `look.ps1` reads the kept games of a series and says where the two sides differ. `ablations.json` holds profiles to
 play against with the same seeds: the bots before the rework (`old`; `fairold` without what a player could not know), the reworked ones with a held team aim
