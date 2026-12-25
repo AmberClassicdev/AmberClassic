@@ -117,7 +117,7 @@ public static partial class ChampionLiveRegressionChecks
             match.CastDirected(0, 1, annie.Position, enemy.Position);
             TestAssert.True(SpellWindup.IsWindingUp(annie),
                 "new-life W gets its own windup");
-            match.Runtime.Tick(.26);
+            match.Runtime.Tick(.29); // 1.0.0.150: 0.25 s after the cast packet, which leaves a step after the press
             TestAssert.False(SpellWindup.IsWindingUp(annie),
                 "new-life W releases normally");
         }
@@ -147,7 +147,7 @@ public static partial class ChampionLiveRegressionChecks
             match.CastDirected(0, 1, annie.Position, enemy.Position);
             TestAssert.True(SpellWindup.IsWindingUp(annie),
                 "temporary-life W gets its own windup");
-            match.Runtime.Tick(.26);
+            match.Runtime.Tick(.29); // 1.0.0.150: 0.25 s after the cast packet, which leaves a step after the press
             TestAssert.False(SpellWindup.IsWindingUp(annie),
                 "temporary-life W releases normally");
         }
