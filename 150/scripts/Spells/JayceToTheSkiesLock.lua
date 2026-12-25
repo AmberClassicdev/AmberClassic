@@ -1,8 +1,10 @@
--- NOT RETAIL. To the Skies!'s landing (1.0.0.150): InstanceVars.Level (Jayce's Q rank) and InstanceVars.Leapt (the target of the leap), set by
--- JayceToTheSkies. See that file.
--- The target of the leap is hit wherever it walked during the flight, the others within the secondary cast radius. Riot's replays of 1.0.0.146
--- to 152 (none of 150 has this spell; Jayce has no change in the 151 and 152 notes), distance from Jayce to his target as he lands: the ones
--- that walked away are still hit from 225 up to 412, and two that dashed off, at 572 and 780, are not. No case is known between: 415.
+-- NOT RETAIL. To the Skies!'s landing (1.0.0.150): InstanceVars.Level (Jayce's Q rank) and InstanceVars.LeapPoint (where the target of the leap
+-- stood at the cast), set by JayceToTheSkies. See that file.
+-- Everything within 275 of that point is hit, the target like the others, wherever Jayce himself stopped (180 short of it for a champion). Riot's
+-- replays of 1.0.0.146 to 152 (none of 150 has this spell; Jayce has no change in the 151 and 152 notes), 151 enemies around the landings, 57 hit:
+-- a circle on that point parts hit from missed with 9 or 10 exceptions at 265 to 280, one on Jayce with 35 at best, one on where the target stands
+-- at the landing with 17 at best (at 320). A target that walked (up to 233 in the flight) is hit; ones that dashed off 599 or more are not.
+-- The record's own CastRadiusSecondary, 225, is the client's targeting circle.
 -- The landing effect is drawn where Jayce lands, on no unit, as Riot's 1.0.0.151 server sent it (replays of 151 games; Jayce has no change in 151).
 -- Full Metal Jayce (skin 1) gets the _skn1 twin of an effect where the 150 files have one (the 150 file of the spell preloads both).
 BuffOnMoveEndBuildingBlocks = {
@@ -11,7 +13,6 @@ BuffOnMoveEndBuildingBlocks = {
   {Function = BBUnlockAnimation, Params = {OwnerVar = "Owner", Blend = true}},
   -- The reticle goes at the landing (65 of 65 in the 151 replays, 0.4 s after the cast).
   {Function = BBSpellEffectRemove, Params = {EffectIDVar = "Reticle", EffectIDVarTable = "CharVars"}},
-  {Function = BBGetSpellEffect, Params = {DestVar = "Radius", DataField = "CastRadiusSecondary", SpellName = "JayceToTheSkies"}},
   {Function = BBGetSpellEffect, Params = {DestVar = "BaseDamage", Effect = 1, SpellName = "JayceToTheSkies", LevelVar = "Level", LevelVarTable = "InstanceVars"}},
   {Function = BBGetSpellCoefficient, Params = {DestVar = "ADRatio", Coefficient = 1, SpellName = "JayceToTheSkies"}},
   {Function = BBGetTotalAttackDamage, Params = {TargetVar = "Owner", DestVar = "TotalAD"}},
@@ -33,27 +34,14 @@ BuffOnMoveEndBuildingBlocks = {
       TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
       FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
   }},
-  {Function = BBForEachUnitInTargetArea, Params = {AttackerVar = "Owner", CenterVar = "Owner", Range = 415,
+  {Function = BBForEachUnitInTargetArea, Params = {AttackerVar = "Owner", CenterVar = "LeapPoint", CenterVarTable = "InstanceVars", Range = 275,
     Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Unit", InclusiveBuffFilter = true}, SubBlocks = {
-    {Function = BBIf, Params = {Src1Var = "Unit", Src2Var = "Leapt", Src2VarTable = "InstanceVars", CompareOp = CO_EQUAL}, SubBlocks = {
-      {Function = BBApplyDamage, Params = {AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", TargetVar = "Unit", Damage = 0,
-        DamageVar = "Damage", DamageType = PHYSICAL_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELLAOE, PercentOfAttack = 1, SpellDamageRatio = 0,
-        PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false}},
-      {Function = BBSpellBuffAdd, Params = {TargetVar = "Unit", AttackerVar = "Owner", BuffName = "JayceSlow", BuffAddType = BUFF_REPLACE_EXISTING,
-        StacksExclusive = true, BuffType = BUFF_Slow, MaxStack = 1, NumberOfStacks = 1, Duration = 0, DurationVar = "SlowTime",
-        BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
-    }},
-  }},
-  {Function = BBForEachUnitInTargetArea, Params = {AttackerVar = "Owner", CenterVar = "Owner", Range = 0, RangeVar = "Radius",
-    Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Unit", InclusiveBuffFilter = true}, SubBlocks = {
-    {Function = BBIf, Params = {Src1Var = "Unit", Src2Var = "Leapt", Src2VarTable = "InstanceVars", CompareOp = CO_NOT_EQUAL}, SubBlocks = {
-      {Function = BBApplyDamage, Params = {AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", TargetVar = "Unit", Damage = 0,
-        DamageVar = "Damage", DamageType = PHYSICAL_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELLAOE, PercentOfAttack = 1, SpellDamageRatio = 0,
-        PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false}},
-      {Function = BBSpellBuffAdd, Params = {TargetVar = "Unit", AttackerVar = "Owner", BuffName = "JayceSlow", BuffAddType = BUFF_REPLACE_EXISTING,
-        StacksExclusive = true, BuffType = BUFF_Slow, MaxStack = 1, NumberOfStacks = 1, Duration = 0, DurationVar = "SlowTime",
-        BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
-    }},
+    {Function = BBApplyDamage, Params = {AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", TargetVar = "Unit", Damage = 0,
+      DamageVar = "Damage", DamageType = PHYSICAL_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELLAOE, PercentOfAttack = 1, SpellDamageRatio = 0,
+      PhysicalDamageRatio = 0, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false}},
+    {Function = BBSpellBuffAdd, Params = {TargetVar = "Unit", AttackerVar = "Owner", BuffName = "JayceSlow", BuffAddType = BUFF_REPLACE_EXISTING,
+      StacksExclusive = true, BuffType = BUFF_Slow, MaxStack = 1, NumberOfStacks = 1, Duration = 0, DurationVar = "SlowTime",
+      BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
   }},
   {Function = BBSpellBuffRemoveCurrent, Params = {TargetVar = "Owner"}},
 }
