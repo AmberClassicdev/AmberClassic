@@ -1,11 +1,14 @@
 -- Rengar, Unseen Predator (passive), as of 1.0.0.150. NOT RETAIL: written for Amberline (150/scripts/README.md).
--- From the brush or while stealthed, Rengar leaps at the target of his attack order when it is beyond his reach and within 600, and
+-- From the brush or while stealthed, Rengar leaps at the target of his attack order when it is 295 or more from him (centre to centre) and
+-- within 600 between the bodies (730 between two champions' centres, where Riot's leaps without a trophy end: 748 at most), and
 -- attacks on landing (the order stands). Reconstruction: the 600 leap range (release guides); the landing on the target (V1.0.0.146);
 -- the arc's speed and height (RengarNewPassiveBuffDash.lua); the target is read with BBGetAttackTarget (an Amberline native: the shipped scripts have no getter for it).
 -- Wiki of October 2012: "This bonus lasts for ~0.5 second upon exiting brush or stealth": the state is the buff RengarNewPassiveBuff
 -- (0.5 s, renewed while he is hidden), which also shows the player that the next attack leaps. As Riot's server (1.0.0.151 replays, 751
 -- adds): the buff is added once, 25000 s, when he gets hidden, and removed when the leap starts or (here) 0.5 s after he left the brush
 -- or the stealth; it was renewed every frame at 0.5 s before.
+-- The 295: the shortest of Riot's 349 leaps (1.0.0.150, 151 and 152 replays) is 296, and 30 of them are under 380. It was 250 between the
+-- bodies before, 380 between two champions' centres: a target nearer than that, as he left the brush, got a walk and a plain attack.
 -- The Bonetooth Necklace trophies are not here.
 BuffOnUpdateActionsBuildingBlocks = {
   -- Unseen Predator's tooltip (Riot's replays, Rengar's buff slot 0): @f1@ = the leap range, 600.
@@ -44,9 +47,10 @@ BuffOnUpdateActionsBuildingBlocks = {
             { Function = BBIf, Params = { Src1Var = "Trophies", Value2 = 9, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
               { Function = BBSetVarInTable, Params = { DestVar = "LeapRange", SrcValue = 750 } },
             } },
-            { Function = BBIf, Params = { Src1Var = "Gap", Value2 = 250, CompareOp = CO_GREATER_THAN }, SubBlocks = {
+            { Function = BBGetUnitPosition, Params = { UnitVar = "Prey", PositionVar = "PreyPos" } },
+            { Function = BBDistanceBetweenObjectAndPoint, Params = { ObjectVar = "Owner", PointVar = "PreyPos", DestVar = "Length" } },
+            { Function = BBIf, Params = { Src1Var = "Length", Value2 = 295, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
               { Function = BBIf, Params = { Src1Var = "Gap", Src2Var = "LeapRange", CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
-                { Function = BBGetUnitPosition, Params = { UnitVar = "Prey", PositionVar = "PreyPos" } },
                 { Function = BBFaceDirection, Params = { TargetVar = "Owner", LocationVar = "PreyPos" } },
                 -- V1.0.0.146: "Now leaps directly on top of the target instead of slightly behind them".
                 { Function = BBSetVarInTable, Params = { DestVar = "Landing", DestVarTable = "NextBuffVars", SrcVar = "PreyPos" } },
