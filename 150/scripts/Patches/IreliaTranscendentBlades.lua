@@ -9,7 +9,13 @@
 -- the one no count removes). RiotZed's 4.17 server does the same (kit.irelia.r-first-blade-417: 18 ults, 66 blades, no DAGGER5 effect).
 -- The cooldown set when the ult ends is R's 1.0.0.150 Cooldown (70/60/50 in IreliaTranscendentBlades.inibin; the replay's SetCooldown at the
 -- last blade: 70 s five times at rank one, 60 s three times at rank two), read from the spell data in place of the script's 60/50/40.
+-- R stays aimed at the ground (TargettingType 6 in the 1.0.0.150 record; 4, SelfAOE, in the 1.0.0.132 one). The script's OnBuffActivate set
+-- TTYPE_Location and its OnBuffDeactivate TTYPE_SelfAOE, so from the second ult of a game the first press carried no aim and its blade left along
+-- no chosen direction. Riot's server never sent a targeting change for her (0x17 type 0: none in one 1.0.0.150 and three 1.0.0.151 games), and
+-- all 149 blades of those games, 38 of them the first of an ult, leave toward the cast's point.
 Patches = {
+  { Global = "OnBuffActivateBuildingBlocks", Function = "BBSetTargetingType", Blocks = {} },
+  { Global = "OnBuffDeactivateBuildingBlocks", Function = "BBSetTargetingType", Blocks = {} },
   { Global = "SelfExecuteBuildingBlocks", Function = "BBSetVarInTable", Where = { DestVar = "NewCd" }, Block = {
       Function = BBGetSpellEffect, Params = { DestVar = "NewCd", DestVarTable = "NextBuffVars", DataField = "Cooldown", DataFieldByLevel = true } } },
   { Global = "SelfExecuteBuildingBlocks", Function = "BBSetVarInTable", Where = { DestVar = "Blades", SrcValue = 4 }, Set = { SrcValue = 3 } },
