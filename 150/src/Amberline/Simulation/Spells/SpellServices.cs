@@ -280,7 +280,7 @@ public interface ISpellEffectSink
     /// <summary>Replicates a forced movement dash to observers.</summary>
     void SendDash(Entity unit, Position2 start, Position2 destination,
         double speed, double gravity, long syncId, uint followNetId = 0,
-        double followDistance = 0.0, double followBackDistance = 0.0, bool keepFacing = false) =>
+        double followDistance = 0.0, double followBackDistance = 0.0, bool keepFacing = false, double pathLead = 0.0) =>
         throw new NotSupportedException("The spell effect sink does not implement dash replication.");
     void SendPushCharacterData(Entity unit, uint changeId, string skinName, bool useSpells = false) =>
         throw new NotSupportedException("The spell effect sink does not implement character-data pushes.");

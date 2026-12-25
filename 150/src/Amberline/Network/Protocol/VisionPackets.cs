@@ -296,6 +296,9 @@ public static class VisionPackets
         return Packet(stream, LeaguePacketReliability.Reliable, Hero(netId), channel: LeagueProtocolConstants.LowPriorityChannel);
     }
 
+    // pathLead: how far along the move the path's first point is. The 1.0.0.150 client moves the unit from that point (0x859410 stores it as the
+    // path's start); the speed parameters keep the real start. Riot's 1.0.0.150-152 servers send it 0.05 s into the move (Irelia's
+    // Bladesurge: 493 of 511 dashes in nine replays, most of the others 0.10 or 0.15 s), and the end alone, as a one-point path, for a shorter move.
     public static PlaintextPacket Dash(
         uint netId,
         Position2 start,
@@ -307,7 +310,8 @@ public static class VisionPackets
         float followDistance = 0.0f,
         float gravity = 0.0f,
         float followBackDistance = 0.0f,
-        bool keepFacing = false)
+        bool keepFacing = false,
+        double pathLead = 0.0)
     {
         using var writer = ProtocolEncoding.Writer(61, out var stream);
         writer.Write(DashOpcode);
@@ -315,7 +319,7 @@ public static class VisionPackets
         writer.Write(syncId);
         writer.Write((short)1);
         WriteDashEntry(writer, netId, start, destination, speed, bounds, followNetId, followDistance, gravity, followBackDistance, null,
-            keepFacing);
+            keepFacing, pathLead);
         writer.Flush();
         return Packet(stream, LeaguePacketReliability.Reliable, Hero(netId), channel: LeagueProtocolConstants.LowPriorityChannel);
     }
@@ -329,12 +333,17 @@ public static class VisionPackets
     // RiotZed 4.17 names the field Facing. Before 20 December 2026 the server always sent 0, so the client turned a backward jump around.
     private static void WriteDashEntry(BinaryWriter writer, uint netId, Position2 start, Position2 destination, float speed,
         NavigationBounds bounds, uint followNetId, float followDistance, float gravity, float followBackDistance, byte? teleportId,
-        bool keepFacing = false)
+        bool keepFacing = false, double pathLead = 0.0)
     {
         if (!float.IsFinite(speed) || speed <= 0.0f)
             throw new ArgumentOutOfRangeException(nameof(speed));
         writer.Write((ushort)(teleportId is null ? 0 : 1));
-        writer.Write((ushort)2);
+        var (dx, dz) = (destination.X - start.X, destination.Z - start.Z);
+        var length = Math.Sqrt(dx * dx + dz * dz);
+        Position2[] path = !(pathLead > 0.0) ? [start, destination]
+            : pathLead >= length ? [destination]
+            : [new Position2(start.X + dx / length * pathLead, start.Z + dz / length * pathLead), destination];
+        writer.Write((ushort)path.Length);
         writer.Write(netId);
         if (teleportId is byte id) writer.Write(id);
         writer.Write(speed);
@@ -346,7 +355,7 @@ public static class VisionPackets
         writer.Write(followDistance);
         writer.Write(followBackDistance);
         writer.Write(0.0f);
-        WritePath(writer, [start, destination], bounds);
+        WritePath(writer, path, bounds);
     }
 
     public static PlaintextPacket Teleport(
