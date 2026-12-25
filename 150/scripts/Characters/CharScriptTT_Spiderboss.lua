@@ -5,9 +5,9 @@
 -- starting health, and reduced his health scaling" (patch notes V1.0.0.151), so these are the 1.0.0.150 figures.
 -- The growth is written with the two 1.0.0.132 buffs the Rift's monsters use for the same rule: HPByPlayerLevel (HPPerLevel x the
 -- highest champion level, as CharScriptDragon adds it) and GlobalMonsterBuff (healthPerMinute and damagePerMinute from spawnTime, as
--- CharScriptAncientGolem adds it). Reconstruction: the record's own base (2800 health, 130 damage) stays the base, and the minutes count
--- from Vilemaw's first spawn (600 s, as the Ancient Golem's spawnTime 101 is its own); the wiki's 5011 and 143 are its readings of a
--- live Vilemaw, not reproduced exactly.
+-- CharScriptAncientGolem adds it). The record's own base (2800 health, 130 damage) stays the base. The minutes count from 500 s: measured in the
+-- 1.0.0.151 spectator replays, and it gives the wiki's 1.0.0.150 figures for a Vilemaw at 10:00 (130 + 8 x 1.67 = 143 damage; 2800 + 150 x 1.67 +
+-- 280 x 7 = 5011 health, the highest champion at level 7).
 CharOnActivateBuildingBlocks = {
   -- Immovable, as the Baron's 1.0.0.132 CharScriptWorm sets it: Riot's server replicated Vilemaw's action state as 0x0A (can cast, immovable; it
   -- neither attacks nor moves) in the three replays that have it (1.0.0.151 spectators 0b45a6be, 8c52f4f3, 6204835c). Leashed.luaobj 1.0.0.150 asks
@@ -23,7 +23,7 @@ CharOnActivateBuildingBlocks = {
   { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "ResistantSkinDragon", BuffAddType = BUFF_REPLACE_EXISTING,
     StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 25000, BuffVarsTable = "NextBuffVars", TickRate = 0,
     CanMitigateDuration = false, IsHiddenOnClient = false } },
-  { Function = BBSetVarInTable, Params = { DestVar = "spawnTime", DestVarTable = "NextBuffVars", SrcValue = 600 } },
+  { Function = BBSetVarInTable, Params = { DestVar = "spawnTime", DestVarTable = "NextBuffVars", SrcValue = 500 } },
   { Function = BBSetVarInTable, Params = { DestVar = "healthPerMinute", DestVarTable = "NextBuffVars", SrcValue = 150 } },
   { Function = BBSetVarInTable, Params = { DestVar = "damagePerMinute", DestVarTable = "NextBuffVars", SrcValue = 8 } },
   { Function = BBSetVarInTable, Params = { DestVar = "goldPerMinute", DestVarTable = "NextBuffVars", SrcValue = 0 } },
