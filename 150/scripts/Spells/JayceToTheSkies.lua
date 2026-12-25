@@ -1,7 +1,8 @@
 -- NOT RETAIL. To the Skies!, 1.0.0.150 (Jayce released in 1.0.0.140). The globals are the 150 file's. Jayce leaps to the target enemy
 -- (a move towards where the target stands at the cast, see the flight) and, as he lands, every enemy within
 -- JayceToTheSkies' secondary cast radius takes Effect1 (+ Coefficient x bonus attack damage) physical damage and is slowed by Effect3
--- percent for Effect5 seconds (150 tooltip; JayceSlow). The landing is the BuffOnMoveEnd of the buff JayceToTheSkiesLock on Jayce.
+-- percent for Effect5 seconds (150 tooltip; JayceSlow). The target of the leap is hit even when it has walked out of that radius, see
+-- JayceToTheSkiesLock. The landing is the BuffOnMoveEnd of the buff JayceToTheSkiesLock on Jayce.
 -- The flight, from Riot's 1.0.0.150/151 replays (67 leaps): it lasts 0.445 s whatever its length, without an arc, and stops 50 before the two
 -- bodies touch (180 from the centre of a champion, 163 from a minion's). With less than 100 to cover he leaps where he stands, a move of
 -- about 5 (27 of the 67, up to 283 between the centres). The Spell1 clip is played locked at the cast and unlocked at the landing.
@@ -11,6 +12,7 @@
 TargetExecuteBuildingBlocks = {
   {Function = BBGetSlotSpellInfo, Params = {DestVar = "Level", DestVarTable = "NextBuffVars", SpellSlotValue = 0, SpellbookType = SPELLBOOK_CHAMPION,
     SlotType = SpellSlots, OwnerVar = "Owner", Function = GetSlotSpellLevel}},
+  {Function = BBSetVarInTable, Params = {DestVar = "Leapt", DestVarTable = "NextBuffVars", SrcVar = "Target"}},
   {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "JayceToTheSkiesLock", BuffAddType = BUFF_REPLACE_EXISTING,
     StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 2, BuffVarsTable = "NextBuffVars",
     TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true}},
