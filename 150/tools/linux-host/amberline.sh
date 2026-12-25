@@ -1,7 +1,7 @@
 #!/bin/sh
 # NOT RETAIL (Amber addition): installs, updates and rolls back Amberline 150 on a Linux server, as a systemd service.
-#   sudo sh amberline.sh install  <install folder> --game <folder> --air <folder> --host <name or IPv4> [--ip <IPv4>]
-#   sudo sh amberline.sh settings <install folder> --game <folder> --air <folder> --host <name or IPv4> [--ip <IPv4>]
+#   sudo sh amberline.sh install  <install folder> --game <folder> --air <folder> --host <name or IPv4> [--ip <IPv4>] [--launcher <folder>]
+#   sudo sh amberline.sh settings <install folder> --game <folder> --air <folder> --host <name or IPv4> [--ip <IPv4>] [--launcher <folder>]
 #   sudo sh amberline.sh update   <install folder> [--now]
 #   sudo sh amberline.sh rollback <install folder> [--now]
 #   sudo sh amberline.sh page     <install folder>
@@ -10,6 +10,8 @@
 # To move a Windows server here, copy its data folder to <install folder>/data before install: accounts, certificate and settings are kept, and
 # only the folders and the address in data/platform.json are changed (the file before is kept as platform.json.before-linux).
 # With the service stopped, settings does that last step again, after data was replaced by a newer copy of the Windows one.
+# The 2011 launcher is optional. --launcher names its folder here; without it, the folder data/platform.json names stays when it is on this
+# machine, and is taken out, with a message, when it is not (a Windows path).
 # A matches check comes first: with a match running, update and rollback refuse unless --now is given, because a restart ends it.
 # page prints a new link to the host's page, good for 2 minutes and one use (a second start of the program asks the running one's page to open;
 # with no browser on the server, its log holds the link).
@@ -26,12 +28,12 @@ usage() { sed -n '3,7s/^#   //p' "$0" >&2; exit 2; }
 ACTION=$1
 INSTALL=$2
 shift 2
-GAME= AIR= HOST= IP= NOW= SERVICED=1
+GAME= AIR= HOST= IP= LAUNCHER= NOW= SERVICED=1
 while [ $# -gt 0 ]; do
   case $1 in
-    --game|--air|--host|--ip)
+    --game|--air|--host|--ip|--launcher)
       [ $# -ge 2 ] || usage
-      case $1 in --game) GAME=$2 ;; --air) AIR=$2 ;; --host) HOST=$2 ;; --ip) IP=$2 ;; esac
+      case $1 in --game) GAME=$2 ;; --air) AIR=$2 ;; --host) HOST=$2 ;; --ip) IP=$2 ;; --launcher) LAUNCHER=$2 ;; esac
       shift 2 ;;
     --now) NOW=1; shift ;;
     --no-service) SERVICED=; shift ;;
@@ -115,11 +117,17 @@ read_places() {
   ipv4() { printf '%s' "$1" | python3 -I -c 'import ipaddress, sys; ipaddress.IPv4Address(sys.stdin.read())' 2>/dev/null; }
   if [ -z "$IP" ]; then ipv4 "$HOST" && IP=$HOST || fail "--host is a name: give this server's public IPv4 address with --ip."; fi
   ipv4 "$IP" || fail "--ip is this server's public IPv4 address."
+  if [ -n "$LAUNCHER" ]; then
+    LAUNCHER=$(cd "$LAUNCHER" && pwd -P) && [ -f "$LAUNCHER/LoLLauncher.exe" ] || fail "The --launcher folder has no LoLLauncher.exe."
+  elif [ -f "$INSTALL/data/platform.json" ]; then
+    LAUNCHER=$(setting launcherRoot)
+    case $LAUNCHER in /*) [ -f "$LAUNCHER/LoLLauncher.exe" ] || LAUNCHER= ;; *) LAUNCHER= ;; esac
+  fi
 }
 write_places() {
-  python3 -I - "$INSTALL/data/platform.json" "$GAME" "$AIR" "$HOST" "$IP" <<'PY'
+  python3 -I - "$INSTALL/data/platform.json" "$GAME" "$AIR" "$HOST" "$IP" "$LAUNCHER" <<'PY'
 import json, os, shutil, sys
-path, game, air, host, ip = sys.argv[1:]
+path, game, air, host, ip, launcher = sys.argv[1:]
 settings = {}
 if os.path.exists(path):
     with open(path, encoding="utf-8-sig") as source: settings = json.load(source)
@@ -127,8 +135,10 @@ if os.path.exists(path):
     moved = settings.get("publicHost")
     if moved and moved != host: print(f"The invite links named {moved}. They now name {host}: players with an older link need a new one unless {moved} leads here too.")
 settings.update(dataRoot=game, airRoot=air, serverExecutable="", publicHost=host, gameHost=ip)
-# A Windows folder means nothing here; the launcher is optional.
-settings.pop("launcherRoot", None)
+# read_places left it empty when the folder is not on this machine: a Windows path means nothing here.
+before = settings.pop("launcherRoot", None)
+if launcher: settings["launcherRoot"] = launcher
+elif before: print(f"The 2011 launcher folder {before} is not on this machine or has no LoLLauncher.exe, so players no longer get the launcher. Copy it here and run settings with --launcher <folder> to share it again.")
 with open(path + ".next", "w", encoding="utf-8") as out: json.dump(settings, out, indent=2)
 os.replace(path + ".next", path)
 PY
@@ -147,6 +157,7 @@ install)
     id $RUNAS >/dev/null 2>&1 || useradd --system --no-create-home --home-dir "$INSTALL/data" --shell /usr/sbin/nologin $RUNAS
     check_readable "$(game_top)"
     check_readable "$AIR"
+    [ -z "$LAUNCHER" ] || check_readable "$LAUNCHER"
   fi
   mkdir -p "$INSTALL/data"
   copy_app
@@ -171,6 +182,7 @@ settings)
   if [ -n "$SERVICED" ]; then
     check_readable "$(game_top)"
     check_readable "$AIR"
+    [ -z "$LAUNCHER" ] || check_readable "$LAUNCHER"
   fi
   write_places
   if [ -n "$SERVICED" ]; then
