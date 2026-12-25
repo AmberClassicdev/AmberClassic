@@ -826,11 +826,12 @@ public sealed class BbChampionModule : IChampionSpellModule
     /// when the windup ends. Riot's 1.0.0.150/151 replays (62 games, 22 December 2026; casts whose strike is identified, units at least 15 off the
     /// edge): a unit that left during the windup is hit 16 times of 18 over these six, at least once each, one that entered 16 of 18, one never
     /// inside 1 of 978. The other self-centred areas have no hit on a unit that left in those replays, or too unclear a one (Tempest), and keep the
-    /// units of the end alone. A listed unit that died or that the flags no longer admit is skipped.
+    /// units of the end alone. Starcall, in none of those of 1.0.0.150: in the replays of 1.0.0.149, 151 and
+    /// 152 (no change to it in the 151 and 152 notes) a listed champion that left is hit 19 times of 20. A listed unit that died or that the flags no longer admit is skipped.
     /// </summary>
     private static readonly HashSet<string> StartAndEnd150 = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Tantrum", "AkaliShadowSwipe", "Shatter", "SoulShackles", "Swipe", "StaticField",
+        "Tantrum", "AkaliShadowSwipe", "Shatter", "SoulShackles", "Swipe", "StaticField", "Starcall",
     };
 
     private static IReadOnlyList<Entity> StartAndEnd(IEnumerable<Entity> start, IReadOnlyList<Entity> end) => start.Union(end).ToArray();
