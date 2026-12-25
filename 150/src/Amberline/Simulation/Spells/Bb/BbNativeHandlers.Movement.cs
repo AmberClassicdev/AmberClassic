@@ -119,7 +119,9 @@ internal sealed partial class BbNativeHandlers
         var ownPush = unit.UnitType is UnitType.Minion or UnitType.Monster && _host.HasFrame && _host.Frame.Caster is { } caster &&
                       !ReferenceEquals(caster, unit) && caster.Team == unit.Team;
         _host.Moves.Start(unit, requested, IdealSpeed(Sum(call, "Speed"), travel, ideal, gravity), gravity, type, postpone, face,
-            fitBody: !(ideal > 0.0 && targetValue is not Entity) && !ownPush, sizedTravel: ideal > 0.0 && travel > 0.0 ? travel : 0.0);
+            fitBody: !(ideal > 0.0 && targetValue is not Entity) && !ownPush, sizedTravel: ideal > 0.0 && travel > 0.0 ? travel : 0.0,
+            // NOT RETAIL parameter (Bladesurge): the seconds of travel the dash's packet starts ahead (VisionPackets.Dash, pathLead).
+            pathLead: call.Value("Riot150PathLead") is double lead ? lead : 0.0);
     }
 
     /// <summary>

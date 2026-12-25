@@ -478,7 +478,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
 
     public void SendDash(Entity unit, Position2 start, Position2 destination,
         double speed, double gravity, long syncId, uint followNetId = 0,
-        double followDistance = 0.0, double followBackDistance = 0.0, bool keepFacing = false)
+        double followDistance = 0.0, double followBackDistance = 0.0, bool keepFacing = false, double pathLead = 0.0)
     {
         if (unit.ForcedMove is { Completed: false } move &&
             (move.Destination == destination ||
@@ -493,7 +493,7 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         }
         Enqueue(VisionPackets.Dash(unit.NetId, start, destination, checked((float)speed),
             _bounds, checked((uint)syncId), followNetId, checked((float)followDistance),
-            checked((float)gravity), checked((float)followBackDistance), keepFacing));
+            checked((float)gravity), checked((float)followBackDistance), keepFacing, pathLead));
     }
 
     public void SendPushCharacterData(Entity unit, uint changeId, string skinName, bool useSpells = false) =>
