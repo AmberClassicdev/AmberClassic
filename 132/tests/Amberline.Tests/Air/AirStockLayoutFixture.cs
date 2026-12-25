@@ -48,7 +48,7 @@ public static class AirStockLayoutFixture
         foreach (var (name, size) in Files)
         {
             if (name == missing) continue;
-            var file = Path.Combine(root, name);
+            var file = Path.Combine(root, name.Replace('\\', Path.DirectorySeparatorChar));
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             using var stream = File.Create(file);
             stream.SetLength(name == truncated ? size - 1 : size);
@@ -56,7 +56,7 @@ public static class AirStockLayoutFixture
         foreach (var folder in Folders)
         {
             if (folder == missing) continue;
-            var directory = Path.Combine(root, folder);
+            var directory = Path.Combine(root, folder.Replace('\\', Path.DirectorySeparatorChar));
             Directory.CreateDirectory(directory);
             if (folder != emptied) File.WriteAllBytes(Path.Combine(directory, "stock.bin"), [0]);
         }
