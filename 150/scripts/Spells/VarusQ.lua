@@ -92,6 +92,7 @@ OnBuffDeactivateBuildingBlocks = {
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Channel2", EffectIDVarTable = "InstanceVars" } },
   { Function = BBClearOverrideAnimation, Params = { ToOverrideAnim = "Idle1", OwnerVar = "Owner" } },
   -- The run is VarusRunSpeed's again: its next pass names the clip of his speed.
+  { Function = BBSetVarInTable, Params = { DestVar = "RunAnim", DestVarTable = "CharVars", SrcValue = 0 } },
   { Function = BBSetVarInTable, Params = { DestVar = "Released", SrcVar = "ChargeReleased", SrcVarTable = "CharVars" } },
   { Function = BBSetVarInTable, Params = { DestVar = "ChargeReleased", DestVarTable = "CharVars", SrcValue = 0 } },
   { Function = BBSetVarInTable, Params = { DestVar = "Charging", DestVarTable = "CharVars", SrcValue = 0 } },
