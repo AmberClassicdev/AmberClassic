@@ -68,12 +68,19 @@ public static class AirLine
     public const int RankedMinChampions = 16;
 
     /// <summary>
-    /// The spectator delay (<see cref="SpectatorGrid.Delay"/>: how long a game chunk is held back, and the seconds AIR waits,
-    /// <c>GameDTO.spectatorDelay</c>). NOT RETAIL, Amber Classic (owner, 18 December 2026: "remove the spectator delay in customs"): none.
+    /// The spectator delay (<see cref="SpectatorGrid.Delay"/>: how long a game chunk is held back). NOT RETAIL, Amber Classic (owner,
+    /// 18 December 2026: "remove the spectator delay in customs"): none.
     /// The platform only offers spectating in custom games (a lobby's ALL, the drop-in of a non-matchmade game), so this is the customs'
-    /// delay. A chunk is still published only once closed, so a spectator stays about one chunk (30 s) behind the game.
+    /// delay. A chunk is still published only once closed, and the client needs one in hand, so a spectator stays one to two minutes behind.
     /// </summary>
     public static readonly TimeSpan SpectatorDelay = TimeSpan.Zero;
+
+    /// <summary>
+    /// 1.0.0.150 line: how long after the game's start AIR starts a spectator (<c>GameDTO.spectatorDelay</c>, <c>reconnectDelay</c>). The
+    /// 1.0.0.150 client needs two chunks of the match when it joins (<see cref="SpectatorGrid"/>), the first of 4 s, the second of 30 s;
+    /// earlier, the picture stands still for want of the next one. A spectator who comes later does not wait.
+    /// </summary>
+    public static readonly TimeSpan SpectatorStart = SpectatorDelay + TimeSpan.FromSeconds(36);
 
     /// <summary>
     /// Batch 844 (owner, 17 November 2026: implement Ranked Teams on 132): the Ranked Teams queues (wiki V1.0.0.129 "Ranked Teams now
