@@ -1,6 +1,6 @@
-PARTIES DE ROBOTS SUR BAZZITE : MODE D'EMPLOI (version 2, avec la fenêtre)
+PARTIES DE ROBOTS SUR BAZZITE : MODE D'EMPLOI (version 3, jeu du serveur 0.1.34)
 
-Installer, ou mettre à jour la version 1
+Installer, ou mettre à jour
 1. Télécharge parties-robots-bazzite.run avec le navigateur.
 2. Ouvre un terminal et colle cette ligne :
    bash "$(xdg-user-dir DOWNLOAD)/parties-robots-bazzite.run"

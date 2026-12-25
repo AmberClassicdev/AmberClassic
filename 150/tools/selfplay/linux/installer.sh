@@ -14,6 +14,10 @@ libre=$(df -Pk "$(dirname "$dossier")" | awk 'NR==2 {print int($4/1048576)}')
 echo "Contrôle du fichier..."
 [ "$(tail -n +__LINE__ "$0" | sha256sum | cut -d' ' -f1)" = __SHA__ ] || fail "le fichier est incomplet. Télécharge-le de nouveau."
 if [ -f "$dossier/fenetre/programme.lock" ] && ! flock -n "$dossier/fenetre/programme.lock" true; then fail "« Parties de robots » est ouvert. Ferme sa fenêtre, puis recommence."; fi
+# The tool names a game after its own build: a series begun with another one would be played again and counted twice.
+for journal in "$dossier"/resultats/*.jsonl; do
+    if [ -s "$journal" ] && [ ! -f "${journal%.jsonl}.fini" ]; then fail "la série $(basename "$journal" .jsonl) est en cours. Laisse-la finir, puis recommence : le nouveau jeu fausserait son score."; fi
+done
 tournait=non
 if [ -f "$dossier/verrou" ] && ! flock -n "$dossier/verrou" true; then tournait=oui; echo "Arrêt des parties en cours, une minute au plus..."; bash "$dossier/robots.sh" stop; fi
 neuf="$dossier.nouveau"
