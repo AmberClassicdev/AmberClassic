@@ -21,6 +21,8 @@
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Scripting\BbB916Checks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\EzrealForeignDashWireChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\JannaForeignDisplacementWireChecks.cs" />
+    <!-- 1.0.0.150 copy: a pet goes after a target at the edge of its reach, with no 0.5 s plant after a hit (Riot's 150/151 replays). -->
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\PetHysteresisChecks.cs" />
     <!-- 1.0.0.150 copies: a line missile meets a unit as its head passes the unit's centre (LineContact, 22 December 2026). -->
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Buffs\BuffClientScriptLiveChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Runtime\ProgressionAssistCompositionChecks.cs" />
