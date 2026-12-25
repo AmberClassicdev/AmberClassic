@@ -189,7 +189,7 @@ public sealed partial class SpellSystem
     internal double WindupLead(Entity caster, double windup) =>
         windup > 1e-9 && caster.UnitType == UnitType.Hero && CountsWindupFromPacket ? SendLead : 0.0;
 
-    private static bool CountsWindupFromPacket { get; } = Environment.GetEnvironmentVariable("AMBERLINE_CAST_LEAD") != "0";
+    internal static bool CountsWindupFromPacket { get; } = Environment.GetEnvironmentVariable("AMBERLINE_CAST_LEAD") != "0";
 
     /// <summary>
     /// Reconstruction (batch 419, batch 418 evidence): an effect the wire sent unbound because its unit was dead (ReplicationDelivery.OnWire) is killed

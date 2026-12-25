@@ -66,10 +66,12 @@ internal static class SpellWindup
     /// The step a cast packet sent a step late adds to its windows. The server runs that cast's own cast frame the same step later
     /// (<see cref="SpellSystem.WindupLead"/>), so an order is refused until then: a click accepted in that last step turned the hero before the
     /// frame, and a spell whose script reads his facing there went the way he walked (Xerath's Arcanopulse, beam and damage). Riot's 1.0.0.151
-    /// replay 462aa71d: 28 Arcanopulses followed by a walk, 0 walks before the beam (the earliest 5 ms after it).
+    /// replay 462aa71d: 28 Arcanopulses followed by a walk, 0 walks before the beam (the earliest 5 ms after it). Riot's 1.0.0.150 and 151 replays:
+    /// of 22 612 uncancellable windups followed by a route (Varus's Q and Shyvana's dragon E left out), 133 have it in the last 33 ms before the cast frame, 4 890 in the 33 ms after it.
+    /// With AMBERLINE_CAST_LEAD=0 the cast frame counts from the press, so there is no such step.
     /// </summary>
     private static double LeadOf(Entity hero) =>
-        Sent.TryGetValue(hero, out var state) && state is Sending.StepLate ? StepSeconds : 0.0;
+        SpellSystem.CountsWindupFromPacket && Sent.TryGetValue(hero, out var state) && state is Sending.StepLate ? StepSeconds : 0.0;
 
     /// <summary>The step that sends the queued cast packets is over (its deferred orders included): a cast made in it, after its Tick, is on time.</summary>
     internal static void StepSent(Entity hero)
