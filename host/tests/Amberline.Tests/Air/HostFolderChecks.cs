@@ -383,7 +383,7 @@ public static class HostFolderChecks
     internal static string Game(string folder)
     {
         foreach (var name in new[] { @"DATA\Scripts", @"DATA\BuildingBlocks", @"LEVELS\Map1", @"LEVELS\Map2", @"LEVELS\Map3", @"LEVELS\Map4", @"LEVELS\Map8" })
-            Directory.CreateDirectory(Path.Combine(folder, name));
+            Directory.CreateDirectory(Path.Combine(folder, name.Replace('\\', Path.DirectorySeparatorChar)));
         File.WriteAllBytes(Path.Combine(folder, HostFolders.GameExecutable), RandomNumberGenerator.GetBytes(4096));
         return Path.GetFullPath(folder);
     }
