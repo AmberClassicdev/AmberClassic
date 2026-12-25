@@ -13,11 +13,13 @@ Needs: x86-64, glibc 2.28 or newer, libstdc++6, OpenSSL 3, ICU (libicu), python3
 --game is the folder that holds "League of Legends.exe". In a copied Amberline game folder that is
 game/projects/lol_game_client/releases/0.0.0.51; copy the whole game folder, because the language files
 stand beside it.
-The service runs as the account "amberline", which must be able to read both folders: chmod -R a+rX,go-w <folder>
+The 2011 launcher is optional: add --launcher <its folder on this server> to install or settings to share it with players. Later runs of
+settings keep that folder while it is there.
+The service runs as the account "amberline", which must be able to read these folders: chmod -R a+rX,go-w <folder>
 
 Moving a Windows server here: stop it, copy its data folder to /opt/amberline-132/data, then install. The accounts, and the certificate that
 the players' invite links pin (data/remote/host.pfx), come with it. To bring newer data over later: systemctl stop amberline-132, replace
-/opt/amberline-132/data, run "settings" with the same --game, --air, --host and --ip as install, then systemctl start amberline-132.
+/opt/amberline-132/data, run "settings" with the same --game, --air, --host, --ip and --launcher as install, then systemctl start amberline-132.
 Players whose invite link names another address than --host need a new link, unless that address leads to this server too.
 
 Open TCP 8491 and one UDP port for each game at a time from 5319 (4 games: 5319-5322; install says which), on the server and at the
