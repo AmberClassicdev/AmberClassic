@@ -43,3 +43,15 @@ UpdateSelfBuffStatsBuildingBlocks = {
     { Function = BBIncStat, Params = { Stat = IncPercentCooldownMod, TargetVar = "Owner", DeltaVar = "Reduction", Delta = 0 } },
   } },
 }
+-- Grasping Roots holds Zyra herself in place, the shipped Root for 0.3 s, given with the CastSpellAns: 0 to 1 ms after it in the 120 casts of
+-- the two spectator replays (73f62efa, aaa4bb8d, 1.0.0.152), and 0 to 0.25 s after it, never after the first vine, in the 1.0.0.150 replay
+-- f71e8496 (58 casts, a player's stream, whose arrival times spread). She walks again 0.34 s after the start of the cast at the earliest, while
+-- the vines still grow. (Until 24 December 2026 the spell's SelfExecute gave it, at the end of the cast, which held her 0.27 s too long.)
+CharOnSpellCastBuildingBlocks = {
+  { Function = BBGetCastInfo, Params = { DestVar = "SpellName", Info = GetSpellName } },
+  { Function = BBIf, Params = { Src1Var = "SpellName", Value2 = "ZyraGraspingRoots", CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "Root", BuffAddType = BUFF_REPLACE_EXISTING,
+        StacksExclusive = true, BuffType = BUFF_Snare, MaxStack = 1, NumberOfStacks = 1, Duration = 0.3, BuffVarsTable = "NextBuffVars",
+        TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false } },
+  } },
+}

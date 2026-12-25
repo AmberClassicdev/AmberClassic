@@ -231,6 +231,9 @@ internal sealed class BbSpellHost : IBbHost
     internal BbTable Point(Position2 position, double height = 0.0) =>
         BbTable.Point(position.X, Spells.Movement.Navigation.HeightAt(position) + height, position.Z);
 
+    /// <summary>The ground's height at a point.</summary>
+    internal double HeightOf(Position2 position) => Spells.Movement.Navigation.HeightAt(position);
+
     /// <summary>
     /// Batch 713: how far above the terrain a position operand stands: a point's y over the ground at its x and z, a unit's
     /// <see cref="Entity.Height"/>. The script positions are the server's 3D points (the stock <c>BBGetUnitPosition</c> stores the unit's position
