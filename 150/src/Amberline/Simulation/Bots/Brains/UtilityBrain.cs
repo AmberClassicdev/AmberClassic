@@ -3578,6 +3578,11 @@ public sealed partial class UtilityBrain : IBrain
                 if (crows) return true;
                 continue;
             }
+            if (Monsoon(o, s, slot, acts) is bool blew)
+            {
+                if (blew) return true;
+                continue;
+            }
             if (Ultimate150(o, s, slot, focusTarget, monster, chaser, escaping, acts) is bool ulted)
             {
                 if (ulted) return true;
