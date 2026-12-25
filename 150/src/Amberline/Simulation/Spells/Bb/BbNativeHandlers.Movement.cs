@@ -107,6 +107,11 @@ internal sealed partial class BbNativeHandlers
         var ideal = Sum(call, "IdealDistance");
         var requested = distance <= 1e-9 ? origin : new Position2(origin.X + dx / distance * travel, origin.Z + dz / distance * travel);
         var (type, postpone, face) = MoveOptions(call);
+        // NOT RETAIL parameter, for the scripts written for 1.0.0.150 (Lunge): a point MoveBackBy short of the target that is a wall or a building
+        // is given up for the target's own point, instead of the last floor on the dasher's side. The speed keeps the time of the short travel.
+        if (call.Value("Riot150TargetWhenBlocked") is true && type == BbQueryMode.FURTHEST_WITHIN_RANGE && travel > 0.0 && travel < distance &&
+            !_host.Spells.Movement.IsLandingFloor(requested, unit))
+            requested = target;
         var gravity = Sum(call, "Gravity");
         // A summoned unit of the caster's own side (a Dark Sphere under Scatter the Weak) keeps its ray: the body-fitted placement is for a body
         // pulled onto a point, and it sent the sphere up to 11 degrees off its path when that point had no room. Riot's 13 pushed spheres
@@ -114,7 +119,9 @@ internal sealed partial class BbNativeHandlers
         var ownPush = unit.UnitType is UnitType.Minion or UnitType.Monster && _host.HasFrame && _host.Frame.Caster is { } caster &&
                       !ReferenceEquals(caster, unit) && caster.Team == unit.Team;
         _host.Moves.Start(unit, requested, IdealSpeed(Sum(call, "Speed"), travel, ideal, gravity), gravity, type, postpone, face,
-            fitBody: !(ideal > 0.0 && targetValue is not Entity) && !ownPush, sizedTravel: ideal > 0.0 && travel > 0.0 ? travel : 0.0);
+            fitBody: !(ideal > 0.0 && targetValue is not Entity) && !ownPush, sizedTravel: ideal > 0.0 && travel > 0.0 ? travel : 0.0,
+            // NOT RETAIL parameter (Bladesurge): the seconds of travel the dash's packet starts ahead (VisionPackets.Dash, pathLead).
+            pathLead: call.Value("Riot150PathLead") is double lead ? lead : 0.0);
     }
 
     /// <summary>

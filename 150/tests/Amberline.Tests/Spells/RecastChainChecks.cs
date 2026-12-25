@@ -141,9 +141,8 @@ public static class RecastChainChecks
     /// Batch 720 (owner decision, 8 November 2026): the reset after a kill is <c>IreliaGatotsu</c>'s first <c>BuffOnUpdateActions</c>, which
     /// runs on Irelia's next 0.25 s pass (0 to 0.25 s after the kill), not one interval after the add (batch 717: kill + 0.25 and up to a
     /// step, at every phase). Nine kills, each started one step later than the last, walk across her line. Reconstruction (batch 718: no
-    /// source gives the phase). 1.0.0.150 (Riot 150/151 replays, cadence 6077f86): a buff's first update is its holder's first pass in a step
-    /// after the add, so a pass on the kill's own step (already run when the landing kills) leaves the reset to the next one: 1 to 8 steps
-    /// (0.03 to 0.27 s, Riot's 0 to 0.26 s).
+    /// source gives the phase). 1.0.0.150 (nine Riot 150-152 replays, 190 kills): the reset comes 0 to 0.25 s after the hit, in the hit's own
+    /// frame for 17 of them, so a pass on the kill's own step resets the slot in that step: 0 to 7 steps.
     /// </summary>
     [Check("spells-live-irelia-bladesurge-reset-lands-on-her-next-pass-at-every-phase")]
     public static void BladesurgeResetLandsOnHerNextPass()
@@ -186,14 +185,52 @@ public static class RecastChainChecks
                 Advance();
                 if (hero.SpellCooldowns[0] == 0.0) reset = step;
             }
-            TestAssert.Equal(passes.First(at => at > killed), reset ?? -1,
-                $"kill {kill} at step {killed}: the slot resets on her first pass after the kill (passes " +
+            TestAssert.Equal(passes.First(at => at >= killed), reset ?? -1,
+                $"kill {kill} at step {killed}: the slot resets on her first pass at or after the kill (passes " +
                 $"{string.Join(" ", passes.Where(at => at >= killed - 8 && at <= killed + 16))})");
             offsets.Add(reset!.Value - killed);
         }
-        TestAssert.True(offsets.Min() >= 1 && offsets.Max() <= 8 && offsets.Distinct().Count() >= 4,
-            $"from the kill to the reset: 1 to 8 steps by the phase: {string.Join(" ", offsets)}");
+        TestAssert.True(offsets.Min() == 0 && offsets.Max() <= 7 && offsets.Distinct().Count() >= 4,
+            $"from the kill to the reset: 0 to 7 steps by the phase: {string.Join(" ", offsets)}");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count,
             "no script failed: " + string.Join(" | ", match.Module.ScriptFailures.Select(failure => failure.Message)));
+    }
+
+    /// <summary>
+    /// 1.0.0.150 (nine Riot 150-152 replays, 493 of 511 dashes): Bladesurge's 0x61 keeps Irelia's place as the start of the move and begins its
+    /// path 0.05 s into it; a move of 0.05 s or less has its end as its only point. The points are on the 2-unit grid.
+    /// </summary>
+    [Check("spells-live-irelia-bladesurge-path-starts-a-twentieth-of-a-second-into-the-dash")]
+    public static void BladesurgePathLead()
+    {
+        foreach (var (gap, points) in new[] { (550.0, 2), (30.0, 1) })
+        {
+            using var match = new Match("Irelia");
+            var hero = match.Hero;
+            match.Learn(1);
+            match.Advance(0.2);
+            hero.Position = new Position2(7000, 7000);
+            match.Foe.Position = new Position2(7000 + gap, 7000);
+            match.Ally.Position = new Position2(5000, 5000);
+            match.Advance(Step);
+            var wire = OwnSeat(match);
+            for (var step = 0; step < 30 && !match.Runtime.Session.Participants[0].View.Visible.Contains(match.Foe.NetId); step++) match.Advance(Step);
+            var origin = hero.Position;
+            var from = wire.Packets.Count;
+            TestAssert.True(CastsDuringDashChecks.WireCast(match, 0, match.Foe.Position, match.Foe), "Bladesurge is accepted");
+            var move = hero.ForcedMove!;
+            var packet = wire.Packets.Skip(from).Select(item => item.Packet).First(item => Dash(item, hero.NetId));
+            var bytes = Patch150Wire.ToClient(packet.Channel, packet.Plaintext.Span, new Patch150Units())!;
+            // [0x61][u32][sync i32][count i16][points << 1][net id][speed][gravity][start x][start z] ... the points after the 0x21 bytes.
+            TestAssert.Equal((byte)0x61, bytes[0], "the dash packet");
+            TestAssert.Equal(points, bytes[11] >> 1, $"the points of a dash of {gap} units");
+            TestAssert.Near(origin.X, BinaryPrimitives.ReadSingleLittleEndian(bytes.AsSpan(24)), 0.01, "the move starts at her place");
+            if (points == 1) continue;
+            // Two points: one flag byte, the first point as two shorts, then the end's x as a short (more than 256 units away).
+            const int first = 11 + 5 + 0x21 + 1;
+            TestAssert.Equal(0, bytes[first - 1] & 1, "the end's x is a short");
+            var left = 2.0 * (BinaryPrimitives.ReadInt16LittleEndian(bytes.AsSpan(first + 4)) - BinaryPrimitives.ReadInt16LittleEndian(bytes.AsSpan(first)));
+            TestAssert.Near(move.Destination.X - origin.X - 0.05 * move.Speed, left, 4.0, "the path starts 0.05 s into the dash");
+        }
     }
 }
