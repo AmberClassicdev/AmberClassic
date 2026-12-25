@@ -43,6 +43,9 @@ A kept game also holds `choices`: every forty seconds of the match, what each te
 rules would take (`Would`, -1 for staying in the lanes), what was taken (`Chosen`), whether it was drawn (`Drawn`) and with which chances (`Probs`, staying
 first). `Lots` is the share drawn (`learn.json`; never in a match with players), `Advice` the file of what was learned from them (`judge/README.md`).
 
+`linux/` is the same for a Linux computer (made for Bazzite, also a server without a screen) as one file to run: `paquet.sh` builds it, `robots.py` plays the
+series of `file.txt` and then learns round after round (`judge/cycle.py`), in the background, from a menu.
+
 `loop.ps1` plays a list of series unattended on a Windows machine, in one folder; its header says how.
 
 ## Tuning

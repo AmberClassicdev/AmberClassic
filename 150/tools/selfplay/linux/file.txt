@@ -1,0 +1,5 @@
+# nom | commande | sans fin. Jouées dans l'ordre ; une ligne finie n'est pas rejouée.
+baron-ordre | simulate --mode rift --a fairboss --b fair --pairs 64 --series 10 --bot-tuning {dossier}/reglages/boss.json --keep {dossier}/parties
+prudent-contre-gen5 | simulate --mode rift --a prudent --b gen5 --pairs 64 --series 11 --bot-tuning {dossier}/reglages/duels2.json --keep {dossier}/parties
+choix-reglages | python {dossier}/robots.py choose
+apprentissage | python {dossier}/judge/cycle.py run {dossier}/boucle --one --profile {dossier}/boucle/bots-choisis.json --since 2 --free 10 --tool {outil} --jobs {jobs} | sans fin

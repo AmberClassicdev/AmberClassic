@@ -1,0 +1,32 @@
+PARTIES DE ROBOTS SUR BAZZITE : MODE D'EMPLOI
+
+Installer
+1. Télécharge parties-robots-bazzite.run avec le navigateur.
+2. Ouvre un terminal et colle cette ligne :
+   bash "$(xdg-user-dir DOWNLOAD)/parties-robots-bazzite.run"
+Tout va dans le dossier « parties-robots » de ton dossier personnel, plus une entrée dans le menu des applications. Rien n'est installé dans le système.
+Il faut 13 Go libres : le programme en prend environ 1 et s'arrête seul s'il en reste moins de 10.
+
+Se servir du programme
+Ouvre « Parties de robots » dans le menu des applications, tape un numéro, puis Entrée.
+1  Démarre, ou reprend là où c'était.
+2  Arrête. À faire avant de jouer. Les parties finies sont gardées, celles en cours sont rejouées.
+3  Prépare un fichier avec les résultats et les parties, à glisser dans la discussion du projet. Rien ne part tout seul.
+4  Change le nombre de parties en même temps.
+5  Ferme la fenêtre. Les parties continuent.
+
+À savoir
+- Fermer la session, passer en mode Jeu (session Steam) ou éteindre le PC arrête les parties. Elles ne repartent pas toutes seules : choisis 1.
+- Le programme demande au PC de ne pas se mettre en veille. Pas encore essayé sur Bazzite : la première fois, vérifie après une heure que ça tourne toujours. Sinon, mets la veille sur « jamais » dans les réglages d’énergie.
+- Fais un envoi (3) de temps en temps : c'est la seule copie de l'apprentissage ailleurs que sur ce PC.
+
+Ce qui est joué, dans l'ordre
+1. 128 parties : les robots avec la correction Dragon et Baron contre les mêmes sans.
+2. 128 parties : le candidat à la Gen 6 (version prudente de la Gen 5) contre la Gen 5.
+3. L'apprentissage, à partir de la Gen 5, tour après tour et sans fin.
+
+Supprimer
+Arrête les parties, puis supprime le dossier « parties-robots » et le fichier .local/share/applications/parties-robots.desktop.
+
+Sur un serveur Linux sans écran
+bash parties-robots-bazzite.run /chemin/parties-robots   puis   bash /chemin/parties-robots/robots.sh start (ou stop, status, jobs 6, send)
