@@ -651,9 +651,13 @@ public sealed class MainWindow : Window
     {
         if (zip is null) { _sent.Text = "Aucun nouveau résultat à envoyer."; return; }
         _sent.Text = $"Fichier prêt ({Math.Ceiling(new FileInfo(zip).Length / 1048576.0):0} Mo) : {zip}\nGlisse-le dans la page du projet. Rien ne part tout seul.";
-        var opener = OperatingSystem.IsWindows() ? "explorer.exe" : "xdg-open";
-        Process.Start(new ProcessStartInfo(opener) { ArgumentList = { OperatingSystem.IsWindows() ? $"/select,{zip}" : Path.GetDirectoryName(zip)! } });
-        if (_set.Page.StartsWith("https://")) Process.Start(new ProcessStartInfo(_set.Page) { UseShellExecute = true });
+        // On Linux the package has opened the folder itself; a computer without a file manager or a browser still has the path above.
+        try
+        {
+            if (OperatingSystem.IsWindows()) Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { $"/select,{zip}" } });
+            if (_set.Page.StartsWith("https://")) Process.Start(new ProcessStartInfo(_set.Page) { UseShellExecute = true });
+        }
+        catch (System.ComponentModel.Win32Exception) { }
     }
 
     // ---- Watching ----
