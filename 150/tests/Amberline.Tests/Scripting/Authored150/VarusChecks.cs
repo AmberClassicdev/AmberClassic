@@ -532,4 +532,82 @@ public static partial class ChampionLiveRegressionChecks
             TestAssert.Equal("run2", RunClip150(varus), $"skin {skin}: the fast run after a death");
         }
     }
+
+    // A key only tapped ends the charge between two passes of VarusRunSpeed (0.25 s apart), which then never saw it: he kept Spell1_Walk for good.
+    [Check("scripting.authored150-varus-run-clip-comes-back-however-the-charge-ends")]
+    public static void VarusRunAfterEveryCharge()
+    {
+        var stuck = new List<string>();
+        foreach (var speed in new[] { 0.0, 400.0 })
+        {
+            using var match = new Match("Varus", Team.Order, enemyChampion: "Annie");
+            var varus = match.Hero(0);
+            match.Hero(1).Position = new Position2(varus.Position.X + 3000.0, varus.Position.Z);
+            match.Runtime.Tick(0.6);
+            RunAt150(match, varus, speed);
+            var clip = RunClip150(varus);
+            TestAssert.Equal(speed > 0.0 ? "run2" : "run", clip, "before the charges");
+            var aim = new Position2(varus.Position.X + 900.0, varus.Position.Z);
+
+            void Charge(string how, int stepsBefore, int stepsHeld, Action? end)
+            {
+                for (var step = 0; step < stepsBefore; step++) match.Runtime.Tick(1.0 / 30.0);
+                varus.SpellCooldowns[0] = 0.0;
+                varus.Mana = varus.MaxMana;
+                varus.Health = varus.MaxHealth;
+                TestAssert.True(Cast150(match, varus, 0, aim), how + ": Piercing Arrow is drawn");
+                for (var step = 0; step < stepsHeld; step++) match.Runtime.Tick(1.0 / 30.0);
+                if (end is null) match.Runtime.Tick(5.5);
+                else end();
+                for (var step = 0; step < 45; step++) match.Runtime.Tick(1.0 / 30.0);
+                TestAssert.False(HasBuff150(varus, "VarusQ"), how + ": the charge is over");
+                if (RunClip150(varus) != clip) stuck.Add($"speed {varus.Speed:0}, {how}: {RunClip150(varus)}");
+                RunAt150(match, varus, 0.0); // another speed and back: one stuck clip does not spoil the next charge
+                RunAt150(match, varus, 440.0);
+                RunAt150(match, varus, speed);
+            }
+
+            void Control(BuffType type)
+            {
+                match.Runtime.Buffs.AddBuff(varus, "ProbeControl", type, 0.5, match.Hero(1).NetId, new BuffPayload());
+            }
+
+            // Every place of the press on the 0.25 s grid, for keys held 0 to 0.3 s.
+            for (var before = 0; before < 8; before++)
+                foreach (var held in new[] { 0, 4, 9 })
+                    Charge($"released after {held} steps, pressed {before} steps later", before, held, () => Charge150(match, 0, 0, aim, released: true));
+            for (var before = 0; before < 8; before++)
+                foreach (var held in new[] { 3 })
+                {
+                    Charge($"stunned after {held} steps, pressed {before} steps later", before, held, () => Control(BuffType.Stun));
+                    Charge($"silenced after {held} steps, pressed {before} steps later", before, held, () => Control(BuffType.Silence));
+                }
+            Charge("held to the end", 0, 0, null);
+        }
+        TestAssert.True(stuck.Count == 0, "the run stayed the charge's: " + string.Join("; ", stuck));
+    }
+
+    // The same when he dies with the bow drawn.
+    [Check("scripting.authored150-varus-run-clip-comes-back-after-a-death-in-the-charge")]
+    public static void VarusRunAfterADeathInTheCharge()
+    {
+        foreach (var held in new[] { 1, 4 })
+            for (var before = 0; before < 8; before++)
+            {
+                using var match = new Match("Varus", Team.Order, enemyChampion: "Annie");
+                var varus = match.Hero(0);
+                match.Hero(1).Position = new Position2(varus.Position.X + 300.0, varus.Position.Z);
+                match.Runtime.Tick(0.6);
+                for (var step = 0; step < before; step++) match.Runtime.Tick(1.0 / 30.0);
+                TestAssert.True(Cast150(match, varus, 0, new Position2(varus.Position.X + 900.0, varus.Position.Z)), "Piercing Arrow is drawn");
+                for (var step = 0; step < held; step++) match.Runtime.Tick(1.0 / 30.0);
+                match.Runtime.Combat.Kill(varus, match.Hero(1).NetId);
+                if (varus.RespawnAt <= 0.0) match.Runtime.Combat.ScheduleRespawn(varus);
+                TestAssert.False(varus.Alive, "Varus is dead");
+                for (var t = 0; t < 90 && !varus.Alive; t++) match.Runtime.Tick(1.0);
+                TestAssert.True(varus.Alive, "Varus is back alive");
+                match.Runtime.Tick(0.6);
+                TestAssert.Equal("run", RunClip150(varus), $"killed {held} steps into the charge, pressed {before} steps later");
+            }
+    }
 }

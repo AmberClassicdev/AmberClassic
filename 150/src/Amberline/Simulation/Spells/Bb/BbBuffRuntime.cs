@@ -1334,7 +1334,11 @@ internal sealed class BbBuffRuntime
                 // 1.0.0.150 (Riot replays: Urgot's UrgotSwapMissile added in its holder's pass updates first on the next one, Tristana's
                 // Explosive Shot and Fizz's and Zilean's countdowns 0 to 0.24 s after the add, Talon's bleed ~0.2 s after the hit): the first
                 // run is the holder's first pass in a later step than the add, never the pass of the add's own step.
-                instance.ActionsNextAt = _host.Spells.CurrentTime + 1e-6;
+                // A buff the landing of a dash adds (BuffOnMoveSuccess) is there before the pass of its step, which updates it: Riot ends the dash
+                // first. Bladesurge's kill check (IreliaGatotsu, nine 1.0.0.150-152 replays, 190 kills): the reset comes 0 to 0.25 s after the
+                // hit, in the hit's own frame for 17 of them, and never a whole pass (0.26 s) after it.
+                var landing = _host.HasFrame && _host.Frame.Hook == "BuffOnMoveSuccess";
+                instance.ActionsNextAt = _host.Spells.CurrentTime + (landing ? 0.0 : 1e-6);
                 instance.ActionsFirstLinePending = true;
                 // Whether the hook schedules its own BBExecutePeriodically. Without a TickRate it runs on the holder's pass like a bare
                 // hook (Riot 150 replays, see OnTick); with one it takes its first run at the buff's first update (batch 937).
