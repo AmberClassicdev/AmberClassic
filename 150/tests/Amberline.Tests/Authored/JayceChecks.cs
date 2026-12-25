@@ -135,6 +135,29 @@ public static class JayceChecks
         }
     }
 
+    [Check("authored150.jayce-to-the-skies-hits-everything-around-the-point-he-leapt-at")]
+    public static void ToTheSkiesArea()
+    {
+        // Riot's replays of 1.0.0.146 to 152: 275 around the point where the target stood at the cast, not around Jayce, who stops short of it. A
+        // player's report of 25 December 2026: the hammer Q "only damages the target you select".
+        foreach (var (x, z, hit) in new[] { (7500.0, 7000.0 + 100, true), (7500.0 + 200, 7000.0, true), (7500.0, 7000.0 - 260, true), (7500.0 - 260, 7000.0, true),
+                     (7500.0 + 300, 7000.0, false), (7500.0 - 400, 7000.0, false) })
+        {
+            using var match = Arena();
+            match.Foe.Position = new Position2(7500, 7000);
+            match.FarFoe.Position = new Position2(x, z);
+            match.FarFoe.Armor = 0.0;
+            TestAssert.True(match.Cast(0, match.Foe), "To the Skies casts");
+            match.Advance(0.7);
+            var who = $"an enemy at {x - 7500},{z - 7000} from the target";
+            TestAssert.Equal(1, HitsOn(match, "Foe").Count, who + ": the target is hit once");
+            var hits = HitsOn(match, "FarFoe");
+            TestAssert.Equal(hit ? 1 : 0, hits.Count, who);
+            if (hit) TestAssert.Near(Effect("JayceToTheSkies", 1, 1), hits[0].Raw, 0.05, who + ": Effect1 physical damage");
+            TestAssert.Equal(hit, Buff(match.FarFoe, "JayceSlow") is not null, who + ": slow");
+        }
+    }
+
     [Check("authored150.jayce-lightning-field-deals-its-total-over-the-duration")]
     public static void LightningField()
     {
@@ -169,6 +192,45 @@ public static class JayceChecks
         TestAssert.True(match.Cast(0, at: new Position2(8500, 7000)), "Shock Blast casts");
         match.Advance(1.5);
         TestAssert.Near(Effect("JayceShockBlast", 2, 1), HitsOn(match, "Foe").Single().Dealt, 0.05, "Effect2 physical damage, no bonus AD");
+    }
+
+    [Check("authored150.jayce-shock-blast-gives-sight-where-it-explodes")]
+    public static void ShockBlastSight()
+    {
+        // Riot's replays of 1.0.0.146 to 152: 160 for 1 s at the explosion, 250 for 1.25 s through the gate.
+        foreach (var (gate, onFoe) in new[] { (false, false), (false, true), (true, false), (true, true) })
+        {
+            using var match = Arena();
+            ToCannon(match);
+            match.Advance(0.5);
+            match.Refill();
+            match.Foe.Position = onFoe ? new Position2(7900, 7000) : new Position2(3000, 3000);
+            match.FarFoe.Position = new Position2(3000, 3000);
+            if (gate) TestAssert.True(match.Cast(2, at: new Position2(7400, 7000)), "the gate goes up ahead of him");
+            match.Advance(0.3);
+            var old = match.Runtime.World.TimedVisionBubbles.Select(bubble => bubble.BubbleId).ToHashSet();
+            List<TimedVisionBubble> New() => match.Runtime.World.TimedVisionBubbles.Where(bubble => !old.Contains(bubble.BubbleId)).ToList();
+            TestAssert.True(match.Cast(0, at: new Position2(8500, 7000)), "Shock Blast casts");
+            var waited = 0.0;
+            for (; waited < 2.0 && New().Count == 0; waited += Step) match.Advance(Step);
+            var who = $"gate {gate}, on an enemy {onFoe}";
+            var sight = New().Single();
+            TestAssert.Equal(match.Hero.Team, sight.Team, who + ": Jayce's team");
+            TestAssert.Near(gate ? 250.0 : 160.0, sight.Radius, 0.01, who + ": radius");
+            TestAssert.Near(onFoe ? 7900.0 : gate ? 8600.0 : 8050.0, sight.Position.X, 2.0, who + ": at the explosion");
+            TestAssert.True(!sight.RevealStealth, who + ": no stealth reveal");
+            // An enemy 1600 out is past Jayce's own sight: only the explosion shows him.
+            if (gate && !onFoe)
+            {
+                match.FarFoe.Position = new Position2(8600, 7200);
+                TestAssert.True(match.Runtime.Spells.CanSeeTarget(match.Hero, match.FarFoe), "seen in the light of the explosion");
+            }
+            var life = 0.0;
+            for (; life < 3.0 && New().Count > 0; life += Step) match.Advance(Step);
+            TestAssert.Near(gate ? 1.25 : 1.0, life, 0.07, who + ": duration");
+            if (gate && !onFoe) TestAssert.True(!match.Runtime.Spells.CanSeeTarget(match.Hero, match.FarFoe), "and hidden again after it");
+            TestAssert.Equal(0, match.Module.ScriptFailures.Count, who + ": no script failure");
+        }
     }
 
     [Check("authored150.jayce-hyper-charge-lowers-attack-damage-for-its-shots")]
