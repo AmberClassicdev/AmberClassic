@@ -11,7 +11,7 @@ namespace PartiesRobots;
 public sealed class Update
 {
     /// <summary>The number of this build of the software: raised by one for every publication of it.</summary>
-    public const int Build = 4;
+    public const int Build = 5;
     private const long ManifestLimit = 64 * 1024, PackageLimit = 1L << 30;
     private static readonly string System_ = OperatingSystem.IsWindows() ? "windows" : "linux";
     private static string Exe(string name) => OperatingSystem.IsWindows() ? name + ".exe" : name;
@@ -28,7 +28,7 @@ public sealed class Update
         using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("cle-publique.pem");
         var pem = stream is null ? "" : new StreamReader(stream).ReadToEnd();
         _key = pem.Contains("BEGIN PUBLIC KEY", StringComparison.Ordinal) ? pem : null;
-        Said = _key is null ? "Mises à jour automatiques : pas encore activées." : "";
+        Said = _address.Length == 0 ? "Mise à jour : par un nouveau fichier d'installation." : _key is null ? "Mises à jour automatiques : pas encore activées." : "";
     }
 
     private static JsonObject State(string folder)

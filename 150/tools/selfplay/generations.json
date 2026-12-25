@@ -6,7 +6,9 @@
     "gen1": 1,
     "first": 2,
     "aim": 3,
-    "noaim": 4
+    "noaim": 4,
+    "fair": 0,
+    "gen5": 5
   },
   "generations": [
     {
@@ -165,6 +167,23 @@
         "robots6",
         "bcdf95ed"
       ]
+    },
+    {
+      "numero": 5,
+      "change": "La première apprise : les anciens robots, sans triche, avec les décisions d'équipe tirées de 150 parties jouées entre eux.",
+      "constructions": [],
+      "niveaux": {
+        "difficile": {
+          "base": "hard",
+          "FairEyes": true,
+          "DodgeReaction": 0.2,
+          "Advice": "{dossier}/boucle/gen-5.json"
+        }
+      }
     }
-  ]
+  ],
+  "essais": {
+    "fairboss": "Dragon et Baron corrigés",
+    "prudent": "Candidat à la Gen 6 (prudent)"
+  }
 }

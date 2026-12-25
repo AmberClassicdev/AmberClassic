@@ -1,0 +1,137 @@
+// The Linux package (tools/selfplay/linux): its series and its learning are played by robots.py, the game is installed and started by jeu.py.
+// The window reads their files and calls them; both work without it.
+using System.Diagnostics;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace PartiesRobots;
+
+public static class Package
+{
+    /// <summary>Whether a work folder is the Linux package's.</summary>
+    public static bool At(string work) => File.Exists(Path.Combine(work, "robots.py"));
+
+    public static ProcessStartInfo Script(string work, string name, params string[] words)
+    {
+        var start = new ProcessStartInfo("bash") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, WorkingDirectory = work };
+        start.ArgumentList.Add(Path.Combine(work, name));
+        foreach (var word in words) start.ArgumentList.Add(word);
+        return start;
+    }
+
+    /// <summary>What one of robots.py's commands answers, in its own words.</summary>
+    public static async Task<string> Ask(string work, params string[] words)
+    {
+        using var process = Process.Start(Script(work, "robots.sh", words))!;
+        process.StandardInput.Close();
+        var (said, wrong) = (process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
+        await process.WaitForExitAsync();
+        if (process.ExitCode != 0) throw new InvalidOperationException($"{(await wrong).Trim().Split('\n').Last()} {(await said).Trim()}".Trim());
+        return (await said).Trim();
+    }
+
+    /// <summary>Games at once in the background; 0: chosen from the machine.</summary>
+    public static int Jobs(string work)
+    {
+        try { return JsonNode.Parse(File.ReadAllText(Path.Combine(work, "reglages.json")))!["jobs"]!.GetValue<int>(); }
+        catch (Exception e) when (e is IOException or JsonException or InvalidOperationException or NullReferenceException or FormatException) { return 0; }
+    }
+}
+
+public sealed record Round(int Number, int Games, bool Kept, string Name);
+
+/// <summary>Where the learning stands (judge/cycle.py's state.json and its games).</summary>
+public sealed record Learning(string Best, string Advice, int Round, int Games, IReadOnlyList<Round> Past)
+{
+    public int Total => Games + Past.Sum(r => r.Games);
+
+    public static Learning? Read(string work)
+    {
+        try
+        {
+            var folder = Path.Combine(work, "boucle");
+            var state = JsonNode.Parse(File.ReadAllText(Path.Combine(folder, "state.json")))!;
+            var round = state["round"]!.GetValue<int>();
+            var games = Path.Combine(folder, $"round-{round:000}", "games");
+            return new Learning(state["name"]!.GetValue<string>(), Path.Combine(folder, Path.GetFileName(state["best"]!.GetValue<string>())), round,
+                Directory.Exists(games) ? Directory.EnumerateFiles(games, "*.json.gz").Count() : 0,
+                state["history"]!.AsArray().Select(h => new Round(h!["round"]!.GetValue<int>(), h["games"]!.GetValue<int>(), h["kept"]!.GetValue<bool>(), h["name"]!.GetValue<string>())).ToList());
+        }
+        // Written again while it is read, or not there: nothing is shown this time.
+        catch (Exception e) when (e is IOException or JsonException or InvalidOperationException or NullReferenceException or FormatException) { return null; }
+    }
+}
+
+/// <summary>The game client on Linux (jeu.py): whether it is there, and its installation.</summary>
+public sealed class GameKit(string work)
+{
+    /// <summary>Where jeu.py puts it; "{jeu}" in reglages.json.</summary>
+    public static string Folder =>
+        Path.Combine(Environment.GetEnvironmentVariable("XDG_DATA_HOME") is { Length: > 0 } data ? data : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share"), "parties-robots-jeu");
+
+    private Process? _process;
+    private bool _stopped;
+    public bool Known { get; private set; }
+    public bool Ready { get; private set; }
+    /// <summary>The 150 player of this machine has the game: it is copied, not downloaded.</summary>
+    public bool FromPlayer { get; private set; }
+    /// <summary>The AIR client whose pictures can be shown: the kit's own, else that player's.</summary>
+    public string Air { get; private set; } = "";
+    public bool Installing => _process is { HasExited: false };
+    public int Percent { get; private set; }
+    public string Step { get; private set; } = "";
+    public string Failed { get; private set; } = "";
+
+    public async Task Look()
+    {
+        using var process = Process.Start(Package.Script(work, "jeu.sh", "etat"))!;
+        var said = await process.StandardOutput.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        if (JsonNode.Parse(said) is not { } state) return;
+        (Ready, FromPlayer, Air, Known) = (state["pret"]!.GetValue<bool>(), state["joueur"]!.GetValue<bool>(), state["air"]!.GetValue<string>(), true);
+    }
+
+    public void Install()
+    {
+        if (Installing) return;
+        (Percent, Step, Failed, _stopped) = (0, "L'installation commence.", "", false);
+        _process = new Process { StartInfo = Package.Script(work, "jeu.sh", "installer") };
+        _process.OutputDataReceived += (_, e) =>
+        {
+            if (e.Data is not { Length: > 0 } line) return;
+            if (line.StartsWith("ERREUR ", StringComparison.Ordinal)) Failed = line[7..];
+            else if (line.Split(' ', 2) is [var number, var words] && int.TryParse(number, out var percent)) (Percent, Step) = (percent, words);
+        };
+        _process.ErrorDataReceived += (_, e) => { if (e.Data is { Length: > 0 } line) Failed = line; };
+        _process.Start();
+        _process.BeginOutputReadLine();
+        _process.BeginErrorReadLine();
+    }
+
+    /// <summary>True once, when the installation has ended.</summary>
+    public bool Ended()
+    {
+        if (_process is not { HasExited: true } done) return false;
+        done.WaitForExit();
+        if (done.ExitCode != 0 && Failed.Length == 0 && !_stopped) Failed = $"l'installation s'est arrêtée (code {done.ExitCode})";
+        if (done.ExitCode == 0 || _stopped) Failed = "";
+        _process = null;
+        return true;
+    }
+
+    /// <summary>What was downloaded is kept: installing again goes on from there.</summary>
+    public void Stop()
+    {
+        if (!Installing) return;
+        _stopped = true;
+        _process!.Kill(true);
+        Close();
+    }
+
+    /// <summary>Ends the game and what Proton started for it; ending the tool leaves them running.</summary>
+    public void Close()
+    {
+        using var process = Process.Start(Package.Script(work, "jeu.sh", "fermer"))!;
+        process.WaitForExit(15000);
+    }
+}

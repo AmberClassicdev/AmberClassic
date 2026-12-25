@@ -1,0 +1,23 @@
+{
+  "outil": "../outil/Amberline.Tools",
+  "environnement": {
+    "GAME_DATA_ROOT": "../jeu/projects/lol_game_client/releases/0.0.0.51",
+    "AMBERLINE_EXEHOST": "../exehost/exehost",
+    "AMBERLINE_AUTHORED_SCRIPTS": "../scripts"
+  },
+  "dossier_travail": "..",
+  "place_libre_min_go": 10,
+  "mise_a_jour": "",
+  "regarder": {
+    "outil": "../regarder/Amberline.Tools",
+    "client": "{jeu}/client/game",
+    "environnement": { "AMBERLINE_WATCH_LAUNCHER": "../jeu.sh" }
+  },
+  "versions": [
+    {
+      "nom": "Candidat à la Gen 6 (prudent)", "profil": "hard", "cartes": ["rift"],
+      "changements": { "FairEyes": true, "DodgeReaction": 0.2, "Finishes": true, "SmallParty": true, "Advice": "{dossier}/reglages/prudent.json" }
+    },
+    { "nom": "Anciens robots (difficile, sans triche)", "profil": "hard", "cartes": ["rift"], "changements": { "FairEyes": true, "DodgeReaction": 0.2 } }
+  ]
+}

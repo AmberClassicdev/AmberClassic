@@ -1,32 +1,40 @@
-PARTIES DE ROBOTS SUR BAZZITE : MODE D'EMPLOI
+PARTIES DE ROBOTS SUR BAZZITE : MODE D'EMPLOI (version 2, avec la fenêtre)
 
-Installer
+Installer, ou mettre à jour la version 1
 1. Télécharge parties-robots-bazzite.run avec le navigateur.
 2. Ouvre un terminal et colle cette ligne :
    bash "$(xdg-user-dir DOWNLOAD)/parties-robots-bazzite.run"
 Tout va dans le dossier « parties-robots » de ton dossier personnel, plus une entrée dans le menu des applications. Rien n'est installé dans le système.
-Il faut 13 Go libres : le programme en prend environ 1 et s'arrête seul s'il en reste moins de 10.
+Par-dessus une version déjà installée, les parties, les résultats, l'apprentissage et le réglage du nombre de parties sont gardés. Des parties qui tournaient sont arrêtées, puis reprises.
+Il faut 13 Go libres : le programme en prend moins de 1, puis les parties s'ajoutent (20 Go au plus). Il s'arrête seul s'il reste moins de 10 Go sur le disque.
 
-Se servir du programme
-Ouvre « Parties de robots » dans le menu des applications, tape un numéro, puis Entrée.
-1  Démarre, ou reprend là où c'était.
-2  Arrête. À faire avant de jouer. Les parties finies sont gardées, celles en cours sont rejouées.
-3  Prépare un fichier avec les résultats et les parties, à glisser dans la discussion du projet. Rien ne part tout seul.
-4  Change le nombre de parties en même temps.
-5  Ferme la fenêtre. Les parties continuent.
+Se servir du logiciel
+Ouvre « Parties de robots » dans le menu des applications. Les onglets sont ceux de la version Windows.
+- Accueil : Reprendre (ou démarrer) et Arrêter les parties de fond, la série en cours, l'apprentissage, le nombre de parties en même temps.
+- Regarder : une partie de robots dans le jeu. La première fois, « Installer le jeu ».
+- Nouvelle série : deux versions des robots l'une contre l'autre. Celle-là s'arrête si tu fermes le logiciel ; « Reprendre ta série » la continue.
+- Résultats : les scores, et « Préparer l'envoi des résultats », qui fait un fichier à glisser dans la discussion du projet. Rien ne part tout seul.
+Arrête les parties avant de jouer. Celles qui sont finies sont gardées, celles en cours sont rejouées.
+
+Regarder une partie : installer le jeu
+Le jeu est un programme Windows : il tourne avec Proton. S'il est déjà sur ce PC avec le joueur 150, il en est copié. Sinon il est téléchargé (environ 4 Go avec Proton). Il faut 20 Go libres au départ. Tout va dans .local/share/parties-robots-jeu.
+Si l'installation est coupée, relance-la : elle reprend.
 
 À savoir
-- Fermer la session, passer en mode Jeu (session Steam) ou éteindre le PC arrête les parties. Elles ne repartent pas toutes seules : choisis 1.
-- Le programme demande au PC de ne pas se mettre en veille. Pas encore essayé sur Bazzite : la première fois, vérifie après une heure que ça tourne toujours. Sinon, mets la veille sur « jamais » dans les réglages d’énergie.
-- Fais un envoi (3) de temps en temps : c'est la seule copie de l'apprentissage ailleurs que sur ce PC.
+- Fermer la session, passer en mode Jeu (session Steam) ou éteindre le PC arrête les parties. Elles ne repartent pas toutes seules : clique sur Reprendre.
+- Le logiciel demande au PC de ne pas se mettre en veille. Pas encore essayé sur Bazzite : la première fois, vérifie après une heure que ça tourne toujours. Sinon, mets la veille sur « jamais » dans les réglages d'énergie.
+- Fais un envoi de temps en temps : c'est la seule copie de l'apprentissage ailleurs que sur ce PC.
+- Pas de mise à jour automatique : une nouvelle version est un nouveau fichier à lancer de la même façon.
+- Si la fenêtre ne s'ouvre pas, le même programme marche dans un terminal : bash ~/parties-robots/robots.sh
+  Ce que la fenêtre a dit avant de se fermer est dans parties-robots/fenetre/sortie.txt.
 
-Ce qui est joué, dans l'ordre
+Ce qui est joué en fond, dans l'ordre
 1. 128 parties : les robots avec la correction Dragon et Baron contre les mêmes sans.
 2. 128 parties : le candidat à la Gen 6 (version prudente de la Gen 5) contre la Gen 5.
 3. L'apprentissage, à partir de la Gen 5, tour après tour et sans fin.
 
 Supprimer
-Arrête les parties, puis supprime le dossier « parties-robots » et le fichier .local/share/applications/parties-robots.desktop.
+Arrête les parties, ferme le logiciel, puis supprime les dossiers « parties-robots » et .local/share/parties-robots-jeu, et le fichier .local/share/applications/parties-robots.desktop.
 
 Sur un serveur Linux sans écran
 bash parties-robots-bazzite.run /chemin/parties-robots   puis   bash /chemin/parties-robots/robots.sh start (ou stop, status, jobs 6, send)

@@ -184,8 +184,15 @@ public static class Champions
     /// <summary>The pictures of the client beside the game folder that reglages.json names; without them the names alone are shown.</summary>
     public static void Find(Settings set)
     {
-        if (set.WatchClient.Length == 0) return;
-        var assets = System.IO.Path.GetFullPath(System.IO.Path.Combine(set.Resolve(set.WatchClient), "..", "air", "assets"));
+        if (set.WatchClient.Length > 0) Find(System.IO.Path.GetFullPath(System.IO.Path.Combine(set.Resolve(set.WatchClient), "..", "air")));
+    }
+
+    /// <summary>The same from an AIR client; what was looked for before and not found is looked for again.</summary>
+    public static void Find(string air)
+    {
+        var assets = System.IO.Path.Combine(air, "assets");
+        Files.Clear();
+        Loaded.Clear();
         _layout = System.IO.Path.Combine(assets, "storeImages", "layout");
         var folder = System.IO.Path.Combine(assets, "images", "champions");
         if (!Directory.Exists(folder)) return;

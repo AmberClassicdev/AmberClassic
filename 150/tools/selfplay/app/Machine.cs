@@ -46,10 +46,24 @@ public sealed class Machine
         return before is { } b && total > b.Total ? 100.0 * (1.0 - (idle - b.Idle) / (total - b.Total)) : null;
     }
 
-    /// <summary>On Windows; on SteamOS lancer.sh holds the machine awake. Nothing is changed in the system's settings.</summary>
+    private static System.Diagnostics.Process? _awake;
+
+    /// <summary>Nothing is changed in the system's settings. On Linux systemd-inhibit asks for it, and ends with this program, however it ends.</summary>
     public static void KeepAwake(bool on)
     {
-        if (OperatingSystem.IsWindows()) SetThreadExecutionState(on ? 0x80000001 : 0x80000000);
+        if (OperatingSystem.IsWindows()) { SetThreadExecutionState(on ? 0x80000001 : 0x80000000); return; }
+        if (_awake is { HasExited: false } old) old.Kill(true);
+        _awake = null;
+        if (!on) return;
+        try
+        {
+            _awake = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("systemd-inhibit")
+            {
+                ArgumentList = { "--what=idle:sleep", "--who=Parties de robots", "--why=Parties en cours", "tail", $"--pid={Environment.ProcessId}", "-f", "/dev/null" },
+                UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
+            });
+        }
+        catch (System.ComponentModel.Win32Exception) { }   // a system without it: the machine follows its own settings
     }
 
     /// <summary>A game takes under 1 GB; 4 GB are left to the system and a quarter of the threads (2 at least).</summary>

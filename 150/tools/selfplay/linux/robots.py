@@ -3,7 +3,8 @@
 Bots against bots on a Linux computer (made for Bazzite, also a server without a screen): plays the series of file.txt one after another, then learns
 round after round. The words on screen are French: they are for the owner.
 
-    robots.sh                 the menu
+    fenetre.sh                the window (app/), which calls the commands below
+    robots.sh                 the same in a terminal
     robots.sh start | stop    in the background; stopping keeps the finished games, starting goes on where it was
     robots.sh status          what is being played and the scores
     robots.sh jobs <n>        games at once (0: chosen from the machine)
@@ -417,7 +418,7 @@ def send():
     path, count = at('envois', f'robots-{time.strftime("%Y-%m-%d_%H-%M")}.zip'), 0
     hidden = [(HERE, '<dossier>'), (os.path.expanduser('~'), '<maison>')]
     with zipfile.ZipFile(path + '.tmp', 'w', zipfile.ZIP_DEFLATED) as out:
-        for top in ('resultats', 'boucle', 'parties', 'reglages'):
+        for top in ('resultats', 'boucle', 'parties', 'reglages', os.path.join('fenetre', 'parties')):
             for folder, _, names in os.walk(at(top)):
                 for name in sorted(names):
                     file = os.path.join(folder, name)
@@ -459,6 +460,11 @@ def check():
         told('déplacements du jeu (programme 32 bits)', True)
     except OSError as error:
         told('déplacements du jeu (programme 32 bits)', False, str(error))
+    try:
+        said = subprocess.run([at('fenetre', 'PartiesRobots'), '--verifier'], capture_output=True, text=True, timeout=60, env={**os.environ, 'DOTNET_SYSTEM_GLOBALIZATION_INVARIANT': '1'})
+        told('fenêtre du logiciel', said.returncode == 0, (said.stderr or said.stdout)[-300:])
+    except (OSError, subprocess.TimeoutExpired) as error:
+        told('fenêtre du logiciel', False, str(error))
     told('données du jeu', os.path.exists(at('jeu', 'projects', 'lol_game_client', 'releases', '0.0.0.51', 'League of Legends.exe')))
     free = shutil.disk_usage(HERE).free / 2 ** 30
     told(f'place sur le disque ({free:.0f} Go libres)', free > settings()['libre_min_go'], f'il en faut plus de {settings()["libre_min_go"]}')

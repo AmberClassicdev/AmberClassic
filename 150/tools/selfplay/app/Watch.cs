@@ -65,7 +65,7 @@ public sealed class Watch
     /// <summary>Null when a match can be watched here, else why not.</summary>
     public static string? Problem(Settings set)
     {
-        if (!OperatingSystem.IsWindows()) return "Regarder une partie n'est pas encore disponible sur cette console : il faudrait faire tourner le client du jeu avec Proton, ce qui n'a pas été essayé.";
+        if (!OperatingSystem.IsWindows() && !Package.At(set.Work)) return "Regarder une partie n'est pas encore disponible sur cette console.";
         var updated = Update.Robots(set.Folder) > 0;
         if (!updated && set.WatchTool.Length == 0 || set.WatchClient.Length == 0) return "Le mode spectateur n'est pas encore réglé sur ce PC (section « regarder » de reglages.json).";
         if (!updated && !File.Exists(set.Resolve(set.WatchTool))) return $"Outil introuvable : {set.Resolve(set.WatchTool)}";
@@ -120,6 +120,7 @@ public sealed class Watch
         }
         foreach (var (name, value) in set.Environment.Concat(robots > 0 ? [] : set.WatchEnvironment)) start.Environment[name] = set.Resolve(value);
         foreach (var (name, value) in own) start.Environment[name] = value;
+        if (Screen.Length > 0) start.Environment["AMBERLINE_ECRAN"] = Screen;
         lock (_said) { _said.Clear(); (_folder, _generation) = again is null ? (folder, generations.Package) : ("", again.Generation); Match = null; (Step, Opened, Minutes, Computed) = ("La partie se prépare.", false, 0, again is not null); }
         _process = new Process { StartInfo = start };
         void Hear(string? line)
@@ -134,10 +135,17 @@ public sealed class Watch
         _process.BeginErrorReadLine();
     }
 
+    /// <summary>The screen's size, "1920x1080", for the game's first start on Linux.</summary>
+    public string Screen = "";
+    /// <summary>What ends the game on Linux, where Proton's programs are not the tool's own children.</summary>
+    public GameKit? Kit;
+
     /// <summary>Stops the computing, and the game if it was opened.</summary>
     public void Stop()
     {
-        if (Running) _process!.Kill(true);
+        if (!Running) return;
+        _process!.Kill(true);
+        if (Opened) Kit?.Close();
     }
 }
 

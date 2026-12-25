@@ -20,6 +20,9 @@ public sealed class MainWindow : Window
     private readonly Settings _set = null!;
     private readonly Machine _machine = new();
     private readonly Watch _watch = new();
+    /// <summary>The Linux package's own parts; null elsewhere.</summary>
+    private readonly GameKit? _kit;
+    private DateTime _learnedAt;
     private readonly Update _updates = null!;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(3) }, _updateTimer = new() { Interval = TimeSpan.FromHours(3) };
     private readonly Dictionary<string, Journal> _journals = new();
@@ -42,9 +45,13 @@ public sealed class MainWindow : Window
     // Home
     private readonly TextBlock _state = Ui.Text("", Brushes.White, 22, true), _stateNote = Ui.Text();
     private readonly Image _splash = new() { Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Right };
-    private readonly Button _stop, _resume, _new;
+    private readonly Button _stop, _resume, _resumeOwn, _new;
     private readonly StackPanel _now = new() { Spacing = 8 }, _versus = new() { Spacing = 16 }, _lastWatched = new() { Spacing = 10 };
-    private readonly Border _nowBox, _versusBox;
+    private readonly Border _nowBox, _versusBox, _learnBox, _jobsBox;
+    private readonly StackPanel _learn = new() { Spacing = 6 };
+    private readonly NumericUpDown _loopJobs = Number(0, Environment.ProcessorCount, 0, "0");
+    private readonly Image _back = new() { Stretch = Stretch.Fill, Opacity = 0.7 };
+    private readonly TextBlock _watchNote = Ui.Text("Deux équipes de robots s'affrontent dans le jeu, tu regardes.", Ui.Soft);
     // Watch
     private readonly ComboBox _watchMap = new(), _watchA = new(), _watchB = new(), _oldA = new(), _oldB = new();
     private readonly string?[] _picks = new string?[10];
@@ -52,7 +59,9 @@ public sealed class MainWindow : Window
     private readonly TextBlock _version = Ui.Text("", Ui.Soft, 13), _watchProblem = Ui.Text(), _step = Ui.Text("", Brushes.White, 16, true), _changeA = Ui.Text("", Ui.Soft, 13), _changeB = Ui.Text("", Ui.Soft, 13);
     private readonly Button _watchStart, _homeRandom;
     private readonly StackPanel _preparing = new() { Spacing = 12 }, _past = new() { Spacing = 20 };
-    private readonly Border _choices, _progress;
+    private readonly Border _choices, _progress, _kitBox;
+    private readonly Button _homeChoose, _homeInstall;
+    private readonly StackPanel _kitState = new() { Spacing = 10 };
     // New series
     private readonly ComboBox _map = new(), _a = new(), _b = new();
     private readonly RadioButton _byTime = new() { Content = "Pendant un temps donné", IsChecked = true, GroupName = "length" }, _byCount = new() { Content = "Un nombre de parties", GroupName = "length" };
@@ -78,11 +87,14 @@ public sealed class MainWindow : Window
         Background = Ui.Back;
         _stop = Ui.Press("Arrêter", () => Try(StopAny));
         _resume = Ui.Press("Reprendre", () => Try(ResumeAny), true);
+        _resumeOwn = Ui.Press("Reprendre ta série", () => Try(() => { if (Session.Unfinished(_set) is { } old) Run(old); }));
         _new = Ui.Press("Lancer une série", () => Open(2));
         _homeRandom = Ui.Press("Partie au hasard", () => Try(RandomWatch), true);
         _watchStart = Ui.Press("Regarder la partie", () => Try(StartWatch), true);
         _start = Ui.Press("Lancer la série", () => Try(() => Run(null)), true);
-        _nowBox = _versusBox = _choices = _progress = new Border();
+        _homeChoose = Ui.Press("Choisir", () => Open(1));
+        _homeInstall = Ui.Press("Installer le jeu", () => Open(1), true);
+        _nowBox = _versusBox = _choices = _progress = _kitBox = _learnBox = _jobsBox = new Border();
         try
         {
             _set = Settings.Load(folder);
@@ -95,23 +107,30 @@ public sealed class MainWindow : Window
             return;
         }
         Champions.Find(_set);
+        if (Package.At(_set.Work)) _watch.Kit = _kit = new GameKit(_set.Work);
 
         foreach (var box in new[] { _map, _watchMap }) { box.ItemsSource = Maps.Select(m => m.Label).ToList(); box.SelectedIndex = 0; }
         _jobs.Value = Machine.DefaultJobs(_set.Jobs);
-        foreach (var box in new[] { _watchA, _watchB }) { box.ItemsSource = new[] { "Difficile", "Normal", "Facile" }; box.SelectedIndex = 0; }
 
         _nowBox = Ui.Box(Ui.Heading("Série en cours"), _now);
         _versusBox = Ui.Box(Ui.Heading("Comparaison des générations"), _versus);
         _choices = Ui.Box(Ui.Heading("Choisir la partie"), Ui.Halves(Field("Carte", _watchMap), Ui.Text("Une case vide est tirée au hasard. Clique dessus pour choisir un champion.", Ui.Soft, 13), 2, 3),
             Ui.Halves(Team("Équipe bleue", Ui.Blue, _oldA, _watchA, _blue, _changeA), Team("Équipe violette", Ui.Purple, _oldB, _watchB, _purple, _changeB)),
             _version, Ui.Row(_watchStart, Ui.Press("Vider les cases", () => { Array.Clear(_picks); Slots(); })), _watchProblem);
+        _learnBox = Ui.Box(Ui.Heading("Apprentissage"), _learn);
+        _jobsBox = Ui.Box(Ui.Heading("Parties en même temps"), Ui.Row(_loopJobs, Ui.Press("Appliquer", () => _ = SetJobs())),
+            Ui.Text($"Pour les séries prévues et l'apprentissage. 0 : choisi selon le PC ({Machine.DefaultJobs(0)} ici). Moins il y en a, moins le PC est chargé.", Ui.Soft, 13));
+        _learnBox.IsVisible = _jobsBox.IsVisible = _kit is not null;
+        if (_kit is not null) _loopJobs.Value = Package.Jobs(_set.Work);
+        _kitBox = Ui.Box(Ui.Heading("Installer le jeu"), _kitState);
+        _kitBox.IsVisible = false;
         _progress = Ui.Box(_step, _preparing);
         _progress.BorderBrush = Ui.Title;
 
-        Page("Accueil", Hero(), Ui.Halves(Ui.Column(14, _nowBox, _versusBox),
-            Ui.Column(14, Ui.Box(Ui.Heading("Regarder une partie"), Ui.Text("Deux équipes de robots s'affrontent dans le jeu, tu regardes.", Ui.Soft), Ui.Row(_homeRandom, Ui.Press("Choisir", () => Open(1)))),
-                Ui.Box(Ui.Heading("Dernière partie regardée"), _lastWatched)), 3, 2));
-        Page("Regarder", _progress, _choices, Ui.Box(Ui.Heading("Parties déjà regardées"), _past));
+        Page("Accueil", Hero(), Ui.Halves(Ui.Column(14, _nowBox, _learnBox, _versusBox),
+            Ui.Column(14, Ui.Box(Ui.Heading("Regarder une partie"), _watchNote, Ui.Row(_homeRandom, _homeChoose, _homeInstall)),
+                Ui.Box(Ui.Heading("Dernière partie regardée"), _lastWatched), _jobsBox), 3, 2));
+        Page("Regarder", _kitBox, _progress, _choices, Ui.Box(Ui.Heading("Parties déjà regardées"), _past));
         Page("Nouvelle série", Ui.Box(Ui.Heading("Faire jouer deux versions l'une contre l'autre"),
                 Ui.Text("Chaque tirage est joué deux fois, les côtés échangés, pour qu'aucune version n'ait l'avantage du côté ou des champions.", Ui.Soft),
                 Field("Carte", _map), Ui.Halves(Field("Première version", _a), Field("Adversaire", _b))),
@@ -132,6 +151,7 @@ public sealed class MainWindow : Window
         var top = new Border { BorderBrush = Ui.Edge, BorderThickness = new Thickness(0, 0, 0, 1), Background = Ui.Panel, Padding = new Thickness(20, 10, 20, 0), Child = new DockPanel { Children = { name, bar } } };
         var foot = new DockPanel { Children = { Ui.Press("Chercher une mise à jour", () => _ = LookForUpdate()), _load, _update } };
         var look = (Button)foot.Children[0];
+        look.IsVisible = _set.UpdateAddress.Length > 0;
         (look.Padding, look.MinHeight, look.FontSize) = (new Thickness(10, 3), 26, 12);
         DockPanel.SetDock(look, Dock.Right);
         _load.Margin = new Thickness(0, 0, 24, 0);
@@ -143,11 +163,12 @@ public sealed class MainWindow : Window
         _notice.Child = new DockPanel { Children = { hide, _said } };
         _notice.Margin = new Thickness(20, 12, 20, 0);
         DockPanel.SetDock(_notice, Dock.Top);
+        _back.Source = Champions.Backdrop();
         Content = new Panel
         {
             Children =
             {
-                new Image { Source = Champions.Backdrop(), Stretch = Stretch.Fill, Opacity = 0.7 },
+                _back,
                 new DockPanel { Children = { top, bottom, _notice, _page } },
             },
         };
@@ -157,6 +178,11 @@ public sealed class MainWindow : Window
         foreach (var box in new[] { _oldA, _oldB }) box.SelectionChanged += (_, _) => Changes();
         LoadGenerations();
         Slots();
+        if (_kit is not null) Opened += (_, _) =>
+        {
+            if ((Screens.Primary ?? Screens.All.FirstOrDefault()) is { } screen) _watch.Screen = $"{screen.Bounds.Width}x{screen.Bounds.Height}";
+            _ = LookForGame();
+        };
         _timer.Tick += (_, _) => Try(Tick);
         Closing += (_, e) =>
         {
@@ -167,6 +193,8 @@ public sealed class MainWindow : Window
                 if (_session is not null) Finish("", false);
                 _watch.Stop();
             }
+            _kit?.Stop();
+            Machine.KeepAwake(false);
             _lock?.Dispose();
         };
         _updates = new Update(_set);
@@ -226,7 +254,7 @@ public sealed class MainWindow : Window
 
     private Control Hero()
     {
-        var words = Ui.Column(8, _state, _stateNote, Ui.Row(_stop, _resume, _new));
+        var words = Ui.Column(8, _state, _stateNote, Ui.Row(_stop, _resume, _resumeOwn, _new));
         words.Margin = new Thickness(20, 18);
         words.MaxWidth = 620;
         words.HorizontalAlignment = HorizontalAlignment.Left;
@@ -246,35 +274,50 @@ public sealed class MainWindow : Window
     /// <summary>The robots at hand, read again when an update has brought others.</summary>
     private void LoadGenerations()
     {
-        if (_robots == Update.Robots(_set.Folder)) return;
-        _robots = Update.Robots(_set.Folder);
+        // The learning of this machine may have found one more.
+        var learned = _kit is null ? default : File.GetLastWriteTime(Path.Combine(_set.Work, "boucle", "state.json"));
+        if (_robots == Update.Robots(_set.Folder) && learned == _learnedAt) return;
+        if (_robots >= 0 && _robots == Update.Robots(_set.Folder) && Generations.Of(_set, _robots).All.Count == _generations.All.Count) { _learnedAt = learned; return; }
+        (_robots, _learnedAt) = (Update.Robots(_set.Folder), learned);
         _generations = Generations.Of(_set, _robots);
         // The versions of reglages.json that hold settings of their own come after the generations.
         _versions = [.. _generations.Versions, .. _set.Versions.Where(v => v.Changes is not null)];
         var names = _versions.Select(v => v.Name).ToList();
         _a.ItemsSource = names;
         _b.ItemsSource = names.ToList();
-        (_a.SelectedIndex, _b.SelectedIndex) = (0, Math.Min(3, names.Count - 1));
+        // The newest against the hardest of the one before it.
+        var newest = _generations.Playable[0].Name + " (";
+        (_a.SelectedIndex, _b.SelectedIndex) = (0, Math.Max(0, names.FindIndex(n => !n.StartsWith(newest, StringComparison.Ordinal))));
         foreach (var box in new[] { _oldA, _oldB }) { box.ItemsSource = _generations.Playable.Select(g => g.Name).ToList(); box.SelectedIndex = 0; }
         _list.Children.Clear();
         foreach (var g in _generations.All.Where(g => g.Change.Length > 0).OrderByDescending(g => g.Number))
-            _list.Children.Add(Ui.Column(2, Ui.Text(g.Name + (g.Number == _generations.Package ? " (celle des nouvelles parties)" : ""), Brushes.White, 14, true), Ui.Text(g.Change, Ui.Soft, 13)));
+            _list.Children.Add(Ui.Column(2, Ui.Text(g.Name + (g.Number == _generations.Package && _generations.Playable[0] == g ? " (celle des nouvelles parties)" : ""), Brushes.White, 14, true), Ui.Text(g.Change, Ui.Soft, 13)));
         ((Control)_list.Parent!.Parent!).IsVisible = _list.Children.Count > 0;
         Changes();
     }
 
     private Generation Chosen(ComboBox box) => _generations.Playable[Math.Max(0, box.SelectedIndex)];
 
+    /// <summary>The generation a team plays: outside the Rift there is only the package's own.</summary>
+    private Generation Team(ComboBox box) => Maps[_watchMap.SelectedIndex].Mode == "rift" ? Chosen(box) : _generations.Own;
+
     private void Changes()
     {
         var rift = Maps[_watchMap.SelectedIndex].Mode == "rift";
+        foreach (var (box, level) in new[] { (_oldA, _watchA), (_oldB, _watchB) })
+        {
+            var names = _generations.LevelsOf(Team(box)).Select(i => char.ToUpperInvariant(Generations.LevelNames[i][0]) + Generations.LevelNames[i][1..]).ToList();
+            if (level.ItemsSource is List<string> shown && shown.SequenceEqual(names)) continue;
+            level.ItemsSource = names;
+            level.SelectedIndex = 0;
+        }
         (_changeA.Text, _changeB.Text) = (rift ? Chosen(_oldA).Change : "", rift ? Chosen(_oldB).Change : "");
         (_changeA.IsVisible, _changeB.IsVisible) = (_changeA.Text.Length > 0, _changeB.Text.Length > 0);
         (_changeA.MinHeight, _changeB.MinHeight) = (36, 36);
     }
 
     private string Profile(ComboBox generation, ComboBox level) =>
-        _generations.Profile(Maps[_watchMap.SelectedIndex].Mode == "rift" ? Chosen(generation) : _generations.Playable[0], level.SelectedIndex);
+        _generations.Profile(Team(generation), _generations.LevelsOf(Team(generation))[Math.Max(0, level.SelectedIndex)]);
 
     /// <summary>The places of both teams; a click opens the champions.</summary>
     private void Slots()
@@ -282,7 +325,7 @@ public sealed class MainWindow : Window
         var side = Maps[_watchMap.SelectedIndex].Side;
         // The generations differ on the Rift only: elsewhere there is one kind of robots.
         _oldA.IsEnabled = _oldB.IsEnabled = Maps[_watchMap.SelectedIndex].Mode == "rift";
-        if (!_oldA.IsEnabled) _oldA.SelectedIndex = _oldB.SelectedIndex = 0;
+        if (!_oldA.IsEnabled) _oldA.SelectedIndex = _oldB.SelectedIndex = Math.Max(0, _generations.Playable.IndexOf(_generations.Own));
         Changes();
         foreach (var (panel, team, colour) in new[] { (_blue, 0, Ui.Blue), (_purple, 1, Ui.Purple) })
         {
@@ -431,6 +474,7 @@ public sealed class MainWindow : Window
         _state.Foreground = stuck is not null ? Ui.Bad : Brushes.White;
         var paused = Loop.Exists(_set.Work);
         _stateNote.Text = _session is { } live ? Pace(live)
+            : stuck is { } quiet && _kit is not null ? $"Rien de nouveau depuis {quiet:HH:mm}. Arrête puis reprends : les parties finies sont gardées."
             : stuck is { } since ? $"Rien de nouveau depuis {since:HH:mm}. Si une fenêtre « Parties de robots » est ouverte, clique sur sa barre de titre et appuie sur Échap. Sinon, arrête puis reprends."
             : waiting ? "Le PC attend une nouvelle série dans la file. Fermer ce logiciel ne change rien."
             : running ? LoopPace(loop) + " Fermer ce logiciel ne les arrête pas."
@@ -438,10 +482,13 @@ public sealed class MainWindow : Window
             : unfinished is not null ? "Ta dernière série n'est pas finie. « Reprendre » la continue." : "Lance une série pour comparer deux versions des robots, ou regarde une partie.";
         _stop.IsVisible = _session is not null || running;
         _resume.IsVisible = !_stop.IsVisible && (paused || unfinished is not null);
-        _resume.IsEnabled = (DateTime.Now - _resumeAsked).TotalSeconds > 30 && (!paused || Loop.Command(_set.Work, Loop.ResumeName) is not null);
+        _resume.IsEnabled = (DateTime.Now - _resumeAsked).TotalSeconds > 30 && (!paused || _kit is not null || Loop.Command(_set.Work, Loop.ResumeName) is not null);
+        // Where the PC has a loop, "Reprendre" is the loop's.
+        _resumeOwn.IsVisible = _resume.IsVisible && paused && unfinished is not null;
         _new.IsVisible = !_stop.IsVisible;
         _nowBox.IsVisible = playing is not null;
         if (playing is not null) Cards(_now, [playing], "");
+        ShowLearning(running);
         // The series being played is shown just above.
         var versus = own.Concat(loop).Where(s => s.AgainstOld && s.Score.Played > 0 && !s.Playing).Take(3).ToList();
         _versusBox.IsVisible = versus.Count > 0 || playing is not { AgainstOld: true };
@@ -456,7 +503,9 @@ public sealed class MainWindow : Window
         // Watch
         var problem = Watch.Problem(_set);
         _watchProblem.Text = problem ?? "";
-        _watchProblem.IsVisible = problem is not null;
+        // What is missing on Linux is said by the box that installs it.
+        _watchProblem.IsVisible = problem is not null && _kit is null;
+        if (_kit is not null && !_kit.Ready) problem ??= "";
         _watchStart.IsEnabled = _homeRandom.IsEnabled = problem is null && !_watch.Running;
         var past = Watch.Past(_set);
         var key = $"{_watch.Running}|{string.Join('|', past.Select(p => p.Folder))}";
@@ -467,6 +516,7 @@ public sealed class MainWindow : Window
         Canvas.SetRight(_splash, 0);
         Canvas.SetTop(_splash, -20);
         ShowWatch();
+        ShowKit();
     }
 
     private readonly Dictionary<int, Generations> _packages = new();
@@ -504,7 +554,7 @@ public sealed class MainWindow : Window
     /// <summary>Games per hour, measured since the window was opened or the games were taken up again.</summary>
     private string LoopPace(List<Series> loop)
     {
-        var total = loop.Sum(s => s.Score.Played);
+        var total = loop.Sum(s => s.Score.Played) + (_kit is null ? 0 : Learning.Read(_set.Work)?.Total ?? 0);
         if (_loopPace is null || total < _loopPace.Value.Games) _loopPace = (DateTime.Now, total);
         var (at, games) = _loopPace.Value;
         return total > games && (DateTime.Now - at).TotalMinutes >= 5 ? $"Environ {(total - games) / (DateTime.Now - at).TotalHours:0} parties par heure." : "La vitesse s'affiche après 5 minutes.";
@@ -559,7 +609,8 @@ public sealed class MainWindow : Window
 
     private void StopAny()
     {
-        if (_session is not null) { Finish("Série arrêtée. Les parties finies sont gardées : « Reprendre » la continue.", false); return; }
+        if (_session is not null) { Finish("Série arrêtée. Les parties finies sont gardées : « " + (Loop.Exists(_set.Work) ? "Reprendre ta série" : "Reprendre") + " » la continue.", false); return; }
+        if (_kit is not null) { Say("Arrêt demandé : les parties s'arrêtent dans quelques secondes. Celles qui sont finies sont gardées."); _ = Asked("stop"); return; }
         // The stop file is what the loop watches: it ends its games within seconds. The same as the work folder's own double-click file.
         File.WriteAllText(Path.Combine(_set.Work, "stop"), "");
         Say("Arrêt demandé : les parties s'arrêtent dans quelques secondes. Celles qui sont finies sont gardées.");
@@ -569,6 +620,14 @@ public sealed class MainWindow : Window
     {
         if (!Loop.Exists(_set.Work)) { if (Session.Unfinished(_set) is { } old) Run(old); return; }
         if (LoopRunning) throw new InvalidOperationException("Les parties tournent déjà.");
+        if (_kit is not null)
+        {
+            _resumeAsked = DateTime.Now;
+            Say("Reprise demandée : les parties repartent dans quelques secondes.");
+            _ = Asked("start");
+            Refresh();
+            return;
+        }
         var command = Loop.Command(_set.Work, Loop.ResumeName) ?? throw new InvalidOperationException($"Le fichier « {Loop.ResumeName} » est introuvable.");
         Process.Start(new ProcessStartInfo(command) { UseShellExecute = true, WorkingDirectory = _set.Work, WindowStyle = ProcessWindowStyle.Hidden });
         _resumeAsked = DateTime.Now;
@@ -578,7 +637,18 @@ public sealed class MainWindow : Window
 
     private void Send()
     {
-        var zip = Files.SendZip(_set);
+        if (_kit is null) { Sent(Files.SendZip(_set)); return; }
+        // The package makes one zip of everything: the series, the learning, the kept games and this program's own series.
+        _sent.Text = "Préparation du fichier...";
+        _ = Task.Run(async () =>
+        {
+            try { var path = (await Package.Ask(_set.Work, "send")).Split('\n').Last(); Dispatcher.UIThread.Post(() => Try(() => Sent(path))); }
+            catch (Exception e) { Dispatcher.UIThread.Post(() => _sent.Text = "Le fichier n'a pas pu être préparé : " + e.Message); }
+        });
+    }
+
+    private void Sent(string? zip)
+    {
         if (zip is null) { _sent.Text = "Aucun nouveau résultat à envoyer."; return; }
         _sent.Text = $"Fichier prêt ({Math.Ceiling(new FileInfo(zip).Length / 1048576.0):0} Mo) : {zip}\nGlisse-le dans la page du projet. Rien ne part tout seul.";
         var opener = OperatingSystem.IsWindows() ? "explorer.exe" : "xdg-open";
@@ -607,7 +677,91 @@ public sealed class MainWindow : Window
         Watching(() => _watch.Start(_set, map.Mode, Profile(_oldA, _watchA), Profile(_oldB, _watchB), roster, null, _generations));
     }
 
-    private void RandomWatch() => Watching(() => _watch.Start(_set, Maps[Random.Shared.Next(Maps.Length)].Mode, _generations.Profile(_generations.Playable[0], 0), _generations.Profile(_generations.Playable[0], 0), null, null, _generations));
+    private void RandomWatch()
+    {
+        var mode = Maps[Random.Shared.Next(Maps.Length)].Mode;
+        var profile = _generations.Profile(mode == "rift" ? _generations.Playable[0] : _generations.Own, 0);
+        Watching(() => _watch.Start(_set, mode, profile, profile, null, null, _generations));
+    }
+
+    // ---- The game on Linux ----
+
+    private async Task LookForGame()
+    {
+        try { await _kit!.Look(); }
+        catch (Exception e) { Say("Erreur : " + e.Message, true); return; }
+        if (_kit.Air.Length > 0)
+        {
+            // Its pictures were not there when the window was drawn.
+            Champions.Find(_kit.Air);
+            _back.Source = Champions.Backdrop();
+            _splash.Source = null;
+            _shown.Clear();
+            Slots();
+        }
+        Try(Refresh);
+    }
+
+    private void ShowKit()
+    {
+        if (_kit is null) return;
+        if (_kit.Ended()) _ = LookForGame();
+        var missing = _kit.Known && !_kit.Ready;
+        _kitBox.IsVisible = missing;
+        _homeInstall.IsVisible = missing;
+        _homeRandom.IsVisible = _homeChoose.IsVisible = !missing;
+        _watchNote.Text = !missing ? "Deux équipes de robots s'affrontent dans le jeu, tu regardes." : _kit.Installing ? $"Le jeu s'installe : {_kit.Percent} %."
+            : "Il faut d'abord installer le jeu, une seule fois.";
+        if (missing) Fill(_kitState, $"{_kit.Installing}|{_kit.Percent}|{_kit.Step}|{_kit.Failed}|{_kit.FromPlayer}", () =>
+        {
+            if (_kit.Installing)
+                return [new ProgressBar { Minimum = 0, Maximum = 100, Value = _kit.Percent, Height = 6 }, Ui.Text(_kit.Step), Ui.Text("Tu peux continuer à te servir du logiciel. Si tu le fermes, l'installation s'arrête et reprendra où elle en était.", Ui.Soft, 13),
+                    Ui.Row(Ui.Press("Arrêter l'installation", () => Try(() => { _kit.Stop(); Refresh(); })))];
+            var parts = new List<Control>
+            {
+                Ui.Text("Pour regarder une partie, ce PC a besoin du jeu (patch 1.0.0.150) et de Proton, qui le fait tourner sous Linux."),
+                Ui.Text((_kit.FromPlayer ? "Le jeu est repris du joueur 150 installé sur ce PC, sans rien y changer. Proton télécharge encore 1 Go au plus." : "Téléchargement : environ 4 Go. Une fois installé : environ 8 Go.") + " Il faut 20 Go libres au départ.", Ui.Soft, 13),
+            };
+            if (_kit.Failed.Length > 0) parts.Add(Ui.Text("L'installation s'est arrêtée : " + _kit.Failed, Ui.Bad));
+            parts.Add(Ui.Row(Ui.Press(_kit.Failed.Length > 0 ? "Réessayer" : "Installer le jeu", () => Try(() => { _kit.Install(); Refresh(); }), true)));
+            return parts;
+        });
+    }
+
+    // ---- What the Linux package plays in the background ----
+
+    /// <summary>Its answer comes after some seconds: the window goes on meanwhile.</summary>
+    private async Task Asked(params string[] words)
+    {
+        try { Say(await Package.Ask(_set.Work, words)); }
+        catch (Exception e) { Say(e.Message, true); }
+        Try(Refresh);
+    }
+
+    private async Task SetJobs()
+    {
+        await Asked("jobs", $"{(int)(_loopJobs.Value ?? 0)}");
+    }
+
+    private void ShowLearning(bool running)
+    {
+        if (_kit is null) return;
+        var learned = Learning.Read(_set.Work);
+        if (learned is null) return;
+        var now = running && Loop.Program(_set.Work) == "apprentissage";
+        var before = Loop.Queue(_set.Work).Any(q => !q.Done);
+        Fill(_learn, $"{now}|{before}|{running}|{learned.Best}|{learned.Round}|{learned.Games}|{learned.Past.Count}", () =>
+        {
+            var parts = new List<Control>
+            {
+                Ui.Text($"Tour {learned.Round}, {(now ? "en cours" : before ? "après les séries prévues" : "en pause")}", Brushes.White, 15, true),
+                Ui.Text($"Meilleurs robots pour l'instant : {learned.Best}." + (learned.Games > 0 ? $" {learned.Games} parties jouées pour apprendre dans ce tour." : "")),
+            };
+            parts.AddRange(learned.Past.Reverse().Take(5).Select(r => (Control)Ui.Text($"Tour {r.Number} : {r.Games} parties, {(r.Kept ? $"{r.Name} gardée" : "pas de nouvelle génération")}.", Ui.Soft, 13)));
+            parts.Add(Ui.Text("À chaque tour, les robots jouent, apprennent de leurs parties, puis affrontent les meilleurs. Ils ne deviennent une nouvelle génération que s'ils gagnent.", Ui.Soft, 13));
+            return parts;
+        });
+    }
 
     private void ShowWatch()
     {
