@@ -143,6 +143,70 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.True(had == 3 || Charges() == had + 1, "the recharge gives a seed: " + Charges());
     }
 
+    [Check("scripting.authored150-zyra-plants-lose-health-as-on-riots-server")]
+    public static void ZyraPlantHealth150()
+    {
+        // Riot's replays (5 games of 1.0.0.150-152, 287 plants of 6 health): a tower's shot kills a plant, a champion's attack takes 2, a minion's
+        // or a monster's 1, a single target spell 4, an area spell 1.5, an on-hit effect or a periodic tick 0.5, and a smaller hit is not raised.
+        using var match = new Match("Zyra", Team.Order, enemyChampion: "Annie");
+        var zyra = match.Hero(0);
+        var annie = match.Hero(1);
+        annie.Position = new Position2(1000.0, 13000.0);
+        var minion = match.Runtime.Waves!.SpawnFixture(Team.Chaos, MinionType.Melee, 0, "C", 0, 0);
+        minion.Position = annie.Position;
+        var turret = match.Runtime.World.Entities.Values.First(e => e.Kind == EntityKind.Turret && e.Team == Team.Chaos && e.Alive);
+        match.Runtime.Tick(0.5); // the first pass of her character script gives the charges
+        for (var slot = 0; slot < 3; slot += 2)
+        {
+            Entity Grow()
+            {
+                for (var s = 0; s < 3; s++) zyra.SpellCooldowns[s] = 0.0;
+                zyra.Mana = zyra.MaxMana;
+                GiveSeed150(match, zyra);
+                var spot = new Position2(zyra.Position.X + 300.0, zyra.Position.Z);
+                TestAssert.True(Cast150(match, zyra, 1, spot), "a seed is planted");
+                match.Runtime.Tick(0.3);
+                TestAssert.True(Cast150(match, zyra, slot, spot), "the seed is cast on");
+                var buff = slot == 0 ? "ZyraThorn" : "ZyraGraspingPlant";
+                for (var i = 0; i < 60 && WithBuff150(match, buff).Count == 0; i++) match.Runtime.Tick(1.0 / 30.0);
+                var plant = WithBuff150(match, buff).Single();
+                TestAssert.Near(6.0, plant.Health, 1e-6, "a plant has 6 health");
+                return plant;
+            }
+            var plant = Grow();
+            void Takes(double expected, Entity source, DamageSourceKind? kind, double amount, string what)
+            {
+                plant.Health = 6.0;
+                match.Runtime.Combat.ApplyHit(source.NetId, plant.NetId, amount, DamageType.Magic, kind, sourceIsPeriodic: kind is null);
+                TestAssert.Near(expected, 6.0 - Math.Max(0.0, plant.Health), 1e-6, what);
+            }
+            Takes(2.0, annie, DamageSourceKind.Basic, 60.0, "a champion's attack");
+            Takes(1.0, minion, DamageSourceKind.Basic, 12.0, "a minion's attack");
+            Takes(4.0, annie, DamageSourceKind.Spell, 200.0, "a single target spell");
+            Takes(1.5, annie, DamageSourceKind.SpellAoe, 200.0, "an area spell");
+            Takes(0.5, annie, DamageSourceKind.Proc, 40.0, "an on-hit effect");
+            Takes(0.5, annie, null, 40.0, "a periodic tick");
+            Takes(0.25, annie, DamageSourceKind.Spell, 0.25, "a smaller hit stays as it is");
+            TestAssert.True(plant.Alive, "none of them killed it");
+            // The shot itself, fired by the tower: one is enough.
+            plant.Health = 6.0;
+            turret.Position = plant.Position + new Position2(400.0, 0.0);
+            turret.Protected = false;
+            turret.AttackTarget = plant.NetId;
+            var shots = new List<double>();
+            var last = plant.Health;
+            for (var i = 0; i < 90 && plant.Alive; i++)
+            {
+                match.Runtime.Tick(1.0 / 30.0);
+                if (plant.Health < last) { shots.Add(last - plant.Health); last = plant.Health; }
+            }
+            Console.WriteLine($"slot {slot}: tower shots taken {shots.Count} ({string.Join(", ", shots)}), alive {plant.Alive}");
+            TestAssert.True(!plant.Alive && shots.Count == 1, $"one tower shot kills the plant: {shots.Count} hits, health {plant.Health}");
+            turret.Position = new Position2(13000.0, 1000.0);
+            turret.AttackTarget = null;
+        }
+    }
+
     [Check("scripting.authored150-zyra-w-has-two-charges")]
     public static void ZyraWCharges()
     {
