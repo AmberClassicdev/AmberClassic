@@ -41,7 +41,7 @@ internal static class ClassicLauncherFiles
     /// <param name="sha256">DIAGNOSTICS: test seam: the accepted fingerprint; production always checks <see cref="LauncherSha256"/> (checks pass their fixtures' own).</param>
     internal static string? Problem(string folder, string sha256 = LauncherSha256)
     {
-        if (Required.FirstOrDefault(file => !File.Exists(Path.Combine(folder, file))) is { } missing)
+        if (Required.FirstOrDefault(file => !File.Exists(OnDisk(folder, file))) is { } missing)
             return $"The classic launcher folder is missing {Neutral.GetValueOrDefault(missing, missing)}.";
         try
         {
@@ -53,6 +53,9 @@ internal static class ClassicLauncherFiles
             return "The classic launcher's program file could not be read.";   // locked or unreadable
         }
     }
+
+    /// <summary>A listed file (written with Windows' separator) in <paramref name="folder"/>, as this system's path.</summary>
+    internal static string OnDisk(string folder, string file) => Path.Combine(folder, file.Replace('\\', Path.DirectorySeparatorChar));
 
     /// <summary>The release's <c>releasemanifest</c> in <paramref name="folder"/> or its parent (the download's shape), else null.</summary>
     internal static string? ManifestFor(string folder)

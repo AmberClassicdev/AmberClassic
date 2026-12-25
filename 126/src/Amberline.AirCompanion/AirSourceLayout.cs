@@ -48,15 +48,18 @@ public static class AirSourceLayout
         }
         foreach (var (name, size) in Files)
         {
-            var file = Path.Combine(root, name);
+            var file = Path.Combine(root, OnDisk(name));
             if (!File.Exists(file)) problems.Add(name);
             else if (new FileInfo(file).Length != size) problems.Add(name + " (damaged)");
         }
         foreach (var folder in Folders)
         {
-            var directory = Path.Combine(root, folder);
+            var directory = Path.Combine(root, OnDisk(folder));
             if (!Directory.Exists(directory) || !Directory.EnumerateFileSystemEntries(directory).Any()) problems.Add(folder + "\\");
         }
         return problems;
     }
+
+    /// <summary>A listed name (written with Windows' separator, as the friend launcher has it) as this system's path: a host on Linux checks the same list.</summary>
+    private static string OnDisk(string name) => name.Replace('\\', Path.DirectorySeparatorChar);
 }
