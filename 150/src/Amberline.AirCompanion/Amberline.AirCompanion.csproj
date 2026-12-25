@@ -31,6 +31,8 @@
     <Compile Remove="$(HostRoot)src\Amberline.AirCompanion\InviteLink.cs" />
     <!-- 1.0.0.150 line (owner's choice of 20 December 2026): every language in the client bundle; this line's copy unpacks every language project. -->
     <Compile Remove="$(HostRoot)src\Amberline.AirCompanion\ClientZip.cs" />
+    <!-- 1.0.0.150 line: AIR 1.70 starts a spectator with the grid's host and port (127.0.0.1:8088); AIR 1.52 sent the host alone. -->
+    <Compile Remove="$(HostRoot)src\Amberline.AirCompanion\StockClientLauncher.cs" />
   </ItemGroup>
   <!-- NOT RETAIL: the client-files installer (the install-files mode, the friend launcher's setup) can be removed from a public build. While
        ClientFilesInstaller.cs (in host/, batch 797) exists it defines AMBERLINE_ARCHIVE_INSTALLER (Program.cs and the tests compile that
