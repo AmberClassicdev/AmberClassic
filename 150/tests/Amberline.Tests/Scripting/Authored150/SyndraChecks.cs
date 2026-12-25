@@ -409,4 +409,104 @@ public static partial class ChampionLiveRegressionChecks
             TestAssert.Equal("run1", RunClip150(syndra), $"skin {skin}: the faster run after a death");
         }
     }
+
+    // Player report, 25 December 2026: Dark Sphere then Scatter the Weak at once did not push the sphere. Riot's lines push each sphere they reach
+    // (0x25 and 0x61 of 6 replays, 1.0.0.1501 to 154), so also one that lands while the wave goes by.
+    private static (Entity Syndra, Entity Sphere) SphereAt150(Match match, double x, double z)
+    {
+        var syndra = match.Hero(0);
+        match.Hero(1).Position = new Position2(3000.0, 9000.0);
+        syndra.Position = new Position2(7000.0, 7000.0);
+        TestAssert.True(Cast150(match, syndra, 0, new Position2(7000.0 + x, 7000.0 + z)), "Dark Sphere is cast");
+        Steps150(match, 30);
+        return (syndra, Spheres150(match).Single());
+    }
+
+    private static void Steps150(Match match, int steps)
+    {
+        for (var i = 0; i < steps; i++) match.Runtime.Tick(1.0 / 30.0);
+    }
+
+    [Check("scripting.authored150-syndra-e-right-after-q-pushes-the-sphere")]
+    public static void SyndraQThenE()
+    {
+        foreach (var wait in new[] { 3, 6, 9 })
+        {
+            using var match = new Match("Syndra", Team.Order, enemyChampion: "Annie");
+            var syndra = match.Hero(0);
+            match.Hero(1).Position = new Position2(3000.0, 9000.0);
+            syndra.Position = new Position2(7000.0, 7000.0);
+            var spot = new Position2(7210.0, 7210.0);
+            TestAssert.True(Cast150(match, syndra, 0, spot), "Dark Sphere is cast");
+            Steps150(match, wait);
+            TestAssert.True(Cast150(match, syndra, 2, spot), "Scatter the Weak is cast");
+            Steps150(match, 45);
+            TestAssert.Near(836.0, Dist150(Spheres150(match).Single().Position, spot), 25.0, $"the push, E {wait} steps after Q");
+        }
+    }
+
+    [Check("scripting.authored150-syndra-e-reaches-spheres-as-riots-lines-do")]
+    public static void SyndraEReach()
+    {
+        foreach (var (x, z, pushed) in new[] { (450.0, 450.0, true), (495.0, 495.0, false), (-200.0, -200.0, false) })
+        {
+            using var match = new Match("Syndra", Team.Order, enemyChampion: "Annie");
+            var (syndra, sphere) = SphereAt150(match, x, z);
+            var from = sphere.Position;
+            TestAssert.True(Cast150(match, syndra, 2, new Position2(7500.0, 7500.0)), "Scatter the Weak is cast");
+            Steps150(match, 45);
+            var moved = Dist150(from, sphere.Position);
+            TestAssert.True(pushed ? moved > 400.0 : moved < 1.0, $"a sphere at ({x}, {z}) moves {moved:0}");
+        }
+    }
+
+    [Check("scripting.authored150-syndra-e-pushes-from-where-it-was-cast-once")]
+    public static void SyndraEPushOrigin()
+    {
+        using var match = new Match("Syndra", Team.Order, enemyChampion: "Annie");
+        // 15 degrees off the aim, 400 away.
+        var angle = Math.PI / 4.0 + Math.PI / 12.0;
+        var (syndra, sphere) = SphereAt150(match, 400.0 * Math.Cos(angle), 400.0 * Math.Sin(angle));
+        TestAssert.True(Cast150(match, syndra, 2, new Position2(7500.0, 7500.0)), "Scatter the Weak is cast");
+        for (var i = 0; i < 30 && !HasBuff150(sphere, "SyndraEMarker"); i++)
+        {
+            match.Runtime.Tick(1.0 / 30.0);
+            // She flashes away while the wave flies (it leaves at the end of the 0.25 s windup).
+            if (i == 9) syndra.Position = new Position2(6800.0, 7300.0);
+        }
+        TestAssert.True(HasBuff150(sphere, "SyndraEMissile") && HasBuff150(sphere, "SyndraEDebuff"), "Riot's two buffs are on the pushed sphere");
+        Steps150(match, 45);
+        TestAssert.Near(7000.0 + 1190.0 * Math.Cos(angle), sphere.Position.X, 25.0, "1190 from the cast point, on the line through the sphere (x)");
+        TestAssert.Near(7000.0 + 1190.0 * Math.Sin(angle), sphere.Position.Z, 25.0, "1190 from the cast point, on the line through the sphere (z)");
+        TestAssert.False(HasBuff150(sphere, "SyndraEMissile") || HasBuff150(sphere, "SyndraEDebuff"), "they leave with the push");
+    }
+
+    [Check("scripting.authored150-syndra-e-leaves-a-held-sphere-and-pushes-a-thrown-one")]
+    public static void SyndraEHeldAndThrown()
+    {
+        using var match = new Match("Syndra", Team.Order, enemyChampion: "Annie");
+        var (syndra, sphere) = SphereAt150(match, 210.0, 210.0);
+        TestAssert.True(Cast150(match, syndra, 1, sphere.Position), "Force of Will grabs");
+        Steps150(match, 12);
+        // The held sphere, right in front of her.
+        sphere.ForcedMove = null;
+        sphere.Position = new Position2(7100.0, 7100.0);
+        TestAssert.True(Cast150(match, syndra, 2, new Position2(7500.0, 7500.0)), "Scatter the Weak is cast");
+        for (var i = 0; i < 15; i++)
+        {
+            match.Runtime.Tick(1.0 / 30.0);
+            TestAssert.False(HasBuff150(sphere, "SyndraEMarker"), "the held sphere is not pushed");
+        }
+        syndra.SpellCooldowns[2] = 0.0;
+        syndra.Mana = syndra.MaxMana;
+        var landing = new Position2(7430.0, 7430.0);
+        TestAssert.True(Cast150(match, syndra, 1, landing), "Force of Will throws");
+        match.Runtime.Tick(1.0 / 30.0);
+        TestAssert.True(Cast150(match, syndra, 2, new Position2(7500.0, 7500.0)), "Scatter the Weak is cast on the flying sphere");
+        for (var i = 0; i < 30 && !HasBuff150(sphere, "SyndraEMarker"); i++) match.Runtime.Tick(1.0 / 30.0);
+        TestAssert.True(Dist150(sphere.Position, landing) > 20.0, "the wave catches it before it lands");
+        Steps150(match, 60);
+        TestAssert.True(Dist150(sphere.Position, syndra.Position) > 1000.0,
+            $"the thrown sphere is pushed on and not brought back to the landing: {Dist150(sphere.Position, syndra.Position):0}");
+    }
 }
