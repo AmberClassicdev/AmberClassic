@@ -55,6 +55,10 @@
     <!-- 1.0.0.150 copy: a route the client's update bends off a standing unit stays on floor (MovementSystem.BendOnFloor.cs): the bend reads no
          cell and led champions through the Twisted Treeline nexus. -->
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Movement\MovementSystem.ExeHost.cs" />
+    <!-- 1.0.0.150 copies: a champion or a pet that chases a target goes on to 100 inside its attack range while its attack timer runs, and
+         plans its route again when the target changes cell (Riot's 150/151 replays; CombatService.ChaseDepth150). -->
+    <Compile Remove="$(HostRoot)src\Amberline\Simulation\Movement\HeroAttackOrderSystem.cs" />
+    <Compile Remove="$(HostRoot)src\Amberline\Simulation\Pets\PetLuaAiEngine.cs" />
     <!-- 1.0.0.150 copy: a homing missile follows SpellData*MissileAccel (Syndra's Unleashed Power, SyndraRSpell). -->
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Spells\Bb\BbSpellProjectile.cs" />
     <!-- 1.0.0.150 copy: the capture guardian shoots OdinGuardianSpellAttack; the team attacks it took in 132 are not in the 150 client. -->
