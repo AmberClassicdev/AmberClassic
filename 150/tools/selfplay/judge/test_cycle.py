@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Checks of cycle.py with made-up games and duels:  python3 test_cycle.py"""
-import argparse, os, sys, tempfile
+import argparse, os, sys, tempfile, time
 import cycle
 
 OPTIONS = argparse.Namespace(games=10, parts=3, memory=2, since=1, most=50, edge=0.1, profile='{"base":"hard"}', lots='{"Lots":0.3}', rounds=None, one=False, start='Gen 4', next=5, free=0.0, pause=0.0, jobs=1, tool='none')
@@ -81,6 +81,23 @@ def main():
         # The real way out: a child is run, heard, and ended by the stop file.
         c = new('j', [], [])
         good &= check('what a program says is heard', c.call([sys.executable, '-c', 'print("A is better")'], c.at('x.txt')).strip() == cycle.BETTER)
+        c = new('n', [], []); c.state.update(best='C:\\bots\\loop\\gen-5.json', name='Gen 5', round=2, steps={'learned-0': {'advice': '/elsewhere/round-002/advice.json'}})
+        c.save(); open(c.at('gen-5.json'), 'w').close(); c = new('n', [], [])
+        good &= check('a folder brought from another system goes on', c.state['best'] == c.at('gen-5.json') and c.state['steps']['learned-0']['advice'] == c.at('round-002', 'advice.json'))
+        if os.name != 'nt':
+            # A game of the tool's, still running when the tool is ended.
+            code = "import subprocess, sys; p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); open(sys.argv[1], 'w').write(str(p.pid)); p.wait()"
+            pid = c.at('pid')
+            def stop_when_it_plays(real=c.may_go_on):
+                if os.path.exists(pid): raise cycle.Stopped('here')
+            c.may_go_on = stop_when_it_plays
+            try:
+                c.call([sys.executable, '-c', code, pid], c.at('z.txt'))
+            except cycle.Stopped:
+                pass
+            time.sleep(0.5)
+            state = f'/proc/{open(pid).read()}/stat'
+            good &= check('ended, the tool leaves no game running', not os.path.exists(state) or open(state).read().split()[2] == 'Z')
         open(c.at('stop'), 'w').close()
         try:
             c.call([sys.executable, '-c', 'import time; time.sleep(60)'], c.at('y.txt'))
