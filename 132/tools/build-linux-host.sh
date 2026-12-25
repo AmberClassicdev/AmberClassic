@@ -1,6 +1,6 @@
 #!/bin/sh
 # NOT RETAIL (Amber addition): builds the Linux host package of the 1.0.0.132 line, the counterpart of the Windows release zip:
-#   sh 132/tools/build-linux-host.sh <version, e.g. 2.5.0> <1.0.0.132 game folder> <AIR client folder> <new output folder>
+#   sh 132/tools/build-linux-host.sh <version, e.g. 0.1.18, the number the invite links name> <1.0.0.132 game folder> <AIR client folder> <new output folder>
 # host/tools/build-server.ps1 builds and checks the programs (-Layout Server -Runtime linux-x64: the pins, the natives, the scan that no file of
 # the game or AIR client goes in). This script lays them out as an install (app/server, app/platform, app/bootstrap), leaves out that layout's
 # certificate, invite link and settings (each server makes its own), and adds linux-host/amberline.sh (install, update, rollback) with its unit.
@@ -12,7 +12,7 @@ VERSION=$1
 GAME=$2
 AIR=$3
 OUT=$4
-printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "The version must look like 2.5.0." >&2; exit 2; }
+printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "The version must look like 0.1.18." >&2; exit 2; }
 [ ! -e "$OUT" ] || { echo "The output folder $OUT exists. Choose a new one." >&2; exit 2; }
 LINE_DIR=$(cd "$(dirname "$0")/.." && pwd)
 ROOT=$(cd "$LINE_DIR/.." && pwd)
