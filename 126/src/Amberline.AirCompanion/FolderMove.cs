@@ -449,14 +449,15 @@ internal static class FolderMove
         var child = Full(path);
         var parent = Full(folder);
         return string.Equals(child, parent, StringComparison.OrdinalIgnoreCase) ||
-            child.StartsWith(parent.EndsWith('\\') ? parent : parent + '\\', StringComparison.OrdinalIgnoreCase);
+            // The system's own separator: with '\\' alone nothing was ever inside a folder on Linux, so the file share did not see the data folder in a shared one.
+            child.StartsWith(parent.EndsWith(Path.DirectorySeparatorChar) ? parent : parent + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
     /// NOT RETAIL (the classic launcher, design 2026-11-12 §1): whether <paramref name="path"/> lies inside a RADS root, that is, has a path component
     /// named <c>projects</c> (<c>...\RADS\projects\lol_launcher\releases\0.0.0.49\deploy</c>). Such a folder is copied, never moved.
     /// </summary>
-    internal static bool InProjects(string path) => Full(path).Split('\\').Any(part => part.Equals("projects", StringComparison.OrdinalIgnoreCase));
+    internal static bool InProjects(string path) => Full(path).Split(Path.DirectorySeparatorChar).Any(part => part.Equals("projects", StringComparison.OrdinalIgnoreCase));
 
     internal static bool Overlaps(string first, string second) => Inside(first, second) || Inside(second, first);
 }

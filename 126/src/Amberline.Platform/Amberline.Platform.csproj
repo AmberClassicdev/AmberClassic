@@ -29,6 +29,7 @@
     <!-- Batch 917: Users, Add a user and the sign-up page give the invite link the player app reads, with the app's own codec and this line's values. -->
     <Compile Include="$(HostRoot)src\Amberline.AirCompanion\InviteLink.cs" Link="Folders\InviteLink.cs" />
     <Compile Include="..\Amberline.AirCompanion\InviteLink.Line.cs" Link="Folders\InviteLink.Line.cs" />
+    <InternalsVisibleTo Include="Amberline.Tests" />
     <ProjectReference Include="../Amberline.Host/Amberline.Host.csproj" />
     <ProjectReference Include="../Amberline.Rtmp/Amberline.Rtmp.csproj" />
   </ItemGroup>

@@ -1267,8 +1267,8 @@ public static class ClassicLauncherChecks
     {
         foreach (var file in ClassicLauncherFiles.Required)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(folder, file))!);
-            File.WriteAllText(Path.Combine(folder, file), "dummy " + file);
+            Directory.CreateDirectory(Path.GetDirectoryName(ClassicLauncherFiles.OnDisk(folder, file))!);
+            File.WriteAllText(ClassicLauncherFiles.OnDisk(folder, file), "dummy " + file);
         }
         return Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(folder, "LoLLauncher.exe"))));
     }
