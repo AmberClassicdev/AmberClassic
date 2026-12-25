@@ -1,4 +1,5 @@
 using Amberline.Core;
+using Amberline.Data;
 using Amberline.Simulation.Spells.Bb;
 using static Amberline.Tests.BbM3;
 
@@ -88,6 +89,49 @@ public static class Authored150FioraChecks
         TestAssert.Near(mana, match.Hero.Mana, 3.0, "the second lunge costs nothing (regeneration aside)");
         TestAssert.True(match.Hero.SpellCooldowns[0] > 6.5, $"the full rank 5 cooldown (8 s) starts ({match.Hero.SpellCooldowns[0]:0.0})");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
+    /// <summary>
+    /// Lunges of Riot's 1.0.0.152 replays on Summoner's Rift (start, target, landing): through a wall to the usual 60 short of the target, and, when
+    /// that point is a wall or a building, to the target's own centre. She used to fall back to her own side of the wall.
+    /// </summary>
+    [Check("scripting.authored150-fiora-lunge-crosses-walls-as-riots", Serial = true)] // Serial: the match reads the process's map.
+    public static void LungeCrossesWalls()
+    {
+        var paths = GameDataPaths.Default.ForMap(GameMaps.Normal);
+        GameData.ConfigureDefault(paths);
+        try
+        {
+            var grid = NavigationGrid.Load(paths);
+            foreach (var (from, target, landing) in new (Position2, Position2, Position2)[]
+                     {
+                         (new(1289, 1857), new(1541, 1316), new(1541, 1317)),
+                         (new(10261, 5245), new(10631, 5308), new(10629, 5309)),
+                         (new(1959, 7409), new(2348, 7836), new(2309, 7791)),
+                         (new(3787, 12869), new(3743, 12569), new(3743, 12569)),
+                     })
+            {
+                using var match = new Match("Fiora", foeChampion: "Ezreal", navigation: grid, mapId: GameMaps.Normal);
+                match.Learn(5);
+                match.Hero.Position = from;
+                match.Foe.Position = target;
+                match.Ally.Position = new Position2(target.X + 5, target.Z + 5); // sees the foe behind the wall
+                match.Refill();
+                match.Advance(0.6);
+                var clear = Enumerable.Range(0, 101).All(i => grid.IsMovementWalkable(
+                    new Position2(from.X + (target.X - from.X) * i / 100, from.Z + (target.Z - from.Z) * i / 100)));
+                TestAssert.True(!clear, $"a wall stands between {from} and {target}");
+                TestAssert.True(match.Cast(0, match.Foe), $"Lunge casts from {from}");
+                match.Advance(0.9);
+                TestAssert.True(Dist(match.Hero.Position, landing) <= 6.0, $"Fiora lands at {match.Hero.Position}, Riot's at {landing}");
+                TestAssert.Equal(1, HitsOn(match, "Foe").Count(hit => hit.Kind == "Spell"), "the lunge hits");
+                TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+            }
+        }
+        finally
+        {
+            GameData.ConfigureDefault(GameDataPaths.Default);
+        }
     }
 
     [Check("scripting.authored150-fiora-riposte-parries-and-reflects")]
