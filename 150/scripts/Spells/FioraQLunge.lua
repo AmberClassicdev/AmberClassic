@@ -6,13 +6,16 @@
 -- fioraqlunge_tar.troy). Bladesurge's clip speed (ScaleTime 0.5) is Irelia's and is not copied.
 -- The clip as Riot's 1.0.0.150/151 servers play it (80 of 80 Lunges): flags 0 (blended, not locked) over 0.4 s, and no animation stop when the
 -- dash ends (0 of 80). Before 20 December 2026 it was locked at its own speed and cut by the unlock's stop at the landing.
+-- Where she lands: 60 short of the target's centre, across any wall. When that point is itself a wall or a building, Riot's servers put her on
+-- the target's centre (5 Lunges in 4 replays of 1.0.0.152, 0 to 2 units from it, 3 of them through a wall); the others ended 60 short, even
+-- 1.4 units from a wall. Before, she fell back to the last floor on her own side and stopped at the wall.
 OnBuffActivateBuildingBlocks = {
   { Function = BBRequireVar, Params = { RequiredVar = "TargetPos", RequiredVarTable = "InstanceVars" } },
   { Function = BBRequireVar, Params = { RequiredVar = "DashSpeed", RequiredVarTable = "InstanceVars" } },
   { Function = BBRequireVar, Params = { RequiredVar = "Distance", RequiredVarTable = "InstanceVars" } },
   { Function = BBRequireVar, Params = { RequiredVar = "Damage", RequiredVarTable = "InstanceVars" } },
   { Function = BBSpellEffectCreate, Params = { EffectName = "fioraqlunge_dashtrail.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Trail", EffectIDVarTable = "InstanceVars" } },
-  { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "TargetPos", TargetVarTable = "InstanceVars", Speed = 0, SpeedVar = "DashSpeed", SpeedVarTable = "InstanceVars", Gravity = 0, IdealDistance = 0, IdealDistanceVar = "Distance", IdealDistanceVarTable = "InstanceVars", MoveBackBy = 60, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER, MovementOrdersFacing = FACE_MOVEMENT_DIRECTION } },
+  { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "TargetPos", TargetVarTable = "InstanceVars", Speed = 0, SpeedVar = "DashSpeed", SpeedVarTable = "InstanceVars", Gravity = 0, IdealDistance = 0, IdealDistanceVar = "Distance", IdealDistanceVarTable = "InstanceVars", MoveBackBy = 60, Riot150TargetWhenBlocked = true, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER, MovementOrdersFacing = FACE_MOVEMENT_DIRECTION } },
   { Function = BBPlayAnimation, Params = { AnimationName = "spell1", ScaleTime = 0.4, TargetVar = "Owner", Loop = false, Blend = true, Lock = false } },
   { Function = BBSetStatus, Params = { Status = SetGhosted, TargetVar = "Owner", SrcValue = true } },
 }
