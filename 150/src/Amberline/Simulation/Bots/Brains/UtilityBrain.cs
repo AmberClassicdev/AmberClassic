@@ -1576,7 +1576,7 @@ public sealed partial class UtilityBrain : IBrain
     /// <summary>Its build as the game stands (boots after the first core item, resistances by the enemy team and its deaths).</summary>
     private IReadOnlyList<int> BuildNow(Observation o, IBrainShop shop) =>
         _build is null ? [] : BrainBuilds.Adapt(_build.Where(item => !_sold.Contains(item) && !(o.Time >= 1500.0 && BrainBuilds.IsStarter(item, shop))).ToList(),
-            o.Self.Class, o.EnemyChampions, o.Self.Deaths, shop, o.Self.Items);
+            o.Self.Class, o.EnemyChampions, o.Self.Deaths, shop, o.Self.Items, o.Self.Champion);
 
     private void Shop(Observation o, List<BrainAction> acts)
     {
@@ -1598,7 +1598,7 @@ public sealed partial class UtilityBrain : IBrain
         // six slots full and something to buy, or from 25 minutes, it sells a potion, then a Doran's item.
         if (o.Shop is { } seller && (slotsFree == 0 || o.Time >= 1500.0))
         {
-            var full = slotsFree == 0 && _build is not null && BrainBuilds.Next(BuildNow(o, seller), owned, o.Self.Gold + 400.0, seller) != 0;
+            var full = slotsFree == 0 && _build is not null && BrainBuilds.Next(BuildNow(o, seller), owned, o.Self.Gold + 400.0, seller, makingRoom: true) != 0;
             for (var slot = 0; slot < 6; slot++)
             {
                 var item = owned[slot];
@@ -1614,7 +1614,7 @@ public sealed partial class UtilityBrain : IBrain
         // The build first; then the visit's potions while the game is young and a slot is free.
         if (o.Shop is { } shop)
         {
-            _build ??= SupportBuild(o, JunglerBuild(o, BrainBuilds.Build(o.Self.Class, shop), shop), shop);
+            _build ??= SupportBuild(o, JunglerBuild(o, BrainBuilds.Build(o.Self.Class, shop, o.Self.Champion), shop), shop);
             var next = BrainBuilds.Next(BuildNow(o, shop), owned, o.Self.Gold, shop);
             if (next != 0 && !(_itemRefused.TryGetValue(next, out var when) && o.Time - when < 30.0))
             {
@@ -1737,7 +1737,7 @@ public sealed partial class UtilityBrain : IBrain
         var purchase = false;
         if (o.Shop is { } shop && o.Self.Gold >= 1300.0 && !o.Self.Buffs.Contains("ExaltedWithBaronNashor"))
         {
-            _build ??= BrainBuilds.Build(o.Self.Class, shop);
+            _build ??= BrainBuilds.Build(o.Self.Class, shop, o.Self.Champion);
             purchase = BrainBuilds.Next(BuildNow(o, shop), o.Self.Items, o.Self.Gold, shop) != 0;
         }
         // Amber Classic (owner, 18 December 2026: "a bot out of mana should go back sometimes; without mana some champions are useless"):
