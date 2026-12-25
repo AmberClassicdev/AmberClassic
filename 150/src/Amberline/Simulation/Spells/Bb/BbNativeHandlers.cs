@@ -1556,6 +1556,17 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         var x = unit.Facing.X * cos + unit.Facing.Z * sin;
         var z = unit.Facing.Z * cos - unit.Facing.X * sin;
         var point = new Position2(unit.Position.X + x * distance, unit.Position.Z + z * distance);
+        // NOT RETAIL parameters of the 150 authored scripts: with LineLength150 the point stands on the straight line from the unit's feet to the
+        // ground that many units ahead, raised by LineHeight150, instead of on the ground under it (the vines of Zyra's Grasping Roots, which
+        // Riot's server set at the height its line missile had there).
+        if (call.Value("LineLength150") is double length and > 0.0)
+        {
+            var end = new Position2(unit.Position.X + x * length, unit.Position.Z + z * length);
+            var feet = _host.HeightOf(unit.Position) + unit.Height;
+            var height = feet + (_host.HeightOf(end) - feet) * distance / length + Sum(call, "LineHeight150");
+            StoreOut(call, "Position", BbTable.Point(point.X, height, point.Z));
+            return;
+        }
         // The client's output writer: nothing is stored when the script names no PositionVar (1.0.0.132 AhriSeduceMissile's TargetExecute calls it
         // with no output at all, block 9).
         StoreOut(call, "Position", _host.Point(point));
