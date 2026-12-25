@@ -83,6 +83,31 @@ public sealed partial class UtilityBrain
     // Moonfall where it caught no one ("Diana has to learn it is a crowd control"). Meditate is a heal, wanted under HealBelow, on a camp
     // as in a fight. Moonfall is a pull and a slow: cast only to catch an enemy champion (which also stops a channel, Interrupt).
 
+    /// <summary>ReapTheWhirlwind.luaobj heals and pushes within 700 of Janna; the robot counts on 650 (an ally walks on while she winds up).</summary>
+    private const double MonsoonReach = 650.0, MonsoonPress = 1000.0;
+
+    /// <summary>
+    /// Owner, 25 December 2026: "Janna ults for nothing". Monsoon pushes every enemy away and heals her side for four seconds, but its data
+    /// also names enemies, so the general rule cast it as an attack: on any hurt enemy champion near her, on two standing together, or
+    /// on her target in an all-in, with her whole team at full health. It is now cast only for a champion of her side in trouble: herself
+    /// under half her health, or an ally in its reach under 40%, with an enemy champion within 1000 of that one (Protect's own numbers for
+    /// an ultimate). Null: not this spell.
+    /// </summary>
+    private bool? Monsoon(Observation o, SpellView s, int slot, List<BrainAction> acts)
+    {
+        if (!Tuning.CastSense || !s.Name.Equals("ReapTheWhirlwind", StringComparison.OrdinalIgnoreCase)) return null;
+        if (!s.Ready || s.Rank == 0 || o.Time - _slotTried[slot] < 0.5 || o.Time - _slotRefused[slot] < 2.0) return false;
+        var me = o.Self.Unit;
+        bool Troubled(UnitView u, double below) => !u.Dead && u.Kind == UnitKind.Hero && u.HealthFraction < below &&
+            o.Enemies.Any(e => !e.Dead && e.Kind == UnitKind.Hero && Distance(e.Position, u.Position) < MonsoonPress);
+        if (!Troubled(me, UltHealFight) &&
+            !o.Allies.Any(a => Distance(a.Position, me.Position) <= MonsoonReach && Troubled(a, UltHealAlly))) return false;
+        acts.Add(BrainAction.Cast(slot, me.Position, me.Id));
+        _slotTried[slot] = o.Time;
+        Task = $"cast-{slot}";
+        return true;
+    }
+
     /// <summary>DianaVortex.lua reaches 450 centre to centre (its area test adds only the square root of the target's radius). The robot asks for 400:
     /// it sees a champion a reaction late, and one walking covers some 50 in that time. A walking champion is also read this far ahead.</summary>
     private const double MoonfallReach = 400.0, MoonfallLead = 0.25;
