@@ -1,15 +1,13 @@
--- Syndra, Scatter the Weak: a Dark Sphere being pushed (see SyndraE.lua). NOT RETAIL: written for Amberline (150/scripts/README.md).
--- The sphere flies to InstanceVars.PushEnd with its trail (Syndra_E_trail, Syndra_E5_trail at rank 5: SyndraEMissile's stub preloads
--- both). The sphere stuns each enemy it passes (within 120 of it, choice): Syndra_E_impact, Effect2 seconds, the damage if the wave did not
--- hit it (SyndraEDebuff), once a cast (SyndraEImmunity). Riot's 1.0.0.1501 server sent no missile with the sphere and this buff as a
--- hidden debuff-type buff.
+-- Syndra, Scatter the Weak: a Dark Sphere being pushed (see SyndraEMissile.lua). NOT RETAIL: written for Amberline (150/scripts/README.md).
+-- The sphere flies straight away from InstanceVars.PushFrom to PushReach from it, with its trail (Syndra_E_trail, Syndra_E5_trail at rank 5:
+-- SyndraEMissile's stub preloads both). The sphere stuns each enemy it passes (within 120 of it, choice): Syndra_E_impact, Effect2 seconds, the
+-- damage if the wave did not hit it (SyndraEDebuff), once a cast (SyndraEImmunity). Riot sent no missile with the sphere, and no buff of this
+-- name (186 pushes): it stays on the server, and SyndraEMissile and SyndraEDebuff leave the sphere with it.
 OnBuffActivateBuildingBlocks = {
-  { Function = BBRequireVar, Params = { RequiredVar = "PushEnd", RequiredVarTable = "InstanceVars" } },
-  { Function = BBRequireVar, Params = { RequiredVar = "PushSpeed", RequiredVarTable = "InstanceVars" } },
+  { Function = BBRequireVar, Params = { RequiredVar = "PushFrom", RequiredVarTable = "InstanceVars" } },
+  { Function = BBRequireVar, Params = { RequiredVar = "PushReach", RequiredVarTable = "InstanceVars" } },
   { Function = BBRequireVar, Params = { RequiredVar = "Level", RequiredVarTable = "InstanceVars" } },
-  { Function = BBRequireVar, Params = { RequiredVar = "TeamID", RequiredVarTable = "InstanceVars" } },
-  { Function = BBSetVarInTable, Params = { DestVar = "PushEnd", SrcVar = "PushEnd", SrcVarTable = "InstanceVars" } },
-  { Function = BBSetVarInTable, Params = { DestVar = "TeamID", SrcVar = "TeamID", SrcVarTable = "InstanceVars" } },
+  { Function = BBGetTeamID, Params = { TargetVar = "Attacker", DestVar = "TeamID" } },
   { Function = BBIf, Params = { Src1Var = "Level", Src1VarTable = "InstanceVars", Value2 = 5, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
     { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "Syndra_E5_trail.troy", Flags = 0, EffectIDVar = "Trail", EffectIDVarTable = "InstanceVars",
         TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
@@ -22,12 +20,14 @@ OnBuffActivateBuildingBlocks = {
         FOWTeam = TEAM_UNKNOWN, FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = false, FollowsGroundTilt = false,
         FacesTarget = false } },
   } },
-  { Function = BBMove, Params = { UnitVar = "Owner", TargetVar = "PushEnd", Speed = 0, SpeedVar = "PushSpeed", SpeedVarTable = "InstanceVars",
-      Gravity = 0, MoveBackBy = 0, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER,
-      MovementOrdersFacing = KEEP_CURRENT_FACING, IdealDistance = 0 } },
+  { Function = BBMoveAway, Params = { UnitVar = "Owner", AwayFromVar = "PushFrom", AwayFromVarTable = "InstanceVars", Distance = 0,
+      DistanceVar = "PushReach", DistanceVarTable = "InstanceVars", Speed = 2000, Gravity = 0, IdealDistance = 0,
+      MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER, MovementOrdersFacing = KEEP_CURRENT_FACING } },
 }
 OnBuffDeactivateBuildingBlocks = {
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Trail", EffectIDVarTable = "InstanceVars" } },
+  { Function = BBSpellBuffRemove, Params = { TargetVar = "Owner", AttackerVar = "Attacker", BuffName = "SyndraEMissile" } },
+  { Function = BBSpellBuffRemove, Params = { TargetVar = "Owner", AttackerVar = "Attacker", BuffName = "SyndraEDebuff" } },
 }
 BuffOnUpdateActionsBuildingBlocks = {
   { Function = BBExecutePeriodically, Params = { TimeBetweenExecutions = 0, TrackTimeVar = "LastScan", TrackTimeVarTable = "InstanceVars",
