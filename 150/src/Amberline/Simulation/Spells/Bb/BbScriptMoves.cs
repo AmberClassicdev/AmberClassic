@@ -88,7 +88,7 @@ internal sealed class BbScriptMoves
     /// wall or static body (<c>ForcedMoveState.FirstCollision</c>). Returns the move, or null when nothing can move (a dead unit, no speed).
     /// </summary>
     public ForcedMoveState? Start(Entity unit, Position2 requested, double speed, double gravity, BbQueryMode type, bool postpone,
-        bool faceMovement, bool fitBody = false, double sizedTravel = 0.0)
+        bool faceMovement, bool fitBody = false, double sizedTravel = 0.0, double pathLead = 0.0)
     {
         var firstCollision = type is BbQueryMode.FIRST_COLLISION_HIT or BbQueryMode.FIRST_WALL_HIT;
         if (!firstCollision && type != BbQueryMode.FURTHEST_WITHIN_RANGE)
@@ -148,7 +148,8 @@ internal sealed class BbScriptMoves
         if (!postpone) DropSwing(unit);
         movement.StartForcedMove(unit.NetId, move, cancelOrder: true);
         if (spells.Effects.IsReferenceReady(unit))
-            spells.Effects.SendDash(unit, origin, announced, speed, gravity, spells.World.Clock.SyncId(), keepFacing: !faceMovement);
+            spells.Effects.SendDash(unit, origin, announced, speed, gravity, spells.World.Clock.SyncId(), keepFacing: !faceMovement,
+                pathLead: pathLead * speed);
         return Track(unit, move, RunningBuffOf(unit), postponed, trip);
     }
 
