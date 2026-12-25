@@ -1598,7 +1598,7 @@ public sealed partial class UtilityBrain : IBrain
         // six slots full and something to buy, or from 25 minutes, it sells a potion, then a Doran's item.
         if (o.Shop is { } seller && (slotsFree == 0 || o.Time >= 1500.0))
         {
-            var full = slotsFree == 0 && _build is not null && BrainBuilds.Next(BuildNow(o, seller), owned, o.Self.Gold + 400.0, seller) != 0;
+            var full = slotsFree == 0 && _build is not null && BrainBuilds.Next(BuildNow(o, seller), owned, o.Self.Gold + 400.0, seller, makingRoom: true) != 0;
             for (var slot = 0; slot < 6; slot++)
             {
                 var item = owned[slot];

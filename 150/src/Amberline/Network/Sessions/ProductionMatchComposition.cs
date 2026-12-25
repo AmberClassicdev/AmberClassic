@@ -669,11 +669,12 @@ internal static class ProductionMatchComposition
         var sessionMovement = new MovementSessionAdapter(movement);
         var sessionCombat = new CombatSessionAdapter(combat, world);
         var sessionEffects = new EffectSessionAdapter();
+        var itemRules = MapItemRules.Load(data.Paths);
         var shopModel = new ShopService(world, catalog, stats,
             new ProtocolShopTransport(delivery),
             // 1.0.0.150 ARAM: Map3's own rules (it_UseExplicitItemInclusion 0, and its UnpurchasableItemList: wards, Oracle's, Guardian Angel,
             // Mejai's, Wriggle's, Madred's, the Prospector's items ...), the store the client of an ARAM game shows.
-            MapItemRules.Load(data.Paths), items.ApplyPurchasedElixir,
+            itemRules, items.ApplyPurchasedElixir,
             // A shop mutation rebinds the item copies before the shop publishes (the copies' tooltip rows leave with
             // them); the item poll keeps doing the same for an inventory that changed outside the shop.
             hero => spells.ItemScripts?.SyncInventory(hero));
@@ -1075,7 +1076,8 @@ internal static class ProductionMatchComposition
                 People = session.Participants.Where(seat => !seat.IsBot).ToList(),
                 CanShop = shopModel.CanShop,
                 ShopFor = hero => new Amberline.Simulation.Bots.Brains.CatalogShop(catalog, hero, data.Paths,
-                    GameMaps.ClientModeOf(mapId, GameMaps.ModeOf(mapId)), mapId),
+                    // The match's own mode: Map3's is the tutorial, which gave ARAM's bots the Summoner's Rift lists.
+                    GameMaps.ClientModeOf(mapId, gameMode ?? GameMaps.ModeOf(mapId)), mapId, itemRules),
                 // NOT RETAIL (Amber Classic): a bot's team chat call goes to its team's clients as the seat's own line (channel 5, team).
                 Say = (seat, line, all) =>
                 {
