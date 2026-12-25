@@ -1026,6 +1026,7 @@ public static class HeadlessMatch
             var gameplay = Runtime.Dependencies.Gameplay;
             var navigation = Runtime.Navigation;
             var catalog = new ItemCatalog(GameData.Default.Paths);
+            var itemRules = MapItemRules.Load(GameData.Default.Paths);
             var participants = Runtime.Session.Participants;
             var brains = new BrainSeats(Runtime.World, Runtime.Combat, Runtime.Spells, Runtime.Waves, Runtime.Bots,
                 (seat, unit) => seat.View.Visible.Contains(unit.NetId))
@@ -1039,7 +1040,7 @@ public static class HeadlessMatch
                 Brush = BrainSeats.BrushPatches(navigation),
                 Walkable = point => navigation.IsPathingWalkable(point),
                 Say = (seat, line, all) => _log.Write("GAMEPLAY", "INFO", "bots.chat", new Dictionary<string, object?> { ["seat"] = seat.ChampionName, ["text"] = line, ["all"] = all }),
-                ShopFor = hero => new CatalogShop(catalog, hero, GameData.Default.Paths, GameMaps.ClientModeOf(options.MapId, options.GameMode ?? GameMaps.ModeOf(options.MapId)), options.MapId),
+                ShopFor = hero => new CatalogShop(catalog, hero, GameData.Default.Paths, GameMaps.ClientModeOf(options.MapId, options.GameMode ?? GameMaps.ModeOf(options.MapId)), options.MapId, itemRules),
                 CanShop = hero => MapDefinitions.TeamSpawn(hero.Team) is var spawn &&
                     Math.Sqrt(Math.Pow(hero.Position.X - spawn.X, 2) + Math.Pow(hero.Position.Z - spawn.Z, 2)) < 1000.0 || !hero.Alive,
                 // The seat's entry the production server uses for its bot seats (DuelSession.DispatchSeatGameplay and its shop),

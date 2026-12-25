@@ -254,23 +254,34 @@ public static class BrainBuilds
     /// <summary>
     /// The next purchase (Sundial's next_purchase): the first build item it does not own; whole if the gold covers it, else its
     /// costliest component (searched down the recipe) it does not own and can pay; 0 for none.
+    /// 1.0.0.150 (owner, 25 December 2026: "the bots forget their items sometimes"): only what the shop would take. An item it refuses
+    /// (a seventh place, a part of the recipe already held) stopped every purchase behind it.
     /// </summary>
-    public static int Next(IReadOnlyList<int> build, IReadOnlyList<int> owned, double gold, IBrainShop shop)
+    /// <param name="makingRoom">The caller sells something first if the bag is full.</param>
+    public static int Next(IReadOnlyList<int> build, IReadOnlyList<int> owned, double gold, IBrainShop shop, bool makingRoom = false)
     {
+        // With its six places taken, only what is built from something it holds can be bought.
+        var full = !makingRoom && owned.Count >= 6 && owned.Take(6).All(item => item != 0);
+        bool Fits(int item) => !full || AllComponents(item, shop).Any(owned.Contains);
         // A second pair of boots never: with finished boots in the bag no other boots, nor a Boots of Speed, is bought.
         var hasBoots = owned.Any(item => item != BootsOfSpeed && IsBoots(item, shop));
         foreach (var item in build)
         {
             if (owned.Contains(item) || (hasBoots && IsBoots(item, shop))) continue;
+            // Already built into something it owns (the Brutalizer of a Youmuu's Ghostblade): not bought again.
+            if (!IsStarter(item, shop) && owned.Any(held => held != 0 && AllComponents(held, shop).Contains(item))) continue;
+            if (!Fits(item)) continue;
             if (shop.Cost(item) is double cost && cost <= gold) return item;
             var best = 0;
             var bestCost = 0.0;
             var stack = new Stack<int>(shop.Components(item));
+            // Each item held fills one place of the recipe: a Brutalizer takes two Long Swords.
+            var spare = owned.ToList();
             while (stack.Count > 0)
             {
                 var part = stack.Pop();
-                if (owned.Contains(part) || (hasBoots && part == BootsOfSpeed)) continue;
-                if (shop.Cost(part) is double partCost && partCost <= gold && partCost > bestCost)
+                if (spare.Remove(part) || (hasBoots && part == BootsOfSpeed)) continue;
+                if (Fits(part) && shop.Cost(part) is double partCost && partCost <= gold && partCost > bestCost)
                 {
                     best = part;
                     bestCost = partCost;
@@ -284,8 +295,12 @@ public static class BrainBuilds
     }
 }
 
-/// <summary>The shop as the hero's client knows it: the item catalog's prices and recipes, its own inventory counted.</summary>
-public sealed class CatalogShop(Data.ItemCatalog catalog, Core.Entity hero, Data.GameDataPaths? paths = null, string mode = "CLASSIC", int mapId = 0) : IBrainShop
+/// <summary>
+/// The shop as the hero's client knows it: the item catalog's prices and recipes, its own inventory counted, and what the match's map does
+/// not sell left out (<paramref name="rules"/>, the ones the server's shop judges a purchase by; null: every item is sold).
+/// </summary>
+public sealed class CatalogShop(Data.ItemCatalog catalog, Core.Entity hero, Data.GameDataPaths? paths = null, string mode = "CLASSIC", int mapId = 0,
+    Data.MapItemRules? rules = null) : IBrainShop
 {
     private static readonly Dictionary<string, IReadOnlyList<int>> Cache = new(StringComparer.OrdinalIgnoreCase);
 
@@ -303,14 +318,15 @@ public sealed class CatalogShop(Data.ItemCatalog catalog, Core.Entity hero, Data
                     Cache[key] = list = mode == "CLASSIC" && suffix.Length == 0 && BrainBuilds.Season2.TryGetValue(hero.ChampionName, out var season2)
                         ? season2.Where(item => catalog.Get(item) is { InStore: true } data && data.HasShippedStoreFlag).ToList()
                         : RecommendedItems.Read(paths, catalog, hero.ChampionName, mode + suffix);
-                return list;
+                // The client's lists name items their map does not sell (Riven's Wriggle's Lantern in ARAM).
+                return rules is null ? list : list.Where(rules.AllowsPurchase).ToList();
             }
         }
     }
 
     public double? Cost(int item)
     {
-        if (catalog.Get(item) is not { } data || !data.InStore || !data.HasShippedStoreFlag) return null;
+        if (catalog.Get(item) is not { } data || !data.InStore || !data.HasShippedStoreFlag || rules?.AllowsPurchase(item) == false) return null;
         try
         {
             var cost = Inventory.CurrentCost(catalog, item, hero.Inventory);
