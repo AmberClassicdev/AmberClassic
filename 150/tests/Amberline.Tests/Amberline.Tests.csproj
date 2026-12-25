@@ -83,6 +83,11 @@
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Minions\StopAttackChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Combat\B929OrderChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Network\SpectatorMissileChecks.cs" />
+    <!-- 1.0.0.150 line: AIR 1.70's spectator launch and the 1.0.0.150 client's spectator grid (SpectatorGrid.cs, StockClientLauncher.cs). -->
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Air\MaestroSpectateChecks.cs" />
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Air\SpectatorGridChecks.cs" />
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Air\SpectatorS5Checks.cs" />
+    <Compile Remove="$(HostRoot)tests\Amberline.Tests\Air\SpectatorTunnelChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\B931EffectSightChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Spells\PetControlLiveChecks.cs" />
     <Compile Remove="$(HostRoot)tests\Amberline.Tests\Minions\MinionChecks.cs" />

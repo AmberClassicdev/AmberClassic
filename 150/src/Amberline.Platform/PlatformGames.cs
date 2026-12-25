@@ -876,7 +876,7 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
                 foreach (var other in _lobbies.Values) other.Observers.RemoveAll(o => o.Id == caller.Id);
                 game.Observers.Add(caller);
             }
-            var delay = (int)Math.Ceiling(Math.Max(0, (playing + SpectatorGrid.Delay - _clock.GetUtcNow()).TotalSeconds));
+            var delay = (int)Math.Ceiling(Math.Max(0, (playing + AirLine.SpectatorStart - _clock.GetUtcNow()).TotalSeconds));
             return AirWire.Object(AirProtocolNames.GameReconnectInfoDTO, ("game", AirGameDtos.Game(game, "IN_PROGRESS")),
                 ("playerCredentials", AirGameDtos.ObserverCredentials(game.Id, chunkKey)), ("reconnectDelay", delay));
         }
