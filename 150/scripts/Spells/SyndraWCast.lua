@@ -122,6 +122,7 @@ local Throw = {
         BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 0.5,
         BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
   } },
+  { Function = BBSpellBuffRemove, Params = { TargetVar = "Held", AttackerVar = "Owner", BuffName = "SyndraWHeld" } },
   { Function = BBMove, Params = { UnitVar = "Held", TargetVar = "TargetPos", Speed = 0, SpeedVar = "Speed", Gravity = 0, GravityVar = "Gravity",
       MoveBackBy = 0, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER, MovementOrdersFacing = KEEP_CURRENT_FACING,
       IdealDistance = 0 } },
@@ -164,9 +165,13 @@ OnBuffDeactivateBuildingBlocks = {
   { Function = BBSetVarInTable, Params = { DestVar = "Thrown", SrcVar = "Thrown", SrcVarTable = "InstanceVars" } },
   -- Riot sent no teleport at the landing (its throw dash ends there). Only an object its dash did not bring to the point (a wall on the way)
   -- is put on it, so the client is not made to jump the object it already drew landing.
-  { Function = BBDistanceBetweenObjectAndPoint, Params = { DestVar = "Miss", ObjectVar = "Thrown", PointVar = "LandPos" } },
-  { Function = BBIf, Params = { Src1Var = "Miss", Value2 = 10, CompareOp = CO_GREATER_THAN }, SubBlocks = {
-    { Function = BBTeleportToPosition, Params = { OwnerVar = "Thrown", CastPositionName = "LandPos" } },
+  -- A sphere Scatter the Weak pushed in its flight goes on with that push (Riot 1.0.0.152: a sphere thrown 0.36 s before the E was struck at 0.56
+  -- of its 0.58 s flight, pushed, and not brought back).
+  { Function = BBIfNotHasBuff, Params = { OwnerVar = "Thrown", CasterVar = "Attacker", BuffName = "SyndraEImmunity" }, SubBlocks = {
+    { Function = BBDistanceBetweenObjectAndPoint, Params = { DestVar = "Miss", ObjectVar = "Thrown", PointVar = "LandPos" } },
+    { Function = BBIf, Params = { Src1Var = "Miss", Value2 = 10, CompareOp = CO_GREATER_THAN }, SubBlocks = {
+      { Function = BBTeleportToPosition, Params = { OwnerVar = "Thrown", CastPositionName = "LandPos" } },
+    } },
   } },
   { Function = BBSpellBuffRemove, Params = { TargetVar = "Thrown", AttackerVar = "Thrown", BuffName = "SyndraWBuff" } },
   -- 275, not the record's CastRadius (210, the aiming circle). Riot's 1.0.0.1501 and 151 replays: 156 units hit, up to 272 from the landing;
