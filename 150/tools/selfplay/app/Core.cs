@@ -33,7 +33,7 @@ public sealed class Settings
     {
         var file = Path.Combine(folder, "reglages.json");
         if (!File.Exists(file)) throw new InvalidOperationException($"Le fichier reglages.json manque dans {folder}.");
-        var o = JsonNode.Parse(File.ReadAllText(file))!.AsObject();
+        var o = JsonNode.Parse(File.ReadAllText(file).Replace("{jeu}", GameKit.Folder.Replace('\\', '/')).Replace("{dossier}", Path.GetFullPath(Path.Combine(folder, "..")).Replace('\\', '/')))!.AsObject();
         string Text(JsonNode? n) => n?.ToString() ?? "";
         double Number(JsonNode? n, double otherwise) => double.TryParse(Text(n), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && v > 0 ? v : otherwise;
         var s = new Settings
@@ -125,15 +125,20 @@ public sealed record Summary(int Played, int Crashed, int WonA, int WonB, int Un
     }
 }
 
-/// <summary>One series of the loop: a line of queue.txt (name | build | words of the tool | forever).</summary>
+/// <summary>One series of the loop: a line of queue.txt (name | build | words of the tool | forever), or of the Linux package's file.txt (name | words | sans fin).</summary>
 public sealed record LoopSeries(string Name, string Build, string Mode, string A, string B, int Pairs, bool Forever, bool Done);
 
-/// <summary>The loop of the work folder (tools/selfplay/loop.ps1), followed and driven through its own files; never started twice.</summary>
+/// <summary>The loop of the work folder (tools/selfplay/loop.ps1; on Linux linux/robots.py, with its own names), followed and driven through its own files; never started twice.</summary>
 public static class Loop
 {
     public const string StopName = "ARRETER les parties", ResumeName = "REPRENDRE les parties";
 
-    public static bool Exists(string work) => File.Exists(Path.Combine(work, "queue.txt"));
+    private static string QueueFile(string work) => Path.Combine(work, Package.At(work) ? "file.txt" : "queue.txt");
+    private static string LockFile(string work) => Path.Combine(work, Package.At(work) ? "verrou" : "loop.lock");
+    private static string Results(string work) => Path.Combine(work, Package.At(work) ? "resultats" : "results");
+    private static string LogFile(string work) => Path.Combine(Results(work), Package.At(work) ? "journal.txt" : "loop.log");
+
+    public static bool Exists(string work) => File.Exists(QueueFile(work));
 
     /// <summary>
     /// The running loop holds loop.lock. After a "stop:" in loop.log the lock is not tried: a loop starting at that very moment would
@@ -142,7 +147,7 @@ public static class Loop
     public static bool Running(string work)
     {
         if (LastEvent(work) is { What: "stop:" }) return false;
-        var file = Path.Combine(work, "loop.lock");
+        var file = LockFile(work);
         if (!File.Exists(file)) return false;
         try { using var _ = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None); return false; }
         catch (IOException) { return true; }
@@ -158,7 +163,7 @@ public static class Loop
     /// </summary>
     public static DateTime? Stuck(string work)
     {
-        var log = Path.Combine(work, "results", "loop.log");
+        var log = LogFile(work);
         if (!File.Exists(log)) return null;
         var last = File.GetLastWriteTime(log);
         var happened = LastEvent(work);
@@ -167,11 +172,11 @@ public static class Loop
         if (playing)
         {
             // A line of the queue that runs another program may keep no journal here: nothing can be said of it.
-            var journal = Path.Combine(work, "results", happened!.Value.Name + ".jsonl");
+            var journal = Path.Combine(Results(work), happened!.Value.Name + ".jsonl");
             if (!File.Exists(journal)) return null;
             if (File.GetLastWriteTime(journal) is var written && written > last) last = written;
         }
-        return DateTime.Now - last > TimeSpan.FromMinutes(playing ? 25 : 2) ? last : null;
+        return DateTime.Now - last > TimeSpan.FromMinutes(playing || Package.At(work) ? 25 : 2) ? last : null;
     }
 
     private static string[] Lines(string file)
@@ -181,20 +186,23 @@ public static class Loop
         return reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 
-    public static List<LoopSeries> Queue(string work) => Parse(work, Lines(Path.Combine(work, "queue.txt")));
+    public static List<LoopSeries> Queue(string work) => Parse(work, Lines(QueueFile(work)));
 
     private static List<LoopSeries> Parse(string work, IEnumerable<string> lines)
     {
         var list = new List<LoopSeries>();
+        var package = Package.At(work);
         foreach (var line in lines)
         {
             var part = line.Split('|', StringSplitOptions.TrimEntries);
+            // The package has one build, and "python" where the other loop has "run".
+            if (package && part.Length > 1) part = [part[0], "", part[1].StartsWith("python ", StringComparison.Ordinal) ? "run " : part[1], part.Length > 2 && part[2] == "sans fin" ? "forever" : ""];
             // "run" plays another program, such as the learning one: no series to count.
             if (line.StartsWith('#') || part.Length < 3 || part[2].StartsWith("run ", StringComparison.Ordinal)) continue;
             string Word(string name, string otherwise) => Regex.Match(part[2], $@"--{name}\s+(\S+)") is { Success: true } m ? m.Groups[1].Value : otherwise;
             var forever = part.Length > 3 && part[3] == "forever";
             list.Add(new LoopSeries(part[0], part[1], Word("mode", "rift"), Word("a", "hard"), Word("b", "hard"), int.Parse(Word("pairs", "8"), CultureInfo.InvariantCulture),
-                forever, !forever && File.Exists(Path.Combine(work, "results", part[0] + ".done"))));
+                forever, !forever && File.Exists(Path.Combine(Results(work), part[0] + (package ? ".fini" : ".done")))));
         }
         return list;
     }
@@ -206,7 +214,7 @@ public static class Loop
     public static List<LoopSeries> Past(string work, string file)
     {
         static string NameOf(string line) => line.Split('|')[0].Trim();
-        var now = Lines(Path.Combine(work, "queue.txt")).Where(l => !l.StartsWith('#') && l.Contains('|')).ToList();
+        var now = Lines(QueueFile(work)).Where(l => !l.StartsWith('#') && l.Contains('|')).ToList();
         var kept = Lines(file).ToList();
         var fresh = now.Except(kept).ToList();
         if (fresh.Count > 0) File.AppendAllLines(file, fresh);
@@ -218,10 +226,21 @@ public static class Loop
     /// <summary>The series being played: the last "play" of loop.log with nothing said after that ends it.</summary>
     public static string? Current(string work) => LastEvent(work) is { What: "play" } last ? last.Name : null;
 
+    /// <summary>Whether another program of the queue has the loop: on Linux, the learning.</summary>
+    public static string? Program(string work) => LastEvent(work) is { What: "run" } last ? last.Name : null;
+
     private static (string What, string Name)? LastEvent(string work)
     {
-        foreach (var line in Lines(Path.Combine(work, "results", "loop.log")).Reverse())
-            if (Regex.Match(line, @"^\S+ \S+ (play|run|done|FAILED|stop:|start:)\s*([^:\s]*)") is { Success: true } m)
+        var package = Package.At(work);
+        foreach (var line in Lines(LogFile(work)).Reverse())
+            if (package)
+            {
+                if (Regex.Match(line, @"^\S+ \S+ (début|fini|ÉCHEC \d+ de|arrêt :|départ)[ ,]*([^:\s]*)") is not { Success: true } own) continue;
+                var name = own.Groups[2].Value;
+                var played = Lines(QueueFile(work)).Any(l => Regex.IsMatch(l, "^" + Regex.Escape(name) + @"\s*\|\s*(simulate|duel)\s"));
+                return own.Groups[1].Value switch { "début" => (played ? "play" : "run", name), "fini" => ("done", name), "arrêt :" => ("stop:", ""), "départ" => ("start:", ""), _ => ("FAILED", name) };
+            }
+            else if (Regex.Match(line, @"^\S+ \S+ (play|run|done|FAILED|stop:|start:)\s*([^:\s]*)") is { Success: true } m)
                 return (m.Groups[1].Value, m.Groups[2].Value);
         return null;
     }
@@ -229,7 +248,7 @@ public static class Loop
     /// <summary>The names in results\ of one line of the queue (a "forever" one has a round number).</summary>
     public static IEnumerable<string> Journals(string work, LoopSeries s)
     {
-        var results = Path.Combine(work, "results");
+        var results = Results(work);
         if (!Directory.Exists(results)) return [];
         return Directory.EnumerateFiles(results, "*.jsonl").Where(f =>
             Path.GetFileNameWithoutExtension(f) is var n && (n == s.Name || s.Forever && Regex.IsMatch(n, "^" + Regex.Escape(s.Name) + @"-\d+$"))).Order();

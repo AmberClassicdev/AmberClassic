@@ -29,6 +29,7 @@ public static class WatchMatch
     private const string MatchFile = "watch.json", PlatformId = "BOTS";
     /// <summary>The client's Maestro port: nobody listens there, and the client plays on without it.</summary>
     private const string MaestroPort = "8394";
+    private const string LauncherVariable = "AMBERLINE_WATCH_LAUNCHER";
 
     /// <summary>What <c>--again</c> needs. The key guards nothing here: the match had no player.</summary>
     private sealed record Kept(string Key, long GameId, string Mode, int Seed, string A, string B, IReadOnlyList<string> Roster);
@@ -111,7 +112,10 @@ public static class WatchMatch
             Say("serving until this program is stopped");
             Thread.Sleep(Timeout.Infinite);
         }
-        var start = new ProcessStartInfo(client!) { WorkingDirectory = WorkingDirectory(Path.GetDirectoryName(client!)!), UseShellExecute = false };
+        // Off Windows a program of the package starts the client (through Proton): it is given the client, then the client's own words.
+        var launcher = Environment.GetEnvironmentVariable(LauncherVariable);
+        var start = new ProcessStartInfo(launcher ?? client!) { WorkingDirectory = WorkingDirectory(Path.GetDirectoryName(client!)!), UseShellExecute = false };
+        if (launcher is not null) start.ArgumentList.Add(client!);
         foreach (var word in launch) start.ArgumentList.Add(word);
         using var game = Process.Start(start) ?? throw new InvalidOperationException("the game client did not start");
         Say("the game client is starting");

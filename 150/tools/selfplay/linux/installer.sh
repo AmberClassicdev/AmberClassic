@@ -13,7 +13,9 @@ libre=$(df -Pk "$(dirname "$dossier")" | awk 'NR==2 {print int($4/1048576)}')
 [ "$libre" -ge 13 ] || fail "il reste $libre Go sur le disque, il en faut 13."
 echo "Contrôle du fichier..."
 [ "$(tail -n +__LINE__ "$0" | sha256sum | cut -d' ' -f1)" = __SHA__ ] || fail "le fichier est incomplet. Télécharge-le de nouveau."
-if [ -f "$dossier/robots.sh" ]; then echo "Arrêt des parties en cours..."; bash "$dossier/robots.sh" stop; fi
+if [ -f "$dossier/fenetre/programme.lock" ] && ! flock -n "$dossier/fenetre/programme.lock" true; then fail "« Parties de robots » est ouvert. Ferme sa fenêtre, puis recommence."; fi
+tournait=non
+if [ -f "$dossier/verrou" ] && ! flock -n "$dossier/verrou" true; then tournait=oui; echo "Arrêt des parties en cours, une minute au plus..."; bash "$dossier/robots.sh" stop; fi
 neuf="$dossier.nouveau"
 rm -rf "$neuf"; mkdir -p "$neuf"
 trap 'rm -rf "$neuf"' EXIT
@@ -21,7 +23,7 @@ echo "Décompression dans $dossier..."
 tail -n +__LINE__ "$0" | tar -xJf - -C "$neuf"
 bash "$neuf/robots.sh" check || fail "un élément ne marche pas sur ce PC. Copie le texte ci-dessus dans la discussion du projet."
 if [ -d "$dossier" ]; then
-    for garde in resultats parties boucle envois reglages.json; do
+    for garde in resultats parties boucle envois reglages.json fenetre/parties fenetre/matchs-regardes fenetre/series-de-la-file.txt; do
         if [ -e "$dossier/$garde" ]; then rm -rf "${neuf:?}/$garde"; mv "$dossier/$garde" "$neuf/$garde"; fi
     done
     rm -rf "$dossier"
@@ -29,8 +31,14 @@ fi
 mv "$neuf" "$dossier"
 menu="$HOME/.local/share/applications"
 mkdir -p "$menu"
-printf '[Desktop Entry]\nType=Application\nName=Parties de robots\nComment=Robots contre robots et apprentissage\nExec=bash "%s/robots.sh"\nIcon=applications-games\nTerminal=true\nCategories=Game;\n' "$dossier" > "$menu/parties-robots.desktop"
+printf '[Desktop Entry]\nType=Application\nName=Parties de robots\nComment=Robots contre robots et apprentissage\nExec=bash "%s/fenetre.sh"\nIcon=applications-games\nTerminal=false\nCategories=Game;\n' "$dossier" > "$menu/parties-robots.desktop"
 update-desktop-database "$menu" 2>/dev/null || true
 echo; echo "Installé. « Parties de robots » est maintenant dans le menu des applications."
-if [ -t 0 ]; then read -r -p "Entrée pour ouvrir le programme."; exec bash "$dossier/robots.sh"; fi
+if [ $tournait = oui ]; then echo "Reprise des parties..."; bash "$dossier/robots.sh" start; fi
+if [ -t 0 ] && [ -n "${DISPLAY:-}" ]; then
+    read -r -p "Entrée pour ouvrir le logiciel. Tu pourras fermer ce terminal."
+    setsid bash "$dossier/fenetre.sh" < /dev/null > /dev/null 2>&1 &
+    sleep 4
+    if ! kill -0 $! 2>/dev/null; then echo "Le logiciel ne s'est pas ouvert :"; tail -n 5 "$dossier/fenetre/sortie.txt"; echo "En attendant, le même programme marche dans ce terminal : bash \"$dossier/robots.sh\""; fi
+elif [ -t 0 ]; then echo "Sans écran : bash \"$dossier/robots.sh\""; fi
 exit 0

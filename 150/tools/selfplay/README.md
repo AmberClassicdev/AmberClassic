@@ -62,7 +62,8 @@ rules would take (`Would`, -1 for staying in the lanes), what was taken (`Chosen
 first). `Lots` is the share drawn (`learn.json`; never in a match with players), `Advice` the file of what was learned from them (`judge/README.md`).
 
 `linux/` is the same for a Linux computer (made for Bazzite, also a server without a screen) as one file to run: `paquet.sh` builds it, `robots.py` plays the
-series of `file.txt` and then learns round after round (`judge/cycle.py`), in the background, from a menu.
+series of `file.txt` and then learns round after round (`judge/cycle.py`), in the background. `app/` is the window over it (`fenetre.sh`), `robots.sh` the same
+in a terminal; `jeu.py` installs the game client and runs it with Proton, for `match watch` (`AMBERLINE_WATCH_LAUNCHER` names what starts the client in its place).
 
 `loop.ps1` plays a list of series unattended on a Windows machine, in one folder; its header says how.
 
