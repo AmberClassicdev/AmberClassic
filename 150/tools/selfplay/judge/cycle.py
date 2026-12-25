@@ -18,7 +18,7 @@ candidate for that number.
 Everything is under <folder>; a file named `stop` there ends it, and running it again goes on where it was (finished games are not played twice). It installs
 nothing. The game's data come from the environment, as for the tool itself (GAME_DATA_ROOT, AMBERLINE_EXEHOST, AMBERLINE_AUTHORED_SCRIPTS).
 """
-import argparse, json, os, re, shutil, subprocess, sys, time
+import argparse, json, os, re, shutil, signal, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BETTER, WORSE, UNCLEAR = 'A is better', 'A is worse', 'no clear difference'
@@ -38,9 +38,26 @@ class Cycle:
         if os.path.exists(self.file):
             with open(self.file, encoding='utf-8') as file:
                 self.state = json.load(file)
+            self.move_in()
 
     def at(self, *names):
         return os.path.join(self.folder, *names)
+
+    def move_in(self):
+        """A folder brought from elsewhere, also from another system: the files its state names are the ones it holds."""
+        def mine(path, *under):
+            return path if os.path.exists(path) else self.at(*under, re.split(r'[\\/]', path)[-1])
+        if self.state['best']:
+            self.state['best'] = mine(self.state['best'])
+            if not os.path.exists(self.state['best']):
+                sys.exit(f'{self.state["best"]}: the best version is not there')
+        here = f'round-{self.state["round"]:03d}'
+        steps = self.state['steps']
+        for name, step in steps.items():
+            if name == 'advice':
+                steps[name] = mine(step, here)
+            elif isinstance(step, dict) and 'advice' in step:
+                step['advice'] = mine(step['advice'], here)
 
     def save(self):
         # Written beside and put in place at once: a cut in the middle leaves the old one.
@@ -70,7 +87,7 @@ class Cycle:
 
     def call(self, words, out):
         """Runs a program below normal priority, its words kept in `out`; ended by the stop file."""
-        flags = {'creationflags': subprocess.BELOW_NORMAL_PRIORITY_CLASS} if os.name == 'nt' else {'preexec_fn': lambda: os.nice(10)}
+        flags = {'creationflags': subprocess.BELOW_NORMAL_PRIORITY_CLASS} if os.name == 'nt' else {'preexec_fn': lambda: os.nice(10), 'start_new_session': True}
         with open(out, 'w', encoding='utf-8') as file:
             child = subprocess.Popen(words, stdout=file, stderr=subprocess.STDOUT, **flags)
             try:
@@ -99,7 +116,16 @@ class Cycle:
         if os.name == 'nt':
             subprocess.run(['taskkill', '/T', '/F', '/PID', str(child.pid)], capture_output=True)
         else:
-            child.terminate()
+            # Ended alone, the tool would leave its games running.
+            os.killpg(child.pid, signal.SIGTERM)
+            try:
+                child.wait(10)
+            except subprocess.TimeoutExpired:
+                pass
+            try:
+                os.killpg(child.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
         child.wait(30)
 
     def may_go_on(self):
@@ -225,6 +251,10 @@ class Cycle:
 
     def run(self):
         failed, last = 0, self.state['round'] if self.options.one else self.options.rounds
+        # Asked to end, or its window closed: as with Ctrl+C, no game is left running.
+        for name in ('SIGTERM', 'SIGHUP'):
+            if hasattr(signal, name):
+                signal.signal(getattr(signal, name), signal.default_int_handler)
         self.say(f'start: round {self.state["round"]}, the best is {self.names()[0]}')
         try:
             while last is None or self.state['round'] <= last:
