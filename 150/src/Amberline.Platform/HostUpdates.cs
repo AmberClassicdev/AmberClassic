@@ -29,7 +29,9 @@ public sealed record HostUpdateState(bool? Check = null, DateTimeOffset? LastChe
 public sealed record HostReleases(HttpMessageHandler Network, Func<ProcessStartInfo, bool> Start)
 {
     public static HostReleases Offline { get; } = new(new NoNetwork(), _ => false);
-    public static HostReleases Live { get; } = new(new SocketsHttpHandler { UseCookies = false }, StartWindow);
+    public static HostReleases Live { get; } = new(new SocketsHttpHandler { UseCookies = false }, StartWindow) { ByHand = OperatingSystem.IsLinux() };
+    /// <summary>NOT RETAIL: a host on Linux updates from its console (amberline.sh update); the page then offers no Update now, whose zip and installer are Windows programs.</summary>
+    public bool ByHand { get; init; }
 
     private static bool StartWindow(ProcessStartInfo start)
     {
@@ -83,6 +85,9 @@ public static class HostUpdates
     public const string Damaged = "The download is not a complete Amberline release, so nothing was installed.";
     public const string DiskFailed = "Amberline could not save or unpack the download, so nothing was installed. The disk may be full.";
     public const string NotStarted = "Windows did not start the new Amberline's installer, so nothing was installed.";
+
+    /// <summary>The answer to Update now on a host that updates from its console (<see cref="HostReleases.ByHand"/>).</summary>
+    public const string LinuxByHand = "On Linux, Amberline is updated from the server's console with amberline.sh update, so nothing was installed.";
 
     public static string StateFile(string data) => Path.Combine(data, "host", "updates.json");
 
@@ -359,7 +364,7 @@ public static class HostUpdates
         app.Lifetime.ApplicationStarted.Register(() =>
             _ = DailyAsync(data, client, loop.Screen, HostVersion.Read(running).Version, app.Lifetime.ApplicationStopping));
         app.MapGet("/host/updates", (HttpContext context, IAntiforgery antiforgery) =>
-            HostMode.Page(Render(Program.RegistrationToken(context, antiforgery), HostVersion.Read(running), Read(data), context.Request.Query["saved"] == "1")));
+            HostMode.Page(Render(Program.RegistrationToken(context, antiforgery), HostVersion.Read(running), Read(data), context.Request.Query["saved"] == "1", loop.Releases.ByHand)));
         app.MapPost("/host/updates", async (HttpContext context, IAntiforgery antiforgery) =>
         {
             await antiforgery.ValidateRequestAsync(context);
@@ -385,6 +390,7 @@ public static class HostUpdates
             {
                 // One at a time; a release that cannot be installed is refused at once, before anything is downloaded.
                 if (job is { Running: true }) { }
+                else if (loop.Releases.ByHand) job = new(state.Latest ?? "", 0) { Problem = LinuxByHand };
                 else if (Refusal(state, version) is { } refused) job = new(state.Latest ?? "", 0) { Problem = refused };
                 else
                 {
@@ -458,14 +464,15 @@ public static class HostUpdates
     /// <summary>
     /// The Updates page: the version, a newer release with Update now (when GitHub named its download), its download page and the
     /// steps by hand, the tick box and Check now; with <paramref name="saved"/> (after Save or Check now) the choice is confirmed.
+    /// <paramref name="byHand"/>: <see cref="HostReleases.ByHand"/>.
     /// </summary>
-    public static string Render(string token, (Version? Version, DateTimeOffset? Built) running, HostUpdateState state, bool saved = false)
+    public static string Render(string token, (Version? Version, DateTimeOffset? Built) running, HostUpdateState state, bool saved = false, bool byHand = false)
     {
         var have = running.Version is null ? "<p>This is a development build without a version number.</p>"
             : $"<p>You have {HostPages.Product} {running.Version}" +
               (running.Built is { } built ? $" (built {built.UtcDateTime.ToString("d MMMM yyyy", CultureInfo.InvariantCulture)})" : "") + ".</p>";
         var latest = HostVersion.Parse(state.Latest);
-        var update = state is { Zip: not null, Size: { } size }
+        var update = !byHand && state is { Zip: not null, Size: { } size }
             ? UpdateForm(token, state, 0, "Update now") + "</div></form>" +
               $"<p class=tip>Update now downloads Amberline {latest} ({HostUninstall.Size(size)}) from GitHub, checks it and installs it. " +
               "Your settings and users stay.</p><h3>Or update by hand</h3>"
@@ -476,8 +483,10 @@ public static class HostUpdates
             {(state.Notes is null ? "" : $"<h3>What's new</h3><div class=notes>{Notes(state.Notes)}</div>")}
             {update}
             <p><a href="{WebUtility.HtmlEncode(state.Page ?? ReleasesPage)}" target=_blank rel="noopener noreferrer">Open the download page</a></p>
+            {(byHand ? "<p>On the server, run amberline.sh update from the new Linux package. Your settings and users stay.</p>" : """
             <ol><li>Download the zip and open it.</li>
             <li>Double-click Start Amberline. Your settings and users stay.</li></ol>
+            """)}
             <p>Your players' games update by themselves.</p>
             """
             : latest is not null && running.Version is not null && state.LastCheckUtc is { } last

@@ -59,6 +59,7 @@
     <!-- 1.0.0.150 repository: this line's copy of the codec names its own Join page (AmberClassicdev/amberclassic-150's GitHub Pages). -->
     <Compile Include="..\Amberline.AirCompanion\InviteLink.cs" Link="Folders\InviteLink.cs" />
     <Compile Include="..\Amberline.AirCompanion\InviteLink.Line.cs" Link="Folders\InviteLink.Line.cs" />
+    <InternalsVisibleTo Include="Amberline.Tests" />
     <ProjectReference Include="../Amberline.Host/Amberline.Host.csproj" />
     <ProjectReference Include="../Amberline.Rtmp/Amberline.Rtmp.csproj" />
   </ItemGroup>
