@@ -26,6 +26,8 @@
     <Compile Remove="$(HostRoot)src\Amberline\Core\MapDefinitions.cs" />
     <!-- also: the Basic Tutorial reads Map3's tutorial health values (bar_MaxHPTutorial, mMaxHPTutorial). -->
     <Compile Remove="$(HostRoot)src\Amberline\Core\MapLayout.cs" />
+    <!-- 1.0.0.150 copy: on the Crystal Scar a hero in a zombie life (Zyra, Yorick) has no respawn time yet, and that is no error. -->
+    <Compile Remove="$(HostRoot)src\Amberline\Core\LifecycleMonitor.cs" />
     <!-- Map 10 places its scene objects at their .sco point (SceneMesh.PlacementPoint) and the map scripts' named locations follow: 150's copies. -->
     <Compile Remove="$(HostRoot)src\Amberline\Data\SceneMesh.cs" />
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\BehaviorTrees\BehaviorTreeQuestHost.cs" />
@@ -53,6 +55,10 @@
     <!-- 1.0.0.150 copy: a route the client's update bends off a standing unit stays on floor (MovementSystem.BendOnFloor.cs): the bend reads no
          cell and led champions through the Twisted Treeline nexus. -->
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Movement\MovementSystem.ExeHost.cs" />
+    <!-- 1.0.0.150 copies: a champion or a pet that chases a target goes on to 100 inside its attack range while its attack timer runs, and
+         plans its route again when the target changes cell (Riot's 150/151 replays; CombatService.ChaseDepth150). -->
+    <Compile Remove="$(HostRoot)src\Amberline\Simulation\Movement\HeroAttackOrderSystem.cs" />
+    <Compile Remove="$(HostRoot)src\Amberline\Simulation\Pets\PetLuaAiEngine.cs" />
     <!-- 1.0.0.150 copy: a homing missile follows SpellData*MissileAccel (Syndra's Unleashed Power, SyndraRSpell). -->
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Spells\Bb\BbSpellProjectile.cs" />
     <!-- 1.0.0.150 copy: the capture guardian shoots OdinGuardianSpellAttack; the team attacks it took in 132 are not in the 150 client. -->
@@ -66,6 +72,8 @@
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Spells\Bb\BbNativeHandlers.Slots.cs" />
     <!-- 1.0.0.150 copy: an order held behind a cast's windup goes out on the first step past its cast frame, as Riot's 150 server did. -->
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Spells\SpellWindup.cs" />
+    <!-- 1.0.0.150 copy: a walk postponed for a cast waits out the root that cast put on its caster (Zyra's Grasping Roots, Riot's replays). -->
+    <Compile Remove="$(HostRoot)src\Amberline\Simulation\Spells\PostponedHeroOrders.cs" />
     <!-- 1.0.0.150 copy: a cone widens a unit by half its selection radius, not by its mesh (Riot's 150/151 replays). -->
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Spells\Bb\Cone.cs" />
     <!-- 1.0.0.150 copy: a super minion also regenerates its record's BaseFactorHPRegen of its maximum health (Riot's 150/151 replays). -->

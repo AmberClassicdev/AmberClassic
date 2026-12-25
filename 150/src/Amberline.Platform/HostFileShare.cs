@@ -110,6 +110,21 @@ public sealed class HostFileShare(HostLoop loop, string game, string air, int re
 
     /// <summary>Settings' warning while files outside a locked install are shared and other Windows accounts may change them (the orchestrator, 17 November 2026).</summary>
     public const string OpenWarning = "Other Windows accounts on this PC can change these files.";
+    /// <summary>The same on Linux.</summary>
+    public const string LinuxOpenWarning = "Other accounts on this server can change these files.";
+
+    /// <summary>Two paths on disk are the same: without case on Windows, as they are on Linux.</summary>
+    private static readonly StringComparison PathRule = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+    /// <summary>What the share asks of an open file: Windows by <see cref="InstallLock"/>, Linux by <see cref="LinuxShareFile"/>. Another system shares nothing (<see cref="Build"/>).</summary>
+    private static (string? FinalPath, uint Links, string? Identity, bool Private) Facts(FileStream stream)
+    {
+        if (OperatingSystem.IsWindows())
+            return (InstallLock.FinalPath(stream.SafeFileHandle), InstallLock.Links(stream.SafeFileHandle), InstallLock.Identity(stream.SafeFileHandle),
+                InstallLock.Private(stream.GetAccessControl()));
+        var file = LinuxShareFile.Of(stream.SafeFileHandle);
+        return (file.FinalPath, file.Links, file.Identity, file.Private);
+    }
 
     /// <summary>
     /// NOT RETAIL (batch 857 review, HIGH 2, narrowed by the orchestrator on 17 November 2026): a listed file, served from a handle opened so nobody
@@ -122,16 +137,17 @@ public sealed class HostFileShare(HostLoop loop, string game, string air, int re
     /// </summary>
     private static FileStream? Open(string path, Entry entry, string? id)
     {
-        if (!OperatingSystem.IsWindows()) return null;
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux()) return null;
         FileStream stream;
         try { stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
         try
         {
-            if (stream.Length == entry.Size && string.Equals(InstallLock.FinalPath(stream.SafeFileHandle), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase) &&
-                (id is null || InstallLock.Identity(stream.SafeFileHandle) == id && InstallLock.Links(stream.SafeFileHandle) == 1 && InstallLock.Private(stream.GetAccessControl())))
+            var facts = Facts(stream);
+            if (stream.Length == entry.Size && string.Equals(facts.FinalPath, Path.GetFullPath(path), PathRule) &&
+                (id is null || facts.Identity == id && facts.Links == 1 && facts.Private))
                 return stream;
-            Console.Error.WriteLine($"File share: {path} is not served: it changed, it is reached through a link, or other Windows accounts can change it.");
+            Console.Error.WriteLine($"File share: {path} is not served: it changed, it is reached through a link, or other {(OperatingSystem.IsWindows() ? "Windows " : "")}accounts can change it.");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { }
         stream.Dispose();
@@ -155,7 +171,7 @@ public sealed class HostFileShare(HostLoop loop, string game, string air, int re
         return $"<p>Shared: {SharedParts(shared)}. Players who have no copy of their own download these files during setup, using your internet upload.</p>" +
             (shared.LauncherNote is { } note ? $"<p class=warn>The 2011 launcher is not shared. {WebUtility.HtmlEncode(note)}</p>" : "") +
             (launcher is null ? "<p>No 2011 launcher folder is chosen, so the 2011 launcher is not shared. To share it too, choose Change the folders under Your game folders, then its folder under 2011 launcher.</p>" : "") +
-            (shared.Open ? $"<p class=warn>{OpenWarning}</p>" : "") +
+            (shared.Open ? $"<p class=warn>{(OperatingSystem.IsWindows() ? OpenWarning : LinuxOpenWarning)}</p>" : "") +
             (HasVoices(shared.Files.Keys) ? "" : $"<p class=warn>{NoVoicesWarning}</p>");
     }
 
@@ -263,7 +279,7 @@ public sealed class HostFileShare(HostLoop loop, string game, string air, int re
         var launcherFolder = launcher is not null && launcherSkipped is null ? launcher : null;
         if (launcherFolder is not null)
         {
-            roots.AddRange(ClassicLauncherFiles.Required.Select(file => (Path.Combine(launcherFolder, file), LauncherRoot + "/" + file.Replace('\\', '/'), false)));
+            roots.AddRange(ClassicLauncherFiles.Required.Select(file => (ClassicLauncherFiles.OnDisk(launcherFolder, file), LauncherRoot + "/" + file.Replace('\\', '/'), false)));
             if (fileList is not null) roots.Add((fileList, LauncherRoot + "/releasemanifest", false));
         }
         if (roots.FirstOrDefault(root => FolderMove.Overlaps(root.Source, data)) is { Source: not null } holds)
@@ -290,7 +306,8 @@ public sealed class HostFileShare(HostLoop loop, string game, string air, int re
                     var path = relative.Length == 0 ? prefix : prefix + "/" + relative;
                     using (var stream = file.OpenRead())
                     {
-                        if (!OperatingSystem.IsWindows()) return Refused("only Windows shares files.");
+                        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux()) return Refused("only Windows and Linux share files.");
+                        var facts = Facts(stream);
                         // NOT RETAIL (batch 857 review, HIGH 2; narrowed by the orchestrator, 17 November 2026): a file of the locked install or of the
                         // 2011 launcher folder beside it is shared only while it is this user's alone, has one name and is reached by its own path; it is
                         // then served by its identity. A game or AIR folder used where it is stays shared, served while its bytes match the list, and
@@ -298,25 +315,26 @@ public sealed class HostFileShare(HostLoop loop, string game, string air, int re
                         string? id = null;
                         if (locked.Any(folder => FolderMove.Inside(file.FullName, folder)))
                         {
-                            if (!InstallLock.Private(stream.GetAccessControl()))
-                                return Refused($"other Windows accounts on this PC can change {file.FullName}, a file of your Amberline install.");
-                            if (InstallLock.Links(stream.SafeFileHandle) != 1 ||
-                                !string.Equals(InstallLock.FinalPath(stream.SafeFileHandle), file.FullName, StringComparison.OrdinalIgnoreCase))
+                            if (!facts.Private)
+                                return Refused(OperatingSystem.IsWindows() ? $"other Windows accounts on this PC can change {file.FullName}, a file of your Amberline install."
+                                    : $"other accounts on this server can change {file.FullName}, a file of your Amberline install.");
+                            if (facts.Links != 1 || !string.Equals(facts.FinalPath, file.FullName, PathRule))
                                 return Refused($"{file.FullName} is reached through a link or has a second name (a hard link), which is never shared.");
-                            id = InstallLock.Identity(stream.SafeFileHandle);
+                            id = facts.Identity;
                         }
                         else
                         {
                             // Batch 857 review (F): served only by its own path, so Settings says why a folder reached another way is not shared.
-                            if (!string.Equals(InstallLock.FinalPath(stream.SafeFileHandle), file.FullName, StringComparison.OrdinalIgnoreCase))
-                                return Refused($"{file.FullName} is reached another way (a junction, a subst or mapped drive, or a short 8.3 name), so Amberline does not share it. Choose the folder by its own full path.");
-                            open |= !InstallLock.Private(stream.GetAccessControl());
+                            if (!string.Equals(facts.FinalPath, file.FullName, PathRule))
+                                return Refused(!OperatingSystem.IsWindows() ? $"{file.FullName} is reached through a link, so Amberline does not share it. Choose the folder by its own full path."
+                                    : $"{file.FullName} is reached another way (a junction, a subst or mapped drive, or a short 8.3 name), so Amberline does not share it. Choose the folder by its own full path.");
+                            open |= !facts.Private;
                         }
                         // NOT RETAIL (batch 922): the last check's SHA-256 while the record's path, size and last write time still hold (see Build).
                         var size = stream.Length;
                         var written = File.GetLastWriteTimeUtc(stream.SafeFileHandle);
                         var sha = last?.GetValueOrDefault(path) is { } kept && kept.Size == size && kept.Written == written &&
-                            string.Equals(kept.Source, file.FullName, StringComparison.OrdinalIgnoreCase) ? kept.Sha256 : null;
+                            string.Equals(kept.Source, file.FullName, PathRule) ? kept.Sha256 : null;
                         if (sha is null && progress is not null) progress.Hashing = true;
                         Checked?.Invoke(file.FullName, sha is null);
                         sha ??= Convert.ToHexString(SHA256.HashData(stream));

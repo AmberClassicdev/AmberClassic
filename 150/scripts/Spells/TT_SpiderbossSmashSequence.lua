@@ -25,6 +25,8 @@ OnBuffActivateBuildingBlocks = {
       OffsetAngleVarTable = "InstanceVars", PositionVar = "Point2", PositionVarTable = "NextBuffVars" } },
   { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 573, OffsetAngle = 0, OffsetAngleVar = "SmashAngle",
       OffsetAngleVarTable = "InstanceVars", PositionVar = "Point3", PositionVarTable = "NextBuffVars" } },
+  { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 316.5, OffsetAngle = 0, OffsetAngleVar = "SmashAngle",
+      OffsetAngleVarTable = "InstanceVars", PositionVar = "LineMiddle", PositionVarTable = "NextBuffVars" } },
   -- The first slam strikes the whole line (TT_SpiderbossSmashCaster, Strikes); the two others only show their ground hit.
   { Function = BBSpawnMinion, Params = { Name = "TestCube", Skin = "TestCube", AiScript = "idle.lua", PosVar = "Point1", PosVarTable = "NextBuffVars",
       Team = TEAM_NEUTRAL, TeamVar = "TeamID", Stunned = true, Rooted = true, Silenced = false, Invulnerable = true, MagicImmune = true,
