@@ -107,6 +107,8 @@ public sealed partial class CombatService : IEndOfGameEngine
     private readonly HashSet<uint> _plantedFromWalk = new();
     private readonly HashSet<uint> _walkStopDue = new();
     private readonly HashSet<uint> _walkStopNextStep = new();
+    // Patch 150: units whose basic attack reached its cast frame in this step (AfterSwing150 answers in the next one).
+    private readonly HashSet<uint> _swingReleased = new();
     private long _deathRecapGeneration;
     private double _lastHeroStatsSend;
     private double _time;
@@ -237,6 +239,31 @@ public sealed partial class CombatService : IEndOfGameEngine
     /// 01793f40, 1.0.0.151, 7433 attacks).
     /// </summary>
     public Action<Entity>? MinionSwingStop150 { get; set; }
+    /// <summary>
+    /// Patch 150: called one step after a unit's basic attack reached its cast frame, so a unit whose target walked out of reach during
+    /// the windup goes after it at once. Riot's servers sent that route 0.03 to 0.06 s after the end of the windup: 66 spectator replays
+    /// (1.0.0.150 and 1.0.0.151), 327 melee champion attacks (median 0.04 s) and 145 attacks of summoned units (median 0.03 s, 95 percent
+    /// under 0.07 s), whatever the distance to the target. The chase scans (0.2 s for a champion, 0.15 s for a pet) answered up to a
+    /// whole period later, on every attack.
+    /// </summary>
+    public Action<Entity>? AfterSwing150 { get; set; }
+
+    /// <summary>
+    /// Patch 150: how far inside its attack range a unit walks while it waits for its attack timer: Map1's ar_StopAttackRangeModifier.
+    /// In 66 spectator replays (1.0.0.150 and 1.0.0.151), a champion that walks into range of its target before its timer is ready goes on
+    /// (moving target: 279 of 282 still walk 0.2 s later; standing target: 53 of 58) and stops 100 to 140 inside: 647 of 1230 one-point
+    /// stops of melee champions on minions and monsters lie between 100 and 120 inside, 297 between 120 and 140. Pets, minions and monsters stop there too.
+    /// </summary>
+    public const double ChaseDepth150 = 100.0;
+
+    /// <summary>
+    /// Patch 150: whether a unit that is in range of its target still walks toward it: its attack timer runs, no swing of its own is
+    /// winding up and it is not yet <see cref="ChaseDepth150"/> inside. Buildings are left out: their approach is not measured.
+    /// </summary>
+    internal bool StillClosing150(Entity attacker, Entity target) =>
+        attacker.AttackCooldown > 0.0 && target.UnitType is not (UnitType.Turret or UnitType.Structure) &&
+        !HasCommittedWindup(attacker, target) && CanAttack(attacker, target) &&
+        DistanceSquared(attacker.Position, target.Position) > Math.Pow(Math.Max(0.0, AttackReach(attacker, target) - ChaseDepth150), 2.0);
 
     /// <summary>
     /// Restores the authoritative combat clock when a match snapshot or a
@@ -1183,6 +1210,8 @@ public sealed partial class CombatService : IEndOfGameEngine
 
         // A pierce line started at this tick's launch moves from the next tick, as its swing's own missile does.
         ProcessPierceLines(dt);
+        uint[] releasedBefore = _swingReleased.Count > 0 ? [.. _swingReleased] : [];
+        _swingReleased.Clear();
         var resolved = ProcessPendingHits(dt);
         var deathsBefore = _world.Entities.Values.Count(entity => !entity.Alive);
         // The stop of a walk a swing cut leaves one step after the swing (Riot's most frequent spacing, HeroSwingStopPath150), unless
@@ -1191,6 +1220,8 @@ public sealed partial class CombatService : IEndOfGameEngine
             if (_world.Get(netId) is { Alive: true, Target: null, Waypoints.Count: 0 } stopped)
                 (stopped.UnitType == UnitType.Minion ? MinionSwingStop150 : HeroSwingStopPath150)?.Invoke(stopped);
         _walkStopNextStep.Clear();
+        foreach (var netId in releasedBefore)
+            if (!_gameOver && _world.Get(netId) is { Alive: true } swung) AfterSwing150?.Invoke(swung);
         foreach (var attacker in _world.Entities.Values.Where(entity => entity.Alive).ToArray())
         {
             if (_gameOver) break;
