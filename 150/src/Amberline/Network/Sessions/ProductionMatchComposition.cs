@@ -115,7 +115,10 @@ internal static class ProductionMatchComposition
         var collisionTrace = CollisionDiagnosticSink.FromEnvironment(world, sessionLog,
             new NavigationBounds(navigation.MinX, navigation.MaxX, navigation.MinZ, navigation.MaxZ));
         var minionTrace = MinionTraceSink.FromEnvironment(world, sessionLog);
-        var lifecycle = new LifecycleMonitor(world);
+        var lifecycle = new LifecycleMonitor(world)
+        {
+            DeathTimerRunsInZombieLife = MapProgressionRules.Load(data.Paths).StartDeathTimerForZombies,
+        };
         var sync = new ReplicationSyncCounter();
         // DIAGNOSTICS (batch 297): inside a check a match without a random source takes the check's seed.
         var rng = random ?? (SeededRandomSource.CheckSeed is int checkSeed
@@ -846,6 +849,12 @@ internal static class ProductionMatchComposition
             HeroOrderVisible, spellBuffs, data, rng, fidelityTrace);
         heroOrders.NoteWaypointIntent = (hero, route, reason) =>
             collisionTrace.NoteWaypointIntent(hero.NetId, reason, world.Clock.SyncId(), route);
+        // Patch 150: the chase resumes right after the hit (CombatService.AfterSwing150), not at the next scan of the attack order.
+        combat.AfterSwing150 = unit =>
+        {
+            if (unit.PetState is not null) pets.ResumeAfterSwing(unit);
+            else if (unit is { UnitType: UnitType.Hero, OwnerNetId: 0, AttackTarget: not null }) heroOrders.Engine.Continue(unit);
+        };
         // DIAGNOSTICS: tool-only (Amberline.Tools match). Retail runs the bot scripts only on bot seats;
         // a headless match runs them on all ten connected seats (see BotController.Controls and
         // DuelSession.AfkTrackingDisabled).
