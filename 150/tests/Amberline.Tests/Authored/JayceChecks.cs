@@ -114,6 +114,27 @@ public static class JayceChecks
         TestAssert.True(Buff(match.Foe, "JayceSlow") is not null, "the target is slowed");
     }
 
+    [Check("authored150.jayce-to-the-skies-hits-its-target-once-even-when-it-walks-out-of-the-landing-area")]
+    public static void ToTheSkiesFollowsItsTarget()
+    {
+        // Riot's replays of 1.0.0.146 to 152: the target of the leap is hit up to 412 from Jayce as he lands, the others only around him.
+        foreach (var (cast, end, hit) in new[] { (500.0, 690.0, true), (250.0, 250.0, true), (250.0, 400.0, true), (150.0, 150.0, true), (500.0, 1000.0, false) })
+        {
+            using var match = Arena();
+            match.Foe.Position = new Position2(7000 + cast, 7000);
+            TestAssert.True(match.Cast(0, match.Foe), "To the Skies casts");
+            match.Advance(0.2);
+            match.Foe.Position = new Position2(7000 + end, 7000);
+            match.Advance(1.0);
+            var who = $"target at {cast} at the cast, {end} at the landing";
+            var hits = HitsOn(match, "Foe");
+            TestAssert.Equal(hit ? 1 : 0, hits.Count, who);
+            if (hit) TestAssert.Near(Effect("JayceToTheSkies", 1, 1), hits[0].Dealt, 0.05, who + ": Effect1 physical damage");
+            TestAssert.Equal(hit, Buff(match.Foe, "JayceSlow") is not null, who + ": slow");
+            TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+        }
+    }
+
     [Check("authored150.jayce-lightning-field-deals-its-total-over-the-duration")]
     public static void LightningField()
     {
