@@ -84,6 +84,8 @@
     <Compile Remove="$(HostRoot)src\Amberline\Network\Replication\VisibilityRules.cs" />
     <Compile Remove="$(HostRoot)src\Amberline\Network\Replication\ReplicationDelivery.Observers.cs" />
     <Compile Remove="$(HostRoot)src\Amberline\Scripting\BuildingBlocks\BbScript.cs" />
+    <!-- 1.0.0.150 copy: the spectator stream holds the packets as the 1.0.0.150 client reads them (Patch150Wire), as a player's connection does. -->
+    <Compile Remove="$(HostRoot)src\Amberline\Network\Spectator\SpectatorRecorder.cs" />
     <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
     <!-- NOT RETAIL: the scripts written for Amberline (150/scripts), copied beside the binaries as authored-scripts (GameDataPaths). -->
     <None Include="..\..\scripts\**\*.lua" LinkBase="authored-scripts" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
