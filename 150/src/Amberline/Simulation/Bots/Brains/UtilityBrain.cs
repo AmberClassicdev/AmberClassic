@@ -3612,6 +3612,9 @@ public sealed partial class UtilityBrain : IBrain
                 s.Name == CougarSpell || LastStands.Contains(s.Name) || s.Name == "KarmaChakra" ||
                 // Amber Classic (owner, 18 December 2026): Sivir's Spell Shield only against a spell about to hit her (SpellShieldUp).
                 s.Name == "SpellShield" || !RecastNow(o, s, escaping) ||
+                // 1.0.0.150 (25 December 2026): Soraka's Wish only heals; GlobalUltimate casts it for allies in trouble. The rule below also
+                // cast it on a hurt enemy champion near her, with her whole team at full health.
+                (Tuning.CastSense && s.Name.Equals("Wish", StringComparison.OrdinalIgnoreCase)) ||
                 (RunningSpells.Contains(s.Name) && o.Self.Buffs.Contains(s.Name)) ||
                 o.Time - _slotTried[slot] < 0.5 || o.Time - _slotRefused[slot] < 2.0)
                 continue;
