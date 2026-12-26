@@ -108,7 +108,9 @@ public static partial class AirGameDtos
         ("summonerName", member.Account.Summoner), ("summonerInternalName", InternalName(member.Account)),
         ("summonerLevel", (double)member.Account.Loadout.SummonerLevel), ("profileIconId", member.Account.ProfileIconId), ("clientInSynch", true),
         ("pickTurn", game.IsDraft ? member.PickTurn : 1),
-        ("pickMode", PlatformGames.PickMode(game, member, state)), ("aggregatedLifetimeStatistics", List([])));
+        ("pickMode", PlatformGames.PickMode(game, member, state)), ("aggregatedLifetimeStatistics", List([])),
+        // 1.0.0.150 line: the Honor crests AIR 1.70 shows over the player's icon in champion select (PlatformKudos.Badges).
+        ("badges", game.HonorBadges?.Invoke(member.Account) ?? 0));
 
     // Field shape from the stock BotParticipant/GameParticipant classes (alias
     // AirProtocolNames.BotParticipant). `champion` stays null: the client fills it from its

@@ -28,6 +28,8 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
     /// GameDTO's statusOfParticipants).
     /// </summary>
     public TimeSpan PopAcceptTime { get; init; }
+    /// <summary>1.0.0.150 line: the Honor crests a player wears in champion select (<see cref="PlatformKudos.Badges"/>); null for none.</summary>
+    public Func<PlatformAccount, int>? HonorBadges { get; set; }
 
     /// <summary>
     /// Whether a human seat (by account id) may use the cheat commands, asked as each game starts; bot seats never may. The default is the
@@ -184,6 +186,8 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
         public int MapId = PlatformStoreCalendar.NormalRiftMapId;
         /// <summary>Batch 669: the mode, when it is not the map's own (Battle Training: map 1 in TUTORIAL, <see cref="GameMaps.IsPlayedIn"/>).</summary>
         public string? Mode;
+        /// <summary><see cref="PlatformGames.HonorBadges"/>, for the GameDTO's participants.</summary>
+        public Func<PlatformAccount, int>? HonorBadges;
         /// <summary>The mode the game is played in: the GameDTO's gameMode and the server's <c>--game-mode</c>.</summary>
         public string GameMode => Mode ?? GameMaps.ModeOf(MapId);
         public string State = "TEAM_SELECT";
@@ -671,7 +675,7 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
             // Reconstruction: GameDTO.expiryTime is the milliseconds a lobby has left (PracticeGameManager counts it down and
             // the client has a 'Lobby Expired' dialog), but retail's lobby lifetime is not recoverable; 30 minutes is a guess.
             { Created = _clock.GetUtcNow(), Deadline = _clock.GetUtcNow().AddMinutes(30),
-              MapId = mapId, ConfigId = configId, SpectatorMode = spectatorGrid is null ? "NONE" : spectators,
+              HonorBadges = HonorBadges, MapId = mapId, ConfigId = configId, SpectatorMode = spectatorGrid is null ? "NONE" : spectators,
               Mode = mode == Amberline.Core.GameMaps.ModeOf(mapId) ? null : mode };
             game.Members.Add(OfferedSeat(new(account, Team.Order) { Joined = _clock.GetUtcNow() }, mapId));
             _lobbies.Add(game.Id, game);
@@ -2257,6 +2261,7 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
         var game = new Lobby(id, $"{rule.GameName} {id}", "", picked[0].AccountId, 2 * rule.TeamSize)
         {
             QueueId = rule.Id,
+            HonorBadges = HonorBadges,
             MapId = rule.MapId,
             ConfigId = rule.ConfigId,
             Created = now,
