@@ -113,7 +113,7 @@ public sealed partial class TeamMind
     private static void Volley(IReadOnlyList<Fighter> by, Span<double> health, IReadOnlyList<Fighter> on, Span<double> left, double time,
         double fortune, out int target, out double damage)
     {
-        double physical = 0.0, magic = 0.0;
+        double physical = 0.0, magic = 0.0, turrets = 0.0;
         var defended = false;
         for (var i = 0; i < by.Count; i++) defended |= !by[i].Turret && health[i] > 0.0;
         for (var i = 0; i < by.Count; i++)
@@ -121,6 +121,8 @@ public sealed partial class TeamMind
             if (health[i] <= 0.0 || time < by[i].Arrives || by[i].Guardian && !defended || by[i].Stasis && time < by[i].Immune) continue;
             var since = time - by[i].Arrives;
             var casting = !by[i].Turret && since % SpellsAgain < BurstSeconds ? (since < SpellsAgain ? 1.0 : 0.6) / BurstSeconds : 0.0;
+            // A lane's turret pierces armor.
+            if (by[i].Turret && !by[i].Guardian) { turrets += by[i].Weight * by[i].Physical; continue; }
             physical += by[i].Weight * (by[i].Physical + casting * by[i].BurstPhysical);
             magic += by[i].Weight * (by[i].Magic + casting * by[i].BurstMagic);
         }
@@ -131,7 +133,8 @@ public sealed partial class TeamMind
         {
             // Nobody strikes one that is not hurt, nor one that cannot fall and has nothing left to lose.
             if (left[i] <= 0.0 || on[i].Turret || time < on[i].Arrives || time < on[i].Immune || time < on[i].Undying && left[i] <= 1.0) continue;
-            var hit = fortune * StepSeconds * (physical * 100.0 / (100.0 + on[i].Armor) + magic * 100.0 / (100.0 + on[i].Resist));
+            var hit = fortune * StepSeconds * (physical * 100.0 / (100.0 + on[i].Armor) + turrets * 100.0 / (100.0 + (1.0 - MinimalBrain.TurretPierce) * on[i].Armor) +
+                magic * 100.0 / (100.0 + on[i].Resist));
             var cost = left[i] / Math.Max(1e-6, hit) / Math.Max(0.3, on[i].Worth);
             if (cost < best) (best, target, damage) = (cost, i, hit);
         }

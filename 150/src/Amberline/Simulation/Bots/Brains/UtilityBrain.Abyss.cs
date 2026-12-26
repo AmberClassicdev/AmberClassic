@@ -109,7 +109,7 @@ public sealed partial class UtilityBrain
                 .MinBy(s => Distance(s.Position, me.Position)) is not { } turret) return false;
         var reach = turret.AttackRange + turret.Radius + me.Radius;
         var period = Math.Max(0.4, turret.AttackPeriod);
-        var shots = Math.Ceiling(me.Health * 1.1 / Math.Max(1.0, turret.AttackDamage * 100.0 / (100.0 + Math.Max(0.0, me.Armor))));
+        var shots = Math.Ceiling(me.Health * 1.1 / Math.Max(1.0, TurretShot(turret, me.Armor)));
         var dying = 0.5 + shots * period;
         var speed = Math.Max(200.0, me.MoveSpeed);
         var walk = Math.Max(0.0, Distance(turret.Position, me.Position) - reach + 150.0) / speed;
