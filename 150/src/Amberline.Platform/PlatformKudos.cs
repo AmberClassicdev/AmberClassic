@@ -22,9 +22,8 @@ namespace Amberline.Platform;
 /// buttons of that screen (KudosServicePlatform.onGiveKudoSuccess).</item>
 /// </list>
 /// NOT RETAIL / Reconstruction, no source found: how many honors a player could give (per game or per day) and when retail answered
-/// JUST_RAN_OUT, so no budget runs out here; the ribbons (badges: Participant.badges and LoginDataPacket.pendingBadges, bit 0 leader,
-/// 1 mentor, 2 teammate, 3 honorable opponent) and their thresholds, so no ribbon is given (0); GIVE's answer other than JUST_RAN_OUT,
-/// sent as "SUCCESS". One honor per giver, receiver and game, for players of that game only, a teammate with kinds 1–3 and an opponent
+/// JUST_RAN_OUT, so no budget runs out here; the thresholds of the crests (<see cref="Badges"/>), so none is earned by play and the host
+/// gives them by name; GIVE's answer other than JUST_RAN_OUT, sent as "SUCCESS". One honor per giver, receiver and game, for players of that game only, a teammate with kinds 1–3 and an opponent
 /// with kind 4, as the client's two dialogs offer them. The store is one JSON file beside the accounts (kudos.json), or memory only.
 /// </summary>
 public sealed class PlatformKudos
@@ -32,11 +31,26 @@ public sealed class PlatformKudos
     public const int Friendly = 1, Helpful = 2, Teamwork = 3, Honorable = 4;
 
     public sealed record Entry(int[] Totals, int[] Pending);
-    private sealed record State(Dictionary<long, Entry> Summoners, HashSet<string> Given);
+    private sealed record State(Dictionary<long, Entry> Summoners, HashSet<string> Given)
+    {
+        /// <summary>The crests each summoner was already congratulated for (<see cref="PendingBadges"/>).</summary>
+        public Dictionary<long, int> BadgesShown { get; init; } = [];
+    }
+
+    /// <summary>The crests given by the host, beside the accounts: summoner name to crest names, e.g. <c>{"Name": ["HonorableOpponent"]}</c>.</summary>
+    public const string BadgesFile = "honor-badges.json";
+    /// <summary>The crest bits AIR 1.70 reads (KudosChampSelectBadgeRendererEnabled.displayAppropriateBadge, KudosBadgeDialogCommandEnabled).</summary>
+    private static readonly Dictionary<string, int> BadgeBits = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["GreatLeader"] = 1 << 0, ["GreatMentor"] = 1 << 1, ["GreatTeammate"] = 1 << 2, ["HonorableOpponent"] = 1 << 3,
+    };
 
     private readonly object _gate = new();
     private readonly string? _path;
     private readonly State _state;
+    private readonly string? _badgesPath;
+    private DateTime _badgesRead;
+    private Dictionary<string, int> _badges = new(StringComparer.OrdinalIgnoreCase);
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
     public PlatformKudos(string? directory = null)
@@ -44,6 +58,7 @@ public sealed class PlatformKudos
         if (directory is null) { _state = new([], []); return; }
         Directory.CreateDirectory(directory);
         _path = Path.Combine(directory, "kudos.json");
+        _badgesPath = Path.Combine(directory, BadgesFile);
         _state = File.Exists(_path)
             ? JsonSerializer.Deserialize<State>(File.ReadAllText(_path), Json) ?? new([], [])
             : new([], []);
@@ -65,6 +80,58 @@ public sealed class PlatformKudos
             _state.Summoners[summonerId] = entry with { Pending = new int[5] };
             Persist();
             return pending;
+        }
+    }
+
+    /// <summary>
+    /// The crests <paramref name="account"/> wears in champion select: GameParticipant.badges, one bit each. The client shows the first set
+    /// bit of leader, mentor, teammate (its own team or a spectator only) and honorable opponent (both teams), over the summoner's icon.
+    /// <see cref="BadgesFile"/> is read again when it changes; one that cannot be read keeps the crests of the last good one.
+    /// </summary>
+    public int Badges(PlatformAccount account)
+    {
+        lock (_gate)
+        {
+            ReadBadges();
+            return _badges.GetValueOrDefault(account.Summoner);
+        }
+    }
+
+    /// <summary>The login packet's pendingBadges: the crests given since the last login, which the client congratulates for once.</summary>
+    public int PendingBadges(PlatformAccount account)
+    {
+        lock (_gate)
+        {
+            var worn = Badges(account);
+            var shown = _state.BadgesShown.GetValueOrDefault(account.SummonerId);
+            if (worn == shown) return 0;
+            _state.BadgesShown[account.SummonerId] = worn;
+            Persist();
+            return worn & ~shown;
+        }
+    }
+
+    private void ReadBadges()
+    {
+        if (_badgesPath is null) return;
+        // A missing file has a fixed date of its own (1601), so its removal is a change too.
+        var written = File.GetLastWriteTimeUtc(_badgesPath);
+        if (written == _badgesRead) return;
+        _badgesRead = written;
+        try
+        {
+            var given = File.Exists(_badgesPath)
+                ? JsonSerializer.Deserialize<Dictionary<string, string[]>>(File.ReadAllText(_badgesPath)) ?? []
+                : [];
+            var badges = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (summoner, names) in given)
+                badges[summoner] = names.Aggregate(0, (bits, name) => bits | (BadgeBits.TryGetValue(name, out var bit)
+                    ? bit : throw new JsonException($"unknown crest \"{name}\" (known: {string.Join(", ", BadgeBits.Keys)})")));
+            _badges = badges;
+        }
+        catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException)
+        {
+            Console.WriteLine($"WARNING: {_badgesPath} was not read, the Honor crests stay as they were: {error.Message}");
         }
     }
 

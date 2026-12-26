@@ -302,6 +302,61 @@ public static class Air170WireChecks
     }
 
     /// <summary>
+    /// The Honor crests the host gives by summoner name (PlatformKudos.BadgesFile): worn in the GameDTO's participants (GameParticipant.badges,
+    /// bit 3 honorable opponent), congratulated for once at login, read again when the file changes, kept when it cannot be read.
+    /// </summary>
+    [Check("server.air170-honor-crests")]
+    public static void HonorCrests() => HonorCrestsAsync().GetAwaiter().GetResult();
+
+    private static async Task HonorCrestsAsync()
+    {
+        var root = AirBootstrapChecks.TemporaryDirectory("league-air170-crests");
+        try
+        {
+            var home = Path.Combine(root, "accounts");
+            using var accounts = new PlatformAccounts(home);
+            var worn = accounts.RegisterPublic("crested", "testing-password", "Crest Bearer");
+            var plain = accounts.RegisterPublic("plainone", "testing-password", "Plain One");
+            var sessions = new PlatformSessions(accounts);
+            foreach (var (connection, account) in new[] { ("a", worn), ("b", plain) })
+                TestAssert.True(sessions.AuthenticateChannel(connection, account.Username,
+                    sessions.Login(connection, account.Username, sessions.IssueTicket(account), AirLine.ClientVersion).Token));
+            File.WriteAllBytes(Path.Combine(root, "none.exe"), []);
+            await using var manager = new GameManager(new HostSettings(GameData.Default.Paths.Root, Path.Combine(root, "none.exe"),
+                FirstGamePort: PlatformLine.FirstGamePort, MaxGames: 1, BindAddress: "127.0.0.1"), Path.Combine(root, "games"));
+            var kudos = new PlatformKudos(home);
+            var games = new PlatformGames(accounts, manager, "127.0.0.1") { HonorBadges = kudos.Badges };
+            var rpc = new PlatformServices(accounts, sessions, games, kudos: kudos);
+            var file = Path.Combine(home, PlatformKudos.BadgesFile);
+            var date = DateTime.UtcNow;
+            void Write(string text) { File.WriteAllText(file, text); File.SetLastWriteTimeUtc(file, date = date.AddSeconds(5)); }
+            int Pending(string connection) =>
+                Convert.ToInt32(((AsObject)rpc.Route(connection, "clientFacadeService", "getLoginDataPacketForUser", [])!)["pendingBadges"]);
+
+            TestAssert.Equal(0, Pending("a"), "no file, no crest");
+            Write("{\"crest bearer\": [\"HonorableOpponent\"]}");
+            TestAssert.Equal(8, Pending("a"), "congratulated at the next login, without a restart");
+            TestAssert.Equal(0, Pending("a"), "once");
+            TestAssert.Equal(0, new PlatformKudos(home).PendingBadges(worn), "once, also after a restart");
+            TestAssert.Equal(0, Pending("b"), "nobody else");
+
+            games.Create(worn, "crests", "", 1, 2, AirGameDtos.BlindPickConfigId, "CLASSIC", "NONE");
+            var lobby = (AsObject)games.Current(worn.Id)!;
+            RequireClientShapes(lobby, "GameDTO");
+            var seat = (AsObject)((ArrayCollection)lobby["teamOne"])[0];
+            TestAssert.Equal(8, (int)seat["badges"], "worn in the game");
+
+            Write("not json");
+            TestAssert.Equal(8, kudos.Badges(worn), "an unreadable file changes nothing");
+            Write("{\"Crest Bearer\": [\"NoSuchCrest\"]}");
+            TestAssert.Equal(8, kudos.Badges(worn), "nor does an unknown crest");
+            File.Delete(file);
+            TestAssert.Equal(0, kudos.Badges(worn), "taken back with the file");
+        }
+        finally { try { Directory.Delete(root, recursive: true); } catch (IOException) { } }
+    }
+
+    /// <summary>
     /// AIR 1.70's Ranked Teams statistics: getTeamAggregatedStats lists, per queue the team played, each of its players' aggregated stats over
     /// the team's games only; getTeamEndOfGameStats shows one of those games from the team's side; both send only fields 1.70 declares.
     /// </summary>
