@@ -160,6 +160,7 @@ public sealed class PlatformServices
                     loginData["playerStatSummaries"] = AirProfileDtos.PlayerStatSummaries(account, accounts.ResultsFor(account.Id));
                     // Honor received since the last login (PlatformKudos): shown once in the login's context alert, then cleared.
                     loginData["pendingKudosDTO"] = kudos.PendingForLogin(account.SummonerId);
+                    loginData["pendingBadges"] = kudos.PendingBadges(account);
                     // Batch 587: a level above 0 makes the stock client show its leaver warning at this login (checkLeaverPenaltyPopup).
                     loginData["leaverPenaltyLevel"] = accounts.LeaverStatus(account.Id).Level;
                     loginData["broadcastNotification"] = Broadcast;

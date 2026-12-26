@@ -203,8 +203,9 @@ public static class Program
         // Owner, 21 December 2026: in home mode only the logins Settings' Cheat commands list ticks get the cheat commands.
         if (host is not null) games.MayCheat = HostSettingsPage.CheatRule(host.Paths.Settings);
         // 1.0.0.150 line: AIR 1.70's mastery pages, kept beside the accounts (PlatformMasteryBooks).
-        var services = new PlatformServices(accounts, sessions, games, settings.HttpPort, new PlatformMasteryBooks(home),
-            new PlatformKudos(home));
+        var kudos = new PlatformKudos(home);
+        games.HonorBadges = kudos.Badges;
+        var services = new PlatformServices(accounts, sessions, games, settings.HttpPort, new PlatformMasteryBooks(home), kudos);
         await using var chat = new AirXmppHost(accounts, sessions, Path.Combine(home, "social"), settings.XmppPort);
         chat.ActiveChampion = games.ActivePresenceChampion;
         chat.RoomAccess = games.MayEnterRoom;
