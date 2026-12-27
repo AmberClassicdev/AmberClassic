@@ -1844,11 +1844,12 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
     /// <summary>
     /// The missile speed of the unit's own basic attack: the attack spell of the character it is now (<c>{character}BasicAttack</c>), which flies a
     /// missile only for CastType 1, 2 and 3 (a CastType 0 attack lands at its cast frame, as <see cref="OverrideAutoAttack"/> reads it). Nidalee's
-    /// human attack flies at 1750, <c>Nidalee_CougarBasicAttack</c> (CastType 0) does not fly.
+    /// human attack flies at 1750, <c>Nidalee_CougarBasicAttack</c> (CastType 0) does not fly. Patch 150: a unit whose script chose its attack
+    /// slots with a missile spell flies that spell's (<see cref="AttackSlotChoice150"/>: Jayce's cannon, also once an override ends).
     /// </summary>
     internal double AttackMissileSpeed(Entity unit)
     {
-        var name = unit.StatCharacterName + "BasicAttack";
+        var name = unit.AttackSlots150?.MissileSpell ?? unit.StatCharacterName + "BasicAttack";
         if (!Spells.Data.HasSpell(name)) return unit.MissileSpeed;
         return Combat.AttackMissiles150.Speed(name, Spells.Data);
     }
