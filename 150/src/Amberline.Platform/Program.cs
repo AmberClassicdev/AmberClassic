@@ -230,7 +230,7 @@ public static class Program
         if (share is not null && riftScenes is not null) _ = riftScenes.ContinueWith(_ => share.FilesChanged(), TaskScheduler.Default);
         await using var rtmp = new AirRtmpHost(new IPEndPoint(IPAddress.Loopback, settings.RtmpPort),
             services.Route, sessions.AuthenticateChannel, sessions.AccountForConnection, services.Disconnect,
-            Console.Out, services.ResponseSent, sessions.Resume, services.ConnectionClosed,
+            Console.Out, services.ResponseSent, services.Resume, services.ConnectionClosed,
             (connection, peer) =>
             {
                 sessions.ObservePeer(connection, tunnelPeers.Resolve(settings.RtmpPort, peer));
@@ -239,6 +239,7 @@ public static class Program
                 // NOT RETAIL: the game address the friend's player tool reported on this tunnel, for that player's game start.
                 sessions.ObserveGameAddress(connection, tunnelPeers.GameAddress(settings.RtmpPort, peer));
             });
+        services.CloseConnection = rtmp.Close;
         games.Push = (account, body) => rtmp.Push(account, body);
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = [], ContentRootPath = AppContext.BaseDirectory });
         // Store entry grants are credentials in URLs. ASP.NET Core's own lines only from Warning up (batch 643: a line per request and

@@ -4,7 +4,11 @@
 -- the rank of her Q, plus 0.4 of her ability power as in the shipped hook), her energy back (Effect2 of AkaliMota), the impact effect, and the
 -- mark is used up. Order of the two damages (slash first, then the mark) and the stealthed-target case are not documented; this is a choice.
 -- The energy cost change of the same patch (60/55/50/45/40) is already in the 1.0.0.150 spell data.
+-- Damage: the script computes 0.6 of her total attack damage itself (tooltip "+@f1@"), and its three BBApplyDamage also carry PhysicalDamageRatio 1,
+-- which added her whole bonus attack damage on top. Riot's replays (1.0.0.150 and 151, 207 hits on champions): 144 are exactly base + 0.6 total
+-- attack damage + 0.3 ability power; the League of Legends wiki of 8 November 2012 says the same (+60% AD).
 Patches = {
+  { Global = "TargetExecuteBuildingBlocks", Function = "BBApplyDamage", Where = { DamageVar = "DamageToDeal" }, Count = 3, Set = { PhysicalDamageRatio = 0 } },
   { Global = "TargetExecuteBuildingBlocks", Append = {
     { Function = BBIfHasBuff, Params = { OwnerVar = "Target", AttackerVar = "Owner", BuffName = "AkaliMota" }, SubBlocks = {
       { Function = BBGetSlotSpellInfo, Params = { DestVar = "MotaLevel", SpellSlotValue = 0, SpellbookType = SPELLBOOK_CHAMPION,
