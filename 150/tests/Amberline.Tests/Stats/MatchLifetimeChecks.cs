@@ -45,13 +45,10 @@ public static partial class ChampionLiveRegressionChecks
             TestAssert.Near(1475.0 + Ambient(), stats.GoldEarned, 1e-8);
             hero.Inventory = [new InventorySlot(3096), new InventorySlot(3096), null, null, null, null];
             // Batch 149 step 5: a gold item's income is the window buff its copy opens, not the inventory row (no
-            // shipped item record carries FlatGoldPer10Mod). Items/3096.luaobj's OnBuffActivate adds
-            // PhilosophersStone and Spells/PhilosophersStone.luaobj's BuffOnUpdateStats is the whole income (one
-            // BBIncStat IncFlatGoldPer10Mod of Delta 5); the second copy shares that window (its own OnBuffActivate
-            // finds the buff and skips the BBSpellBuffAdd BUFF_REPLACE_EXISTING), which is what "one unique gp10
-            // item" is now. The copy binds on the next spell update (BbItemModule.SyncInventory), so the inventory
-            // set has to see one update before the window pays.
-            runtime.Tick(0.01);
+            // shipped item record carries FlatGoldPer10Mod): the PhilosophersStone buff's BuffOnUpdateStats is the
+            // whole income (one BBIncStat IncFlatGoldPer10Mod of Delta 5) and the second copy shares that buff, which
+            // is what "one unique gp10 item" is. It opens two seconds after the purchase (Patches/3096.lua).
+            for (var step = 0; step < 30; step++) runtime.Tick(0.1);
             var earnedBefore = stats.GoldEarned;
             combat.CombatTick(5, regenerate: false);
             TestAssert.Near(earnedBefore + 1.3 * 5.0 + 0.5 * 5.0, stats.GoldEarned, 1e-8,

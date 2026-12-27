@@ -88,8 +88,8 @@ public sealed class BbItemModule
         // is the internal row that holds the proc off. 3057 writes IsSheen=true (x1.0 base AD, a 1.2 s row),
         // 3078 IsSheen=false (x1.5, 1.3 s), 3100 adds flat AbilityPower instead. 3124's ItemOnSpellCast,
         // ItemOnHitUnit, ItemOnBeingDodged and ItemOnMiss all add one stack of the same Rageblade buff
-        // (Spells/Rageblade.luaobj: ±0.04 attack speed and ±6 AP per stack), on top of the ±0.04 / ±7 its own
-        // OnBuffActivate / OnDeactivate keep for the copy.
+        // (Spells/Rageblade.luaobj: ±0.04 attack speed and ±6 AP per stack). The ±0.04 / ±7 of its own
+        // OnBuffActivate / OnDeactivate never reach the holder (Patches/3124.lua).
         3057, 3078, 3100, 3124,
         // Batch 147 step 4, the damage group: 3116 Rylai's Crystal Scepter, 3117 Boots of Mobility, 3155
         // Hexdrinker and 3187 Hextech Sweeper. Their callbacks are the damage stages of the copy itself
@@ -578,7 +578,6 @@ public sealed class BbItemModule
             if (owner.Item(slot) is { } leaving)
             {
                 Run(hero, leaving, "OnDeactivate");
-                Run(hero, leaving, "OnBuffDeactivate");
             }
             owner.RemoveItem(slot);
             // The copy's tooltip rows go with it (see the move above): an emptied slot shows no item tooltip.
@@ -591,9 +590,10 @@ public sealed class BbItemModule
             if (ScriptFor(now[slot]) is not { } script) continue;
             var binding = owner.SetItem(script, now[slot], slot);
             before[slot] = now[slot];
-            // The client treats the item script as its own buff script: buying the copy is what activates it.
+            // Buying the copy runs the item script's OnActivate only. Its OnBuffActivate / OnBuffDeactivate belong to a buff of the script's
+            // own name, which no purchase adds: Aegis of the Legion's OnBuffActivate creates ZettasManaManipulator_itm.troy, and none of the
+            // 33 Aegis purchases of Riot's 1.0.0.150/151 replays shows it; Guinsoo's Rageblade gives 45 ability power there, not 52.
             Run(hero, binding, "OnActivate");
-            Run(hero, binding, "OnBuffActivate");
         }
     }
 
