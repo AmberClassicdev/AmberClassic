@@ -91,6 +91,16 @@ public static class SelfPlayChecks
         }
     }
 
+    [Check("tools.selfplay-meetings")]
+    public static void OnlySettingsMeet()
+    {
+        var hard = BotTuning.Hard;
+        SelfPlay.Fit(hard with { FightOdds = 1.5, Advice = "x" }, hard with { FightOdds = 1.2 });
+        TestAssert.Throws<ArgumentException>(() => SelfPlay.Fit(hard with { AimError = 0.0 }, hard), "a better hand is no setting");
+        TestAssert.Throws<ArgumentException>(() => SelfPlay.Fit(hard with { FightOdds = 3.0 }, hard), "outside its range");
+        TestAssert.Throws<ArgumentException>(() => SelfPlay.Fit(hard with { TeamKeep = 0.35 }, hard), "a team that stays in what it would not go into");
+    }
+
     [Check("tools.selfplay-draws")]
     public static void DrawsAreFairAndTheControlIsApart()
     {

@@ -111,7 +111,9 @@ public sealed class SelfPlay
         "       match duel --mode <mode> --a <profile> --b <profile> [--pairs N (exactly N; default: until it is clear, at most --most 60)] [--edge 0.2]\n" +
         "       match tune --mode <mode> [--base hard] [--settings TeamEngage,TeamKeep,...] [--explore 24] [--confirm 60] [--edge 0.2] [--reach 0.2]\n" +
         "                  [--rounds 12] [--control 40 (pairs)] [--write <bots-tuning.json>]\n" +
-        "       both: [--bot-tuning <file with the profiles>] [--journal <file.jsonl>] [--jobs <games at once, default: cores>] [--minutes <cap>] [--series 1] [--keep <folder: every game in numbers, to learn from>]\n" +
+        "       match knobs --mode <mode> [--base hard] (the settings self-play may change, their ranges and the profile's values, as JSON)\n" +
+        "       match meet --mode <mode> --meetings N --results <file.jsonl> (pair i of the draws: profile \"ia\" against profile \"ib\" of --bot-tuning; for judge/evolve.py)\n" +
+        "       all: [--bot-tuning <file with the profiles>] [--journal <file.jsonl>] [--jobs <games at once, default: cores>] [--minutes <cap>] [--series 1] [--keep <folder: every game in numbers, to learn from>]\n" +
         "             [--fork-at 600 --fork N] (the same games up to that second, then other rolls: how much was settled by then)\n" +
         "modes: rift, treeline, oldtreeline, aram, dominion";
 
@@ -384,6 +386,11 @@ public sealed class SelfPlay
             var tuning = BotTuning.Load(Text("bot-tuning"));
             if (tuning.Error is { } error) throw new ArgumentException(error);
             BotTuning Profile(string name) => tuning.Names.Contains(name, StringComparer.OrdinalIgnoreCase) ? tuning[name, mode.Name] : throw new ArgumentException($"no profile '{name}'");
+            if (args[0] == "knobs")
+            {
+                Console.WriteLine(Knobs(Profile(Text("base") ?? "hard")));
+                return 0;
+            }
             var play = new SelfPlay(mode, Number("minutes", mode.Minutes), (int)Number("series", 1), Math.Max(1, (int)Number("jobs", Environment.ProcessorCount)), Text("journal")) { Fork = (int)Number("fork", 0), ForkAt = Number("fork-at", 600), Keep = Text("keep") };
             void Done() { if (given.Count > 0) throw new ArgumentException($"unknown option --{given.Keys.First()}"); }
             if (args[0] is "duel" or "simulate")
@@ -395,6 +402,15 @@ public sealed class SelfPlay
                 Say($"{mode.Name}, build {play._build}: A = {a.Name}, B = {b.Name}, unlike in {Unlike(a, b)}");
                 var verdict = play.Series("duel", a, b, pairs ?? most, pairs is null ? edge : null);
                 Say(verdict switch { Verdict.Better => "A is better", Verdict.NotBetter => "A is worse", _ => "no clear difference" });
+                return 0;
+            }
+            if (args[0] == "meet")
+            {
+                var (count, results) = (int.Parse(Text("meetings") ?? throw new ArgumentException("--meetings is missing"), CultureInfo.InvariantCulture), Text("results") ?? throw new ArgumentException("--results is missing"));
+                var meetings = Enumerable.Range(0, count).Select(i => (A: Profile($"{i}a"), B: Profile($"{i}b"))).ToList();
+                Done();
+                foreach (var (a, b) in meetings) Fit(a, b);
+                play.Meet(meetings, results);
                 return 0;
             }
             var basis = Text("base") ?? "hard";
@@ -446,6 +462,50 @@ public sealed class SelfPlay
             Console.Error.WriteLine("match " + args[0] + ": " + exception.Message);
             Console.Error.WriteLine(Usage);
             return 1;
+        }
+    }
+
+    /// <summary>The settings self-play may change, as judge/evolve.py reads them.</summary>
+    private static string Knobs(BotTuning at)
+    {
+        var all = new JsonObject();
+        foreach (var knob in Knob.Of()) all[knob.Name] = new JsonObject { ["min"] = knob.Min, ["max"] = knob.Max, ["value"] = knob.Value(at) };
+        return all.ToJsonString();
+    }
+
+    /// <summary>Two versions that meet to be learned from differ in settings self-play may change, inside their ranges, and in what was learned: a person's limits are no way to win.</summary>
+    public static void Fit(BotTuning a, BotTuning b)
+    {
+        var knobs = Knob.Of();
+        var open = knobs.Select(k => k.Name).Append(nameof(BotTuning.Advice)).ToHashSet();
+        var (x, y) = (Plain(a, ""), Plain(b, ""));
+        if (x.Where(p => p.Value?.ToJsonString() != y[p.Key]?.ToJsonString()).Select(p => p.Key).FirstOrDefault(name => !open.Contains(name)) is { } closed)
+            throw new ArgumentException($"{a.Name} and {b.Name} differ in {closed}, which is not a setting self-play may change");
+        foreach (var t in new[] { a, b })
+        {
+            if (knobs.FirstOrDefault(k => k.Value(a) != k.Value(b) && k.Share(t) is < -1e-9 or > 1.0 + 1e-9) is { } outside) throw new ArgumentException($"{t.Name}: {outside.Name} is outside its range ({outside.Value(t).ToString(CultureInfo.InvariantCulture)})");
+            if (!Knob.Sound(t)) throw new ArgumentException($"{t.Name}: the settings contradict each other");
+        }
+    }
+
+    /// <summary>
+    /// One pair for each meeting, the i-th on draw i of the search's set, told in <paramref name="results"/> in that order as they end: A's score in both games and in the
+    /// mean, or none for a pair a crash spoiled.
+    /// </summary>
+    private void Meet(IReadOnlyList<(BotTuning A, BotTuning B)> meetings, string results)
+    {
+        using var file = new StreamWriter(results, false, new UTF8Encoding(false)) { AutoFlush = true };
+        var index = 0;
+        foreach (var pair in Pairs("search", 0, meetings))
+        {
+            if (_crashes >= 10 && _crashes * 5 > _played) throw new InvalidOperationException($"{_crashes} of {_played} games crashed");
+            var score = ScoreOf(pair);
+            file.WriteLine(new JsonObject
+            {
+                ["meeting"] = index, ["build"] = _build, ["score"] = score is { } mean ? Math.Round(mean, 4) : null, ["first"] = Math.Round(pair.First.Score, 4), ["second"] = Math.Round(pair.Second.Score, 4),
+                ["wins"] = (pair.First.AWon == true ? 1 : 0) + (pair.Second.AWon == true ? 1 : 0), ["losses"] = (pair.First.AWon == false ? 1 : 0) + (pair.Second.AWon == false ? 1 : 0),
+            }.ToJsonString());
+            Say($"meeting {++index} of {meetings.Count}: {(score is { } said ? F(said) : "crashed")}");
         }
     }
 

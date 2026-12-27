@@ -239,6 +239,114 @@ public sealed record BotTuning
     /// </summary>
     public bool CastSense { get; init; } = true;
     [Tunable(0.0, 2.0)] public double RageOut { get; init; } = 1.0;
+    // ---- What the rules go by on Summoner's Rift, to be learned from the results of games (owner, 27 December 2026; tools/selfplay/judge/evolve.py).
+    // Each stood in the code as a number; the values here are those numbers. ----
+
+    /// <summary>Seconds at which the lane phase ends for the team at the latest.</summary>
+    [Tunable(600.0, 1200.0)] public double LaneEnd { get; init; } = 840.0;
+    /// <summary>How many times its worth a structure counts for a team that stands at it already.</summary>
+    [Tunable(1.0, 6.0)] public double PressStay { get; init; } = 3.0;
+    /// <summary>The same for a team still on its way to it.</summary>
+    [Tunable(1.0, 5.0)] public double PressKeep { get; init; } = 2.5;
+    /// <summary>The same for the next structure of the lane where one has just fallen.</summary>
+    [Tunable(1.0, 4.0)] public double PressNext { get; init; } = 2.0;
+    /// <summary>Heroes' worth a fight may look lost by before a siege begun is given up.</summary>
+    [Tunable(0.0, 1.0)] public double PressHold { get; init; } = 0.35;
+    /// <summary>Heroes' worth a fight at a structure must be won by with more of ours alive.</summary>
+    [Tunable(-0.2, 1.0)] public double PressAhead { get; init; } = 0.3;
+    /// <summary>Heroes' worth a fight at a structure must be won by with fewer than four of ours and no wave.</summary>
+    [Tunable(0.2, 1.5)] public double PressFew { get; init; } = 0.9;
+    /// <summary>How much the enemies out of sight count against a siege behind a wave.</summary>
+    [Tunable(0.0, 0.8)] public double FearCovered { get; init; } = 0.2;
+    /// <summary>And against one without.</summary>
+    [Tunable(0.0, 1.0)] public double FearBare { get; init; } = 0.5;
+    /// <summary>Seconds of walk from which a bot still comes to defend an outer turret.</summary>
+    [Tunable(8.0, 35.0)] public double DefendWalk { get; init; } = 18.0;
+    /// <summary>How near our base, as a share of the lane, a wave has to be for one bot to be sent at once.</summary>
+    [Tunable(0.05, 0.3)] public double SweepFrom { get; init; } = 0.12;
+    /// <summary>Heroes' worth the fight for Baron must be won by with more of ours alive.</summary>
+    [Tunable(-0.2, 1.0)] public double BaronAhead { get; init; } = 0.3;
+    /// <summary>The same on even terms.</summary>
+    [Tunable(0.0, 1.5)] public double BaronEven { get; init; } = 0.8;
+    /// <summary>Heroes' worth the fight for Dragon must be won by.</summary>
+    [Tunable(-0.2, 1.0)] public double DragonEdge { get; init; } = 0.4;
+    /// <summary>What Baron is worth, in outer turrets, with more of ours alive.</summary>
+    [Tunable(2.0, 16.0)] public double BaronAheadWorth { get; init; } = 8.0;
+    /// <summary>The same on even terms.</summary>
+    [Tunable(1.0, 10.0)] public double BaronWorth { get; init; } = 4.0;
+    /// <summary>What Dragon is worth, in outer turrets.</summary>
+    [Tunable(0.2, 4.0)] public double DragonWorth { get; init; } = 1.1;
+    /// <summary>Share of its health the team may lose to Dragon or Baron.</summary>
+    [Tunable(0.25, 0.85)] public double BossHealth { get; init; } = 0.5;
+    /// <summary>How sure an enemy just lost from sight is to come to a fight.</summary>
+    [Tunable(0.1, 1.0)] public double LurkChance { get; init; } = 0.5;
+    /// <summary>Seconds after which that is a third of it.</summary>
+    [Tunable(4.0, 40.0)] public double LurkFade { get; init; } = 12.0;
+    /// <summary>Heroes' worth a fight must gain by those away from it for them to be called.</summary>
+    [Tunable(0.0, 0.6)] public double JoinGain { get; init; } = 0.15;
+    /// <summary>Heroes' worth a fight in sight may be lost by where a bot takes a wave.</summary>
+    [Tunable(0.0, 0.8)] public double LaneRisk { get; init; } = 0.25;
+    /// <summary>Seconds before the group's lane is chosen again.</summary>
+    [Tunable(3.0, 30.0)] public double GroupHold { get; init; } = 8.0;
+    /// <summary>How many times its worth the group's lane counts then.</summary>
+    [Tunable(1.0, 2.5)] public double GroupKeep { get; init; } = 1.35;
+    /// <summary>How many times its worth the middle counts for the group.</summary>
+    [Tunable(0.8, 2.0)] public double GroupMiddle { get; init; } = 1.15;
+    /// <summary>How near one another they are together.</summary>
+    [Tunable(800.0, 2600.0)] public double GroupNear { get; init; } = 1600.0;
+    /// <summary>How near our side, as a share of the lane, another lane's wave has to be for one to leave the group for it.</summary>
+    [Tunable(0.2, 0.6)] public double SideCatch { get; init; } = 0.42;
+    /// <summary>How much better another act must look before a bot leaves the one it is at.</summary>
+    [Tunable(0.0, 0.3)] public double OptionKeep { get; init; } = 0.12;
+    /// <summary>Health below which it leaves any fight it is not about to win.</summary>
+    [Tunable(0.08, 0.35)] public double LowHealth { get; init; } = 0.2;
+    /// <summary>How many times its side the enemies near must be worth for it to leave, hurt.</summary>
+    [Tunable(1.1, 2.5)] public double Outpowered { get; init; } = 1.6;
+    /// <summary>The same a little less hurt.</summary>
+    [Tunable(1.05, 2.0)] public double OutpoweredHurt { get; init; } = 1.3;
+    /// <summary>How many times its health the enemies' burst must be for it to leave, hurt.</summary>
+    [Tunable(0.8, 2.0)] public double DangerAt { get; init; } = 1.3;
+    /// <summary>How much sooner they kill than are killed for it to leave.</summary>
+    [Tunable(0.8, 1.8)] public double RaceMargin { get; init; } = 1.15;
+    /// <summary>Share of its health the minions may take in a trade before it leaves.</summary>
+    [Tunable(0.05, 0.35)] public double MobShare { get; init; } = 0.15;
+    /// <summary>Health below which it leaves a hero clearly ahead of it.</summary>
+    [Tunable(0.4, 1.0)] public double AheadHealth { get; init; } = 0.75;
+    /// <summary>Health below which it leaves an all-in it is losing.</summary>
+    [Tunable(0.2, 0.8)] public double LosingBelow { get; init; } = 0.5;
+    /// <summary>How far beyond its reach an all-in begins.</summary>
+    [Tunable(100.0, 800.0)] public double AllinReach { get; init; } = 400.0;
+    /// <summary>Share of its health an all-in may cost.</summary>
+    [Tunable(0.5, 1.2)] public double AllinTaken { get; init; } = 0.85;
+    /// <summary>Heroes' worth by which its own reading of an even fight sends it in.</summary>
+    [Tunable(0.1, 1.2)] public double EvenIn { get; init; } = 0.55;
+    /// <summary>And sends it away.</summary>
+    [Tunable(0.1, 1.2)] public double EvenOut { get; init; } = 0.5;
+    /// <summary>Health below which a hero that gets away is still run after.</summary>
+    [Tunable(0.15, 0.7)] public double ChaseBelow { get; init; } = 0.35;
+    /// <summary>Health it needs to strike the team's structure.</summary>
+    [Tunable(0.2, 0.7)] public double PressHealth { get; init; } = 0.4;
+    /// <summary>Health it needs to walk to a fight of its team.</summary>
+    [Tunable(0.2, 0.7)] public double JoinHealth { get; init; } = 0.4;
+    /// <summary>Health below which one that keeps backing off in lane goes home.</summary>
+    [Tunable(0.35, 0.75)] public double HomeHeat { get; init; } = 0.55;
+    /// <summary>Health below which a jungler goes home between two camps.</summary>
+    [Tunable(0.25, 0.7)] public double HomeJungle { get; init; } = 0.45;
+    /// <summary>An enemy's health below which it plays for the kill.</summary>
+    [Tunable(0.3, 0.8)] public double FinishBelow { get; init; } = 0.5;
+    /// <summary>And how much healthier than him it must be.</summary>
+    [Tunable(0.05, 0.5)] public double FinishLead { get; init; } = 0.2;
+    /// <summary>An enemy's health below which it flashes for the kill.</summary>
+    [Tunable(0.1, 0.5)] public double FlashKill { get; init; } = 0.25;
+    /// <summary>Its own health below which it flashes away.</summary>
+    [Tunable(0.15, 0.6)] public double FlashAway { get; init; } = 0.35;
+    /// <summary>An enemy's health below which it ignites him in an all-in.</summary>
+    [Tunable(0.25, 0.8)] public double IgniteBelow { get; init; } = 0.5;
+    /// <summary>Health below which it drinks a potion.</summary>
+    [Tunable(0.3, 0.85)] public double PotionBelow { get; init; } = 0.6;
+    /// <summary>Seconds between two of a jungler's visits to a lane.</summary>
+    [Tunable(10.0, 90.0)] public double GankPause { get; init; } = 30.0;
+
     /// <summary>1.0.0.150: seconds of walk a jungler, or anyone after the lane phase, goes for an altar of the Twisted Treeline (a laner less).</summary>
     [Tunable(3.0, 20.0)] public double AltarWalk { get; init; } = 9.0;
     /// <summary>1.0.0.150: seconds a team of three keeps to the lane it sieges without taking anything off its structure (0: chosen anew each second).</summary>

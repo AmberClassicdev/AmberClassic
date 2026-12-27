@@ -119,7 +119,7 @@ public sealed partial class TeamMind
                 var eta = (1.15 * MinimalBrain.Distance(foe.Position, at) - 900.0) / Math.Max(300.0, foe.MoveSpeed) - since;
                 if (eta <= 4.0) maybe.Add(Strength(foe, Math.Max(0.0, eta), Math.Max(about, Math.Exp(-Math.Max(0.0, since - 4.0) / 20.0))));
             }
-            if (foes.Count > 0 && Judge(ours, foes) < -0.25) break;
+            if (foes.Count > 0 && Judge(ours, foes) < -_tuning.LaneRisk) break;
             // A hero lost for a wave is a bad trade, a small chance of it one worth taking.
             if (maybe.Count > 0 && Expect(ours, foes, maybe) < -_tuning.WaveRisk * ours.Count) break;
             deep = share;
@@ -132,7 +132,7 @@ public sealed partial class TeamMind
         if (_siege >= 0) { _groupLane = _siege; return; }
         // The lane whose next structure is worth the most for the time until the team and a wave of ours are there: twenty minions of ours stood
         // at a side lane's turret while the team walked up and down the middle.
-        if (_groupLane < 0 || lanes.All(l => l.Id != _groupLane) || o.Time - _groupSince > 8.0)
+        if (_groupLane < 0 || lanes.All(l => l.Id != _groupLane) || o.Time - _groupSince > _tuning.GroupHold)
         {
             double Value(LaneNow l)
             {
@@ -140,7 +140,7 @@ public sealed partial class TeamMind
                 var walks = left.Select(b => Walk(b.Position, s.Position) / Math.Max(200.0, b.MoveSpeed)).Order().ToList();
                 var wave = Wave(o, l, s);
                 var there = Math.Max(walks[walks.Count / 2], wave.Eta + (wave.Count < 4 ? 15.0 : 0.0));
-                return Worth(s, false) / (there + 20.0) * (l.Id == _groupLane ? 1.35 : 1.0) * (lanes.Count == 3 && l.Id == 1 ? s.RoleLane < 0 ? 1.5 : 1.15 : 1.0);
+                return Worth(s, false) / (there + 20.0) * (l.Id == _groupLane ? _tuning.GroupKeep : 1.0) * (lanes.Count == 3 && l.Id == 1 ? s.RoleLane < 0 ? 1.5 : _tuning.GroupMiddle : 1.0);
             }
             var lane = lanes.OrderByDescending(Value).First().Id;
             if (lane != _groupLane) _togetherUntil = -100.0;
@@ -168,7 +168,7 @@ public sealed partial class TeamMind
         {
             if (catchers <= 0) break;
             var keeper = left.FirstOrDefault(b => Keeping(b.Id, lane.Id));
-            var wave = lane.TheirMinions >= 1 && lane.Theirs < (keeper is null ? 0.42 : depth);
+            var wave = lane.TheirMinions >= 1 && lane.Theirs < (keeper is null ? _tuning.SideCatch : depth);
             if (!wave) continue;
             var side = keeper ?? left.OrderBy(b => Walk(b.Position, lane.Meeting) + b.Class switch
                 { ChampionClass.Support => 6000.0, ChampionClass.Tank => 1500.0, ChampionClass.Fighter => -1500.0, _ => 0.0 } +
@@ -182,7 +182,7 @@ public sealed partial class TeamMind
         // Together: all but one of those not on their way back from home stand within 1600 of the foremost.
         var up = left.Where(b => Walk(b.Position, o.OwnFountain) > 2500.0).ToList();
         var lead = up.OrderByDescending(b => Along(group.Route, b.Position)).FirstOrDefault();
-        var near = lead is null ? 0 : up.Count(b => Gap(b, lead) < 1600.0) + bots.Count(b => !left.Contains(b) && Gap(b, lead) < 1600.0);
+        var near = lead is null ? 0 : up.Count(b => Gap(b, lead) < _tuning.GroupNear) + bots.Count(b => !left.Contains(b) && Gap(b, lead) < _tuning.GroupNear);
         if (near >= Math.Max(2, Math.Min(left.Count, lanes.Count == 2 ? 2 : 3)) || lanes.Count == 1 && near >= 2) _togetherUntil = o.Time + 6.0;
         Together = o.Time < _togetherUntil;
         foreach (var b in left) orders[b.Id] = new Orders(Errand.Lane, _groupLane, 0, group.Meeting, Together || sally ? 1.0 : _steady ? _tuning.GroupApart : 0.45, "group");

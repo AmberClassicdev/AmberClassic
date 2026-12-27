@@ -5,6 +5,7 @@
 | `judge.py` | who is going to win, at any moment (below) |
 | `limits.py` | what keeps it from knowing sooner |
 | `advise.py` | which team decision adds to the chance to win |
+| `evolve.py` | what each of the bots' settings is worth, all at once, from who won |
 | `cycle.py` | all of it, round after round, alone |
 
 # The judge of a match
@@ -63,6 +64,22 @@ that the bots do not give up a thing for good, or do one thing only, on a guess.
 A lot is held until what it chose can be done (30 to 120 seconds), and its worth is read after 150: a Baron takes some 50 seconds to walk to and kill, and what was
 given up half way or judged too early only shows the cost. `learn` also tells what each kind was worth by the time it is asked.
 
+# What the settings are worth
+
+`advise.py` can only learn between choices the rules offer, and in 1,198 games after Gen 5 it found nothing better. `evolve.py` changes the bots themselves: every
+play setting of the Rift (those marked `[Tunable]` in `BotTuning.cs`: when to press a structure, to fight, to go home, to take Baron) and eleven leanings laid over the learned
+advice (more or less of Dragon, of the middle lane, of bold choices). None of them touches what keeps a bot human: sight, reaction, clicks, aim, dodging, mistakes.
+
+Two versions meet, sides swapped, on a draw never used before: in one, each setting is a step above the center or below it, by lot; in the other, a step the other way.
+Only the score of the two games counts, so nothing that merely looks good is learned. Every pair speaks of all the settings at once; `Belief` weighs what each
+one is worth against what chance alone would show, and says how sure it is. The next versions stand about the place believed best.
+
+    python3 evolve.py tell <folder>/<loop>       what is believed of each setting
+    python3 test_evolve.py                       the checks, on made-up bots whose best settings are known
+
+How many games it takes depends on how much better the settings can make the bots, which only real games tell. On made-up bots (score between -1 and 1, 97 settings, 2,000 games):
+where the best settings are worth 0.50 it found 0.22 on average, where they are worth 0.20 it found 0.01, and where nothing is to be had it kept nothing.
+
 # Round after round
 
     python3 cycle.py run <folder> --tool <Amberline.Tools.dll>
@@ -71,10 +88,14 @@ given up half way or judged too early only shows the cost. `learn` also tells wh
 
 In `loop.ps1` it is one line of the queue: `learn | <build> | run <python> <path>/cycle.py run <folder> --one --tool {tool} --jobs {jobs} | forever`.
 
-The duel is what proves: an advice goes to it once the odds are four in five that it is good, and more games are played first when they are not (`--parts`).
+A round plays 75 pairs (`--pairs`), learns, and goes to the duel once a version is believed clearly better; if not, it plays more (`--parts`, four times at most), and the games count on
+in the next round. The duel is what proves. `lessons.jsonl` holds every pair, `settings.json` the settings and where the best has them, `round-NNN/settings.txt` what was believed then.
+A version kept writes `gen-N.json` (its advice) and `gen-N-profile.json` (all its settings, to play it elsewhere).
+
+`--learn decisions` goes back to the judge and `advise.py`. A round begun the other way is closed as it stands; its games stay.
 
 When the bots themselves change: `--profile <file.json>` holds their new settings (in the queue, where a JSON text would lose its quotes), and `--since <round>` leaves out the
-games played before. The tool may change between two rounds.
+games played before (`--learn decisions` only). The tool may change between two rounds; pairs of another build count half.
 
 Play, learn, duel; a new version becomes the best, and takes the next number (Gen 5, Gen 6...), only when it wins. Gen 1: the bots online in 0.1.31; Gen 2: the
 first rework; Gen 3: b81096a5; Gen 4: 3dab6433. A new one no better than the best passes the duel about 6 times in 100, so each new best

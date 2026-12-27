@@ -3,7 +3,7 @@
 import argparse, os, sys, tempfile, time
 import cycle
 
-OPTIONS = argparse.Namespace(games=10, parts=3, memory=2, since=1, most=50, edge=0.1, profile='{"base":"hard"}', lots='{"Lots":0.3}', rounds=None, one=False, start='Gen 4', next=5, free=0.0, pause=0.0, jobs=1, tool='none')
+OPTIONS = argparse.Namespace(learn='decisions', pairs=30, games=10, parts=3, memory=2, since=1, most=50, edge=0.1, profile='{"base":"hard"}', lots='{"Lots":0.3}', rounds=None, one=False, start='Gen 4', next=5, free=0.0, pause=0.0, jobs=1, tool='none')
 
 
 class Made(cycle.Cycle):

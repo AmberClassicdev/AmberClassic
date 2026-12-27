@@ -43,6 +43,9 @@ A kept game also holds `choices`: every forty seconds of the match, what each te
 rules would take (`Would`, -1 for staying in the lanes), what was taken (`Chosen`), whether it was drawn (`Drawn`) and with which chances (`Probs`, staying
 first). `Lots` is the share drawn (`learn.json`; never in a match with players), `Advice` the file of what was learned from them (`judge/README.md`).
 
+`match knobs --mode rift --base hard` lists the settings that can be learned, with their ranges and values. `match meet --mode rift --meetings N --results out.jsonl
+--bot-tuning file.json` plays profile `0a` against `0b`, `1a` against `1b`..., one pair of games each on a draw of its own: that is how `judge/evolve.py` tries many settings at once.
+
 `loop.ps1` plays a list of series unattended on a Windows machine, in one folder; its header says how.
 
 ## Tuning
