@@ -78,6 +78,12 @@ public sealed partial class Entity
     /// </summary>
     public List<Position2> InterruptedLaneWaypoints { get; set; } = new();
 
+    /// <summary>
+    /// 1.0.0.150 copy: the whole lane the unit was born to walk. The routes a minion carries later also hold the points of its ways back to the
+    /// lane, which are no part of it (MinionAiSystem.LaneOnly). Empty for a unit with no lane.
+    /// </summary>
+    public IReadOnlyList<Position2> LaneRoute { get; set; } = [];
+
     internal void RetainLaneRouteForControl()
     {
         // 1.0.0.150 copy: a Dominion wave unit has no MinionType, only its lane script, and walks a lane like any other. Without this its

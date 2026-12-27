@@ -147,13 +147,13 @@ public sealed partial class MinionAiSystem
             if (routeLength <= length + HeldMarchDetour) break;
         }
         if (best is not null) EmitWaypoints(minion, _movement.InstallPath(minion, best), "held-march-repath");
+    }
 
-        static double RouteLength(IReadOnlyList<Position2> route)
-        {
-            var total = 0.0;
-            for (var index = 1; index < route.Count; index++) total += Distance(route[index - 1], route[index]);
-            return total;
-        }
+    private static double RouteLength(IReadOnlyList<Position2> route)
+    {
+        var total = 0.0;
+        for (var index = 1; index < route.Count; index++) total += Distance(route[index - 1], route[index]);
+        return total;
     }
 
     /// <summary>
