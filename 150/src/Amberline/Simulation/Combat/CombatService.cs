@@ -747,9 +747,12 @@ public sealed partial class CombatService : IEndOfGameEngine
                 // Map1 sv_SpellAoERatio belongs to the category, not each spell caller.
                 // Reconstruction: life steal and spell vamp are engine sustain, not a script IncHealth, so they
                 // send no UnitApplyHeal (retail's server-only caller is not in the client binary).
+                // 1.0.0.150: no BuffOnHeal factor touches them either (the wound's 0.5, the Proving Grounds aura's 0.8, Vladimir's Tides):
+                // the health gained in Riot's replays is the damage times the replicated stat. A Grievous Wound halves the life steal in
+                // that stat and leaves the spell vamp whole. Reconstruction: a holder that cannot be healed at all (a factor of 0) gains nothing.
                 Healing.Apply(sustainSource,
                     amount * sustain * Math.Max(0.0, vampScale) *
-                    (sourceKind == DamageSourceKind.SpellAoe ? 0.333 : 1.0) * HealingMultiplier(sustainSource),
+                    (sourceKind == DamageSourceKind.SpellAoe ? 0.333 : 1.0) * (HealingMultiplier(sustainSource) > 0.0 ? 1.0 : 0.0),
                     announce: false);
                 if (sustainSource.Health > oldHealth && _transport.IsWireReady(sustainSource))
                     _transport.SendHealth(sustainSource, sustainSource.Health);
