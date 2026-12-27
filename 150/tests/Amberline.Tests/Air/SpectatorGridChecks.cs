@@ -72,6 +72,16 @@ public static class SpectatorGridChecks
             TestAssert.Equal((7, 30_000L, 0), await Last(0), "then all there is");
             TestAssert.Equal(5, (await JsonAsync(port, Meta(42))).GetProperty("lastChunkId").GetInt32() - 1, "a client that starts now joins later");
 
+            // The match's start as the one keyframe, once the recorder wrote it: without one the client crashes when its viewer goes back in time.
+            TestAssert.Equal(0, meta.GetProperty("lastKeyFrameId").GetInt32(), "a stream without a keyframe names none");
+            byte[] start = [1, 2, 3];
+            File.WriteAllBytes(SpectatorRecorder.KeyframePath(folder), start);
+            meta = await JsonAsync(port, Meta(42));
+            var chunkInfo = await JsonAsync(port, "/observer-mode/rest/consumer/getLastChunkInfo/NA1/42/0/token");
+            TestAssert.Equal((1, 1, 2), (meta.GetProperty("lastKeyFrameId").GetInt32(), chunkInfo.GetProperty("keyFrameId").GetInt32(),
+                chunkInfo.GetProperty("nextChunkId").GetInt32()), "keyframe 1, and the match's first chunk after it");
+            TestAssert.Equal(Convert.ToHexString(start), Convert.ToHexString((await GetAsync(port, "/observer-mode/rest/consumer/getKeyFrame/NA1/42/1/token")).Body), "the keyframe as is");
+
             // The end: the last chunk ends the game once it is offered.
             clock.Now = Start.AddSeconds(played);
             Close(10);
@@ -98,7 +108,7 @@ public static class SpectatorGridChecks
             TestAssert.Equal("1.80.35", Encoding.ASCII.GetString(version));
 
             // Anything else is 404 (400 for what is not a GET); the platform id, <n> and token segments are not read.
-            foreach (var path in new[] { Meta(43), Chunk(42, 0), Chunk(42, 9), "/observer-mode/rest/consumer/getKeyFrame/NA1/42/1/token",
+            foreach (var path in new[] { Meta(43), Chunk(42, 0), Chunk(42, 9), "/observer-mode/rest/consumer/getKeyFrame/NA1/42/2/token",
                          "/observer-mode/rest/consumer/getGameMetaData/NA1/42", "/observer-mode/rest/consumer/getGameDataChunk/NA1/42/x/token",
                          "/observer-mode/rest/consumer/getGameMetaData/NA1/-42/token", "/observer-mode/rest/consumer/nothing/NA1/42/1/token", "/" })
                 TestAssert.True((await GetAsync(port, path)).Head.StartsWith("HTTP/1.0 404 Not Found\r\n", StringComparison.Ordinal), path);

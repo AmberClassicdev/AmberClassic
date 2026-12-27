@@ -56,10 +56,19 @@ public sealed class SpectatorRecorder : IReplicationTransport
     /// </summary>
     public const double PauseHeartbeatSeconds = 5.0;
 
+    /// <summary>StartSpawn's opcode as the 1.0.0.150 client reads it.</summary>
+    private const byte StartSpawn150 = 0x5F;
+
+    /// <summary>The stream's one keyframe (<see cref="WriteKeyframe"/>).</summary>
+    public const int KeyframeId = 1;
+
+    public static string KeyframePath(string folder) => Path.Combine(folder, "keyframe-1.bin");
+
     private static readonly PlaintextPacket EndGameShape = CombatPackets.EndGame(true);
 
     private readonly SpectatorRecording _recording;
     private readonly string _folder;
+    private readonly string _chunkKey;
     private readonly DuelSession _session;
     private readonly ReplicationDelivery _delivery;
     private readonly Func<double> _gameTime;
@@ -85,6 +94,7 @@ public sealed class SpectatorRecorder : IReplicationTransport
         _chunkSeconds = firstChunk.TotalSeconds;
         _recording = new SpectatorRecording(folder, chunkKey);
         _folder = folder;
+        _chunkKey = chunkKey;
         _session = session;
         _delivery = delivery;
         _gameTime = gameTime;
@@ -139,6 +149,7 @@ public sealed class SpectatorRecorder : IReplicationTransport
             _t0 = _gameTime();
             _startup = true;
             foreach (var packet in startup()) Add(packet);
+            if (_units is not null) WriteKeyframe();
             Cut();
             _startup = false;
             _chunkOpenedAt = _monotonic();
@@ -147,6 +158,17 @@ public sealed class SpectatorRecorder : IReplicationTransport
             Write("INFO", "spectator.recording", null);
         }
         catch (Exception error) { Stop("start", error); }
+    }
+
+    /// <summary>
+    /// 1.0.0.150: the keyframe that lets the client go back in time. It clears the match, plays the newest keyframe before the time asked for and
+    /// winds from there; with none at all it crashes. As Riot's first one (97b4, October 2012), it is the start-up from StartSpawn on, without the
+    /// loading screen. Riot has one more for every minute; from this one alone the client winds from the match's start.
+    /// </summary>
+    private void WriteKeyframe()
+    {
+        var spawn = _chunk.FindIndex(packet => packet is { Channel: LeagueProtocolConstants.CombatChannel, Data: [StartSpawn150, ..] });
+        if (spawn >= 0) File.WriteAllBytes(KeyframePath(_folder), SpectatorChunk.Seal(SpectatorChunk.Pack(_chunk.GetRange(spawn, _chunk.Count - spawn)), _chunkKey));
     }
 
     /// <summary>A packet every seat gets that a spectator sees too (the session's own sends).</summary>
