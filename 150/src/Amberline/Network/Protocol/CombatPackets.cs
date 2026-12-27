@@ -1109,6 +1109,36 @@ public static class CombatPackets
         return Packet(stream, LeaguePacketReliability.Reliable, Hero(victimNetId), Target(killerNetId == 0 ? victimNetId : killerNetId));
     }
 
+    /// <summary>EventDetailsList id 61 in the 132 list, <c>OnDeathAssist</c> (62 in 150, Patch150Wire).</summary>
+    public const byte DeathAssistEvent = 61;
+
+    /// <summary>
+    /// 1.0.0.150: a champion's assist, on the assistant, with its <c>ParamsAssist</c>. The assists of the HUD and of the scoreboard are the
+    /// client's own ASSISTS statistic, which only two things write: the whole 0x44 snapshot it asks for when the scoreboard opens, and its
+    /// OnDeathAssist listener (0x8f4e30, registered for event 0x3E at 0x8f7ac3), which adds one. Without this event the HUD kept the old
+    /// number until the scoreboard was opened. Layout, from the reader (0x457ee0: 37 bytes from the event id) and Riot's five 1.0.0.150 player
+    /// replays (448 of 448 assists, one event per name in OnChampionDie's list, in its order and before it): the victim, the time the assistant last
+    /// took part, his physical, magical and true damage to the victim, one over the number of assistants, the kill's gold, the killer.
+    /// </summary>
+    public static PlaintextPacket DeathAssist(uint assistantNetId, uint victimNetId, uint killerNetId, float lastAt,
+        float physical, float magical, float trueDamage, float share, float goldGiven)
+    {
+        using var writer = ProtocolEncoding.Writer(38, out var stream);
+        writer.Write((byte)0xAC);
+        writer.Write(assistantNetId);
+        writer.Write(DeathAssistEvent);
+        writer.Write(victimNetId);
+        writer.Write(lastAt);
+        writer.Write(physical);
+        writer.Write(magical);
+        writer.Write(trueDamage);
+        writer.Write(share);
+        writer.Write(goldGiven);
+        writer.Write(killerNetId);
+        writer.Flush();
+        return Packet(stream, LeaguePacketReliability.Reliable, Hero(assistantNetId), Target(victimNetId));
+    }
+
     /// <summary>
     /// Batch 455: the stock client's EventDetailsList ids (one table entry per id, filled by the static initializer); the event byte of
     /// 0x4B and 0xAC indexes it, and the announcer finds the event's Announcements_*.ini section by the entry's name.
