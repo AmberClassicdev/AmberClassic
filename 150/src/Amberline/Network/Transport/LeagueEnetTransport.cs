@@ -285,6 +285,13 @@ public sealed class LeagueEnetHost : IDisposable
         LeagueEnetNative.PeerPing(peer.Identity);
     }
 
+    internal void SetSilenceLimit(LeagueEnetPeer peer, uint milliseconds)
+    {
+        EnsureOwner();
+        EnsurePeer(peer);
+        LeagueEnetNative.PeerTimeout(peer.Identity, 0, milliseconds, milliseconds);
+    }
+
     internal LeagueEnetPeerStats Stats(LeagueEnetPeer peer)
     {
         EnsureOwner();
@@ -484,6 +491,9 @@ public sealed class LeagueEnetPeer
     public void Reset() => _host.Reset(this);
 
     public void Ping() => _host.Ping(this);
+
+    /// <summary>How long the peer may leave reliable packets unanswered before ENet drops it; 0 is ENet's own rule (5 to 30 s).</summary>
+    internal void SetSilenceLimit(uint milliseconds) => _host.SetSilenceLimit(this, milliseconds);
 
     public LeagueEnetPeerStats Stats => _host.Stats(this);
 
@@ -716,6 +726,13 @@ internal static class LeagueEnetNative
     internal static extern void amberline_enet_peer_ping(IntPtr peer);
 
     internal static void PeerPing(IntPtr peer) => amberline_enet_peer_ping(peer);
+
+    // ENet's own export: the bridge's peer handle is the ENetPeer itself.
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    private static extern void enet_peer_timeout(IntPtr peer, uint limit, uint minimum, uint maximum);
+
+    internal static void PeerTimeout(IntPtr peer, uint limit, uint minimum, uint maximum)
+        => enet_peer_timeout(peer, limit, minimum, maximum);
 
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     internal static extern int amberline_enet_peer_stats(IntPtr peer, out NativePeerStats stats);

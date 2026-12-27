@@ -58,6 +58,12 @@ public sealed partial class MatchRuntimeNetwork : IDisposable
     private readonly Dictionary<long, PeerLossWindow> _peerLoss = new();
     private readonly Dictionary<long, ReplicationObserver> _observers = new();
     private readonly Dictionary<long, long> _authenticationDeadlines = new();
+    /// <summary>
+    /// NOT RETAIL (tower defense only): how long a client may stay silent while it loads. One frozen by its loading answered nothing for
+    /// 11.7 s, was dropped by ENet and closed itself. Shorter than the session's own loading limit (180 s).
+    /// </summary>
+    private const uint LoadingSilenceMilliseconds = 120_000;
+    private readonly HashSet<long> _loadingPeers = new();
     private readonly Dictionary<(string Event, string Reason), int> _authenticationOutcomeCounts = new();
     private readonly Func<long> _monotonicTimestamp;
     private long _lastAuthenticationSummary;
@@ -301,6 +307,8 @@ public sealed partial class MatchRuntimeNetwork : IDisposable
                             ["n"] = @event.Payload.Length,
                             ["redacted"] = true,
                         });
+                        if (Amberline.Simulation.Maps.TowerDefense.TowerDefenseMode.Enabled && _loadingPeers.Add(receivePeer.ConnectionId))
+                            receivePeer.SetSilenceLimit(LoadingSilenceMilliseconds);
                         Send(authOutputs);
                         break;
                     }
@@ -394,6 +402,7 @@ public sealed partial class MatchRuntimeNetwork : IDisposable
         Send(_runtime.Session.RunSchedulers());
         KickAfkPeers();
         DropLoadingTimeouts();
+        EndLoadingSilence();
         // The production loop pumps without flushing and then ticks. Publish
         // scheduler readiness to the observer before either flush path runs.
         EnsureObservers();
@@ -490,6 +499,7 @@ public sealed partial class MatchRuntimeNetwork : IDisposable
         _peerSamples.Remove(connectionId);
         _peerLoss.Remove(connectionId);
         _authenticationDeadlines.Remove(connectionId);
+        _loadingPeers.Remove(connectionId);
         Send(DetachSeat(_runtime, connectionId));
         if (_observers.Remove(connectionId, out var observer))
             _runtime.Delivery.RemoveObserver(observer.ObserverId);
@@ -531,6 +541,19 @@ public sealed partial class MatchRuntimeNetwork : IDisposable
                 !_peers.TryGetValue(connectionId, out var peer) || !peer.IsUsable) continue;
             Detach(connectionId, "loading-timeout");
             peer.DisconnectLater();
+        }
+    }
+
+    /// <summary>A client that has loaded into a started match is under ENet's own limit again: a player who leaves is noticed as before.</summary>
+    private void EndLoadingSilence()
+    {
+        if (_loadingPeers.Count == 0 || !_runtime.Session.Started) return;
+        foreach (var connectionId in _loadingPeers.ToArray())
+        {
+            if (_runtime.Session.Participant(connectionId) is not { Ready: true } ||
+                !_peers.TryGetValue(connectionId, out var peer) || !peer.IsUsable) continue;
+            peer.SetSilenceLimit(0);
+            _loadingPeers.Remove(connectionId);
         }
     }
 
