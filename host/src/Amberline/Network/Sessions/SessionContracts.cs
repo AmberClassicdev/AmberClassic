@@ -43,7 +43,9 @@ public sealed record SessionParticipantDefinition(
     bool IsBot = false,
     bool CanCheat = true,
     // NOT RETAIL (Amber Classic): a bot seat's brain profile (easy, normal, hard or one of bots-tuning.json); null: normal.
-    string? BotProfile = null)
+    string? BotProfile = null,
+    // The Honor crests the seat wears, one bit each (leader, mentor, teammate, honorable opponent); only the 1.0.0.150 line sends them.
+    int HonorBadges = 0)
 {
     private static readonly Lazy<RuneCatalog> DefaultRunes = new(() =>
         new RuneCatalog(GameData.Default.Paths));
@@ -99,6 +101,7 @@ public sealed class SessionParticipant
         IsBot = definition.IsBot;
         CanCheat = definition.CanCheat;
         BotProfile = definition.BotProfile;
+        HonorBadges = definition.HonorBadges;
         var loadout = SummonerLoadout.ValidatePair(definition.SummonerSpell1, definition.SummonerSpell2);
         SummonerSpell1 = loadout.First;
         SummonerSpell2 = loadout.Second;
@@ -117,6 +120,8 @@ public sealed class SessionParticipant
     public bool IsBot { get; }
     /// <summary>NOT RETAIL (Amber Classic): the bot seat's brain profile (SessionParticipantDefinition.BotProfile).</summary>
     public string? BotProfile { get; }
+    /// <summary>The Honor crests of the loading screen (SessionParticipantDefinition.HonorBadges).</summary>
+    public int HonorBadges { get; }
     public string SummonerSpell1 { get; }
     public string SummonerSpell2 { get; }
     public int SummonerLevel { get; }

@@ -1,6 +1,8 @@
 using System.Buffers.Binary;
 using Amberline.Network.Protocol;
 using Amberline.Core;
+using Amberline.Network.Sessions;
+using Amberline.Server;
 
 namespace Amberline.Tests.Network;
 
@@ -231,6 +233,40 @@ public static class Patch150WireChecks
         TestAssert.Equal(30, back.Length);
         TestAssert.Equal((ushort)0x123, BinaryPrimitives.ReadUInt16LittleEndian(back.AsSpan(27)));
         TestAssert.Equal((byte)1, back[29]);
+    }
+
+    /// <summary>
+    /// The loading screen's Honor crest (client 0x883dcf): PlayerLiteInfo 0xA3 for the player's own team, 0xA4 for the other team and, when
+    /// 0xA3 is 0, for everybody; ids 1 leader, 2 mentor, 4 teammate, 8 honorable opponent.
+    /// </summary>
+    [Check("protocol.150-loading-crests")]
+    public static void LoadingScreenCarriesTheHonorCrests()
+    {
+        (int Worn, int Ally, int Enemy)[] rows = [(0, 0, 0), (8, 0, 8), (4, 4, 0), (12, 4, 8), (7, 1, 0), (6, 2, 0)];
+        var champions = ServerOptions.SupportedChampions.ToArray();
+        var players = rows.Select((row, index) => new MatchPlayer($"Seat {index + 1}", champions[index],
+            index % 2 == 0 ? Team.Order : Team.Chaos, HonorBadges: row.Worn)).ToArray();
+        byte[] Synch(MatchPlayer[] seats)
+        {
+            var roster = MatchRoster.ToParticipants(seats).Select(seat => new SessionParticipant(seat)).Select(seat => new LeagueLoadingPlayer(
+                seat.PlayerId, seat.Name, seat.ChampionName, TeamMapping.ToNative(seat.Team), HonorBadges: seat.HonorBadges)).ToArray();
+            return Wire(LoadingPackets.SynchVersionS2C(players: roster), new Patch150Units());
+        }
+
+        var worn = Synch(players);
+        var plain = Synch([.. players.Select(player => player with { HonorBadges = 0 })]);
+        TestAssert.Equal(4492, worn.Length, "the packet's size does not change");
+        TestAssert.Equal(4492, plain.Length);
+        for (var index = 0; index < 12; index++)
+        {
+            var at = 0x0A + index * 165;
+            var (_, ally, enemy) = index < rows.Length ? rows[index] : default;
+            TestAssert.Equal((byte)ally, worn[at + 0xA3], $"entry {index + 1}, own team");
+            TestAssert.Equal((byte)enemy, worn[at + 0xA4], $"entry {index + 1}, other team");
+            worn[at + 0xA3] = worn[at + 0xA4] = 0;
+        }
+        TestAssert.True(worn.AsSpan().SequenceEqual(plain), "nothing else changes");
+        TestAssert.Throws<ArgumentException>(() => MatchRoster.Validate([players[0] with { HonorBadges = 16 }]));
     }
 
     [Check("protocol.150-changed-layouts")]
