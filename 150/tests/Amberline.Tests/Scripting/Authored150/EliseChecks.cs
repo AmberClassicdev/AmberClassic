@@ -1,4 +1,5 @@
 using Amberline.Core;
+using Amberline.Simulation.Spells;
 using Amberline.Simulation.Spells.Bb;
 using static Amberline.Tests.BbM3;
 
@@ -323,6 +324,43 @@ public static class Authored150EliseChecks
         TestAssert.True(bite.Count == 1, $"230 + 8% of missing health at rank 5 ({string.Join(" | ", match.Log.Hits)})");
         TestAssert.True(Dist(match.Hero.Position, match.Foe.Position) < 250, $"Elise lunged to the foe ({Dist(match.Hero.Position, match.Foe.Position):0})");
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
+    /// <summary>
+    /// Riot's 1.0.0.150 servers sealed both summoner spells while EliseSpiderE was on her (25 Rappels of 25, replays 14aa14e8 and 97b41d48) and gave
+    /// them back as it ended, before the 0.5 s of EliseSpiderEDescentTrigger.
+    /// </summary>
+    [Check("scripting.authored150-elise-rappel-seals-the-summoner-spells")]
+    public static void RappelSealsSummoners()
+    {
+        foreach (var onFoe in new[] { false, true })
+        {
+            using var match = Arena();
+            var hero = match.Hero;
+            hero.SummonerSpells[0] = "SummonerHeal";
+            hero.SummonerSpells[1] = "SummonerHaste";
+            hero.Health = hero.MaxHealth * 0.5;
+            bool Summoner(int slot)
+            {
+                var here = new Position3(hero.Position.X, 0, hero.Position.Z);
+                return match.Runtime.Spells.HandleCastRequest(hero, new SpellCastRequest(slot, true, here, here, hero.NetId), match.Now);
+            }
+            TestAssert.True(match.Cast(3), "Spider Form casts");
+            match.Advance(0.5);
+            match.Refill();
+            TestAssert.False(hero.SpellSeals.IsSealed(true, 0) || hero.SpellSeals.IsSealed(true, 1), "both are open on the ground");
+            TestAssert.True(onFoe ? match.Cast(2, match.Foe) : match.Cast(2, at: new Position2(6800, 7000)), "Rappel casts");
+            match.Advance(0.3);
+            TestAssert.True(Buff(hero, "EliseSpiderE") is not null, "Elise is in the air");
+            TestAssert.True(hero.SpellSeals.IsSealed(true, 0) && hero.SpellSeals.IsSealed(true, 1), "both are sealed in the air");
+            TestAssert.False(Summoner(0) || Summoner(1), "neither casts in the air");
+            for (var waited = 0.0; waited < 4.0 && Buff(hero, "EliseSpiderE") is not null; waited += 0.05) match.Advance(0.05);
+            TestAssert.True(Buff(hero, "EliseSpiderE") is null, "Rappel ended");
+            TestAssert.Equal(onFoe, Buff(hero, "EliseSpiderEDescentTrigger") is not null, "only the descent on a foe has its 0.5 s left");
+            TestAssert.False(hero.SpellSeals.IsSealed(true, 0) || hero.SpellSeals.IsSealed(true, 1), "both are given back as the buff ends");
+            TestAssert.True(Summoner(0) && Summoner(1), "and both cast");
+            TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+        }
     }
 
     [Check("scripting.authored150-elise-rappel-lifts-and-lands")]
