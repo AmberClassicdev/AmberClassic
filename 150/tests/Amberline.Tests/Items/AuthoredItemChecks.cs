@@ -65,6 +65,8 @@ public static class AuthoredItemChecks
         {
             var (fixture, holder, _) = Duel(item);
             using var production = fixture.Runtime;
+            // Nine seconds after the purchase for Athene's Unholy Grail (Items/3174.lua), one for the Locket's aura (Items/3190.lua).
+            for (var t = 0.0; item is 3174 or 3190 && t < 9.5; t += 0.05) production.Tick(0.05);
             TestAssert.True(holder.Buffs.Any(b => b.Name == buff), $"{item} keeps {buff} on its holder");
         }
     }
