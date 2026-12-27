@@ -44,45 +44,36 @@ public static class CardPanel
         $"bar|{status.Wave}|{status.Lives}|{status.Next}|{(status.Seconds is { } left ? Math.Max(0, (int)Math.Ceiling(left)) : -1)}|{status.Button}"));
 
     /// <summary>
-    /// The tip beside the mouse: a title, a word at its right, then the lines, an empty one for a gap. It takes the place of the one shown.
+    /// The tip beside the mouse, for the tower <paramref name="tower"/>: a title, a word at its right, then the lines, an empty one for a gap.
     /// The client reads one chat line per image, so the lines go together, "^" between them, in as few pieces as they fit in.
     /// </summary>
-    public static IEnumerable<string> Tip(string title, string right, IEnumerable<string> lines)
+    public static IEnumerable<string> Tip(uint tower, string title, string right, IEnumerable<string> lines)
     {
-        yield return Line($"tip|{title}|{right}");
+        yield return Line($"tip|{tower}|{title}|{right}");
         foreach (var piece in Pieces(string.Join('^', lines), LineBytes - Encoding.UTF8.GetByteCount($"{Mark}tiptext|")))
             yield return Line($"tiptext|{piece}");
         yield return Line("tipshow");
     }
 
-    /// <summary>Tells the movie that the towers are there to be asked about: it says nothing of the mouse before.</summary>
-    public static string TipsOn() => Line("tipon");
+    /// <summary>The player's camera, for the movie to find the tower under the mouse; the direction in ten-thousandths.</summary>
+    public static string TipCamera(int x, int y, int z, int directionX, int directionY, int directionZ) =>
+        Line(string.Create(CultureInfo.InvariantCulture, $"tipcam|{x}|{y}|{z}|{directionX}|{directionY}|{directionZ}"));
 
-    public static string CloseTip() => Line("tip");
+    /// <summary>A tower of the map: its foot, its height and its width from the middle. <paramref name="root"/> is the one to ask about.</summary>
+    public static string TipTower(uint tower, uint root, double x, double y, double z, double height, double width) =>
+        Line(string.Create(CultureInfo.InvariantCulture, $"tiptower|{tower}|{root}|{x:0}|{y:0}|{z:0}|{height:0}|{width:0}"));
+
+    public static string TipGone(uint tower) => Line(string.Create(CultureInfo.InvariantCulture, $"tipgone|{tower}"));
 
     /// <summary>The slot of a "!td pick n" line, or null for any other.</summary>
     public static int? Pick(string line) =>
         line.StartsWith("!td pick ", StringComparison.Ordinal) &&
         int.TryParse(line.AsSpan(9).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var slot) ? slot : null;
 
-    public static bool IsMouse(string line) => line.StartsWith("!td at", StringComparison.Ordinal);
-
-    /// <summary>
-    /// Where a "!td at x y aspect" line (thousandths) puts the mouse on the screen: 0 to 1 from the left and from the top, with the screen's
-    /// width over its height. Null for "!td at" alone, the mouse is not on the map, and for anything else.
-    /// </summary>
-    public static (double Across, double Down, double Aspect)? Mouse(string line)
-    {
-        var words = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (!IsMouse(line) || words.Length != 5) return null;
-        Span<double> values = stackalloc double[3];
-        for (var index = 0; index < 3; index++)
-        {
-            if (!int.TryParse(words[2 + index], NumberStyles.None, CultureInfo.InvariantCulture, out var value)) return null;
-            values[index] = value / 1000.0;
-        }
-        return values[0] <= 1.0 && values[1] <= 1.0 && values[2] is > 0.2 and < 10.0 ? (values[0], values[1], values[2]) : null;
-    }
+    /// <summary>The tower of a "!td tip n" line, or null for any other.</summary>
+    public static uint? TipAsked(string line) =>
+        line.StartsWith("!td tip ", StringComparison.Ordinal) &&
+        uint.TryParse(line.AsSpan(8).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var tower) ? tower : null;
 
     private static string Line(string text) => Encoding.UTF8.GetByteCount(Mark + text) <= LineBytes ? Mark + text
         : throw new ArgumentException($"a panel line over {LineBytes} bytes: {text}", nameof(text));
