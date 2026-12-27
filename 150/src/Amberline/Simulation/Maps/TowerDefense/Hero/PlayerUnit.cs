@@ -20,8 +20,9 @@ public static class PlayerUnit
     /// <summary>What the unit is drawn larger by: 0.3 is 30 % more than the game's own minion.</summary>
     public const double Growth = 0.3;
 
-    /// <summary>The empty button of the towers' menu (pack.py), for the two summoner slots.</summary>
-    private const string NoSpell = "TDTowerNone";
+    /// <summary>The empty button of the towers' menu (pack.py), for every slot the player has no use of.</summary>
+    internal const string NoSpell = "TDTowerNone";
+
     private const byte CastOpcode = 0xA3;
 
     /// <summary>What every seat loads, whatever a launcher or a roster asks for; null outside the mode.</summary>
