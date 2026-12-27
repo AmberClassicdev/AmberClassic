@@ -7,7 +7,7 @@ What the bots' settings should be: learned from the results of games in which al
 
 advise.py learns one thing, what the team goes for after the lane phase, and reads what a choice was worth off the judge. Both have come to their end (27
 December 2026): in 1,198 games nothing better than Gen 5 was found, and the judge's word disagreed with the result of the match. Here:
-  - every setting self-play may change (`match knobs`) is learned: fights, trades, retreats, trips home, sieges, bosses, waves, and how the team weighs its choices;
+  - every setting self-play may change (`match knobs`) and that does something on the map (ELSEWHERE) is learned: fights, trades, retreats, trips home, sieges, bosses, waves, and how the team weighs its choices;
   - version A has each setting a step up or down, drawn by lot, and version B the opposite, so that one pair of games says something about every setting;
   - only the result of the match counts, over all its length.
 
@@ -17,8 +17,27 @@ itself learned from the games (`Belief`), so that few games move the settings li
 import argparse, json, math, os, sys
 import numpy as np
 
-# Settings that do nothing for these bots on Summoner's Rift: other maps' own, those of a team that holds one aim (HoldsAim, off), one champion's.
-ELSEWHERE = ('Abyss', 'Altar', 'Siege', 'Point', 'Aim', 'Rage')
+# Settings that do nothing for these bots on a map, by the start of their names: other maps' own, those of a team that holds one aim (HoldsAim, off), one
+# champion's. Read out of the bots' code (TeamMind.*, UtilityBrain.*); one that is not named here is learned.
+_NEVER = ('Aim', 'Rage')
+# The Rift's own: its defence, its sweeps, its groups, its Baron after a won fight, its recall out of a bad lane.
+_RIFT = ('GuardOdds', 'DefendWalk', 'SweepFrom', 'SideDepth', 'SideCatch', 'SallyLead', 'GroupApart', 'GroupNear', 'GroupMiddle', 'GroupHold', 'GroupKeep', 'LaneEnd', 'BaronAhead', 'HomeHeat')
+# What keeps a plan for a structure steady: the Rift's, and the old Treeline's with TreelineHolds.
+_STEADY = ('PressKeep', 'PressGrace', 'PressSoon')
+# With one lane, or none, there is nothing to share out, no epic monster, no camp and no jungler.
+_LANES = _RIFT + _STEADY + ('Altar', 'Siege', 'LaneRisk', 'WaveRisk', 'PressStay', 'PressNext', 'PressHealth', 'Baron', 'Dragon', 'BossHealth', 'HomeHealth', 'HomeJungle', 'GankPause')
+ELSEWHERE = {
+    'rift': _NEVER + ('Abyss', 'Altar', 'Siege', 'Point'),
+    # The new Treeline's epic monster is Vilemaw (Baron*), the old one's a dragon; only the new one has altars.
+    'treeline': _NEVER + _RIFT + _STEADY + ('Abyss', 'Point', 'Dragon'),
+    'oldtreeline': _NEVER + _RIFT + ('Abyss', 'Point', 'Altar', 'Baron'),
+    # The team's stance is one for all five there (Abyss*): what the other maps weigh a fight with is asked only before a brush is entered. Nobody goes home.
+    'aram': _NEVER + _LANES + ('Point', 'Team', 'Lurk', 'JoinGain', 'JoinHealth', 'EvenIn', 'EvenOut', 'ChaseBelow', 'HomeGold'),
+    # Points instead of lanes: no siege.
+    'dominion': _NEVER + _LANES + ('Abyss', 'Press', 'Fear'),
+}
+# How much a learned advice counts: nothing without one.
+ADVICE = ('Advice',)
 # A step, as a share of a setting's range. One that is off at its end takes a step long enough to be on (SallyLead: 3 against 7).
 STEP, STEPS = 0.25, {'SallyLead': 1.0 / 3.0}
 # How the team weighs its options, laid over what was learned of them (advise.py): points of the chance to win for one usual step of a fact. At this size
@@ -37,18 +56,26 @@ class Knob:
         return min(self.most, max(self.least, value))
 
 
-def knobs_of(told, leans=True):
-    """From what `match knobs` tells: the settings of the Rift, and the leanings."""
-    out = [Knob(name, k['min'], k['max'], STEPS.get(name, STEP) * (k['max'] - k['min'])) for name, k in told.items() if not name.startswith(ELSEWHERE)]
+def knobs_of(told, leans=True, mode='rift'):
+    """From what `match knobs` tells: the settings that do something on this map, and the leanings when there is an advice to lay them over."""
+    out = [Knob(name, k['min'], k['max'], STEPS.get(name, STEP) * (k['max'] - k['min'])) for name, k in told.items()
+           if not name.startswith(ELSEWHERE[mode] if leans or mode == 'rift' else ELSEWHERE[mode] + ADVICE)]
     return out + ([Knob('lean:' + name, -LEAN_MOST, LEAN_MOST, LEAN) for name in LEANS] if leans else [])
+
+
+# The settings that draw one line together: when a team goes in, stays in, leaves and stays away; and the Proving Grounds' own.
+LINES = (('TeamEngage', 'TeamKeep', 'TeamLeave', 'TeamStay'), ('AbyssEngage', 'AbyssKeep', 'AbyssLeave'))
 
 
 def sound(at):
     """Whether the numbers make sense together (Knob.Sound of the tool): a team that would go in, stay and leave at once has no line to hold."""
-    engage, keep, leave, stay = (at.get(name) for name in ('TeamEngage', 'TeamKeep', 'TeamLeave', 'TeamStay'))
-    if None in (engage, keep, leave, stay):
-        return True
-    return engage >= keep + 0.05 and stay >= leave + 0.05 and keep >= leave and engage > stay
+    for line in LINES:
+        if any(name not in at for name in line):
+            continue
+        engage, keep, leave, *stay = (at[name] for name in line)
+        if engage < keep + 0.05 or keep < leave or stay and (stay[0] < leave + 0.05 or engage <= stay[0]):
+            return False
+    return True
 
 
 def meeting(knobs, center, random):
@@ -155,14 +182,16 @@ class Belief:
             to = here + float(np.clip(sure * slope / bend - here, -far, far))
             out[k.name] = round(k.inside(self.origin[k.name] + to * k.step), 5)
         # Bent back toward the center until the team's lines agree with one another.
-        share = 1.0
-        while not sound(out) and share > 1e-3:
-            share *= 0.7
-            for name in ('TeamEngage', 'TeamKeep', 'TeamLeave', 'TeamStay'):
-                out[name] = round(center[name] + share * (out[name] - center[name]), 5)
-        if not sound(out):
-            for name in ('TeamEngage', 'TeamKeep', 'TeamLeave', 'TeamStay'):
-                out[name] = center[name]
+        for line in LINES:
+            if any(name not in out for name in line):
+                continue
+            share = 1.0
+            while not sound({name: out[name] for name in line}):
+                share = share * 0.7 if share > 1e-3 else 0.0
+                for name in line:
+                    out[name] = round(center[name] + share * (out[name] - center[name]), 5) if share else center[name]
+                if not share:
+                    break
         return out
 
     def tell(self, most=None):

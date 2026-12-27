@@ -2,7 +2,7 @@
 """
 The bots learn by playing themselves, round after round, alone:
 
-    cycle.py run <folder> --tool <Amberline.Tools.dll> [--jobs 12] [--games 150]
+    cycle.py run <folder> --tool <Amberline.Tools.dll> [--jobs 12] [--games 150] [--mode aram --profile <their settings>]
     cycle.py tell <folder>                              what each round cost and brought
 
 A round (evolve.py):
@@ -16,7 +16,8 @@ With --learn decisions, 1 and 2 are those of before: the best bots play each oth
 to win, and advise.py which decision adds to it. It found Gen 5, and in 1,198 games more nothing better.
 
 Each version kept has the next generation's number (Gen 5, Gen 6...), its advice in gen-<number>.json and all its settings in gen-<number>-profile.json; one that has not won yet, or did not, is only a
-candidate for that number.
+candidate for that number. Off the Rift (--mode) they are called Version 1, Version 2..., their files the same: a generation is the Rift's. Each map has a folder of its
+own, for what a setting is worth differs from one to the next.
 
 Everything is under <folder>; a file named `stop` there ends it, and running it again goes on where it was (finished games are not played twice). It installs
 nothing. The game's data come from the environment, as for the tool itself (GAME_DATA_ROOT, AMBERLINE_EXEHOST, AMBERLINE_AUTHORED_SCRIPTS).
@@ -26,6 +27,7 @@ import numpy as np
 import evolve
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+START = {'rift': '{"base":"hard","FairEyes":true,"DodgeReaction":0.2}'}
 BETTER, WORSE, UNCLEAR, NO_BETTER = 'A is better', 'A is worse', 'no clear difference', 'A is not better'
 
 
@@ -44,6 +46,16 @@ class Cycle:
             with open(self.file, encoding='utf-8') as file:
                 self.state = json.load(file)
             self.move_in()
+        # A folder is one map's: what was learned on one says nothing of another. Those from before other maps were learned are the Rift's.
+        asked = getattr(options, 'mode', None)
+        self.mode = self.state.get('mode') or ('rift' if os.path.exists(self.file) else asked or 'rift')
+        if asked and asked != self.mode:
+            sys.exit(f'{self.folder}: this folder learns {self.mode}, not {asked}')
+        self.state['mode'] = self.mode
+
+    def called(self, number):
+        """What the version kept under this number is called."""
+        return f'{"Gen" if self.mode == "rift" else "Version"} {number}'
 
     def at(self, *names):
         return os.path.join(self.folder, *names)
@@ -88,7 +100,7 @@ class Cycle:
     def names(self):
         """The best bots' name, and the number a new version would get."""
         name = self.state['name'] or self.options.start
-        return name, int(name.split()[1]) + 1 if self.state['name'] else self.options.next
+        return name, int(name.split()[1]) + 1 if self.state['name'] else self.options.next or (5 if self.mode == 'rift' else 1)
 
     # ---- The outside: the tool and the two learners ----
 
@@ -148,7 +160,9 @@ class Cycle:
 
     def profiles(self, new=None):
         """The settings the sides of this round play with."""
-        plain = self.options.profile
+        plain = self.options.profile or START.get(self.mode)
+        if not plain:
+            sys.exit(f'--profile is missing: the settings the bots start from on {self.mode}')
         if not plain.lstrip().startswith('{'):
             with open(plain, encoding='utf-8-sig') as file:
                 plain = file.read()
@@ -166,7 +180,7 @@ class Cycle:
         """The best bots against themselves: one game a draw, both sides drawing lots."""
         r = self.state['round']
         here = self.at(f'round-{r:03d}')
-        self.call(self.tool('match', 'simulate', '--mode', 'rift', '--a', 'learn', '--b', 'learn', '--pairs', str(self.options.games), '--series', str(100000 + 100 * r + part),
+        self.call(self.tool('match', 'simulate', '--mode', self.mode, '--a', 'learn', '--b', 'learn', '--pairs', str(self.options.games), '--series', str(100000 + 100 * r + part),
                             '--jobs', str(self.options.jobs), '--bot-tuning', self.profiles(), '--keep', os.path.join(here, 'games'), '--journal', os.path.join(here, 'games.jsonl')),
                   os.path.join(here, f'play-{part}.txt'))
         return len(os.listdir(os.path.join(here, 'games')))
@@ -191,7 +205,7 @@ class Cycle:
         """A against B on new draws, until one is ruled out or `most` pairs are played (`proof`: only whether A is better). Returns the tool's word and its line of figures."""
         r = self.state['round']
         here = self.at(f'round-{r:03d}')
-        said = self.call(self.tool('match', 'duel', '--mode', 'rift', '--a', a, '--b', b, '--edge', str(edge or self.options.edge), *proof, '--most', str(most), '--series', str(series + r),
+        said = self.call(self.tool('match', 'duel', '--mode', self.mode, '--a', a, '--b', b, '--edge', str(edge or self.options.edge), *proof, '--most', str(most), '--series', str(series + r),
                                    '--jobs', str(self.options.jobs), '--bot-tuning', self.profiles(self.state['steps'].get('version') or self.state['steps'].get('advice')), '--journal', os.path.join(here, f'{name}.jsonl')),
                          os.path.join(here, f'{name}.txt'))
         lines = [re.sub(r'^\[[\d:.]+\] ', '', line) for line in said.splitlines()]
@@ -217,12 +231,12 @@ class Cycle:
     def known_settings(self):
         """The settings that are learned and where the best bots have them. They are asked of the tool once a round: another build may have more."""
         r = self.state['round']
-        said = self.call(self.tool('match', 'knobs', '--mode', 'rift', '--base', 'best', '--bot-tuning', self.profiles()), self.at(f'round-{r:03d}', 'knobs.txt'))
+        said = self.call(self.tool('match', 'knobs', '--mode', self.mode, '--base', 'best', '--bot-tuning', self.profiles()), self.at(f'round-{r:03d}', 'knobs.txt'))
         told = json.loads(next(line for line in reversed(said.splitlines()) if line.startswith('{')))
         # The leanings lie over the advice the best had when the settings began to be learned, and are counted from there.
         if self.state['best'] and not self.state.get('root'):
             self.state['root'] = os.path.basename(self.state['best'])
-        knobs = evolve.knobs_of(told, leans=bool(self.state.get('root')))
+        knobs = evolve.knobs_of(told, leans=bool(self.state.get('root')), mode=self.mode)
         at = {**{k.name: told[k.name]['value'] if k.name in told else 0.0 for k in knobs}, **{n: v for n, v in self.state.get('leans', {}).items() if self.state.get('root')}}
         with open(self.at('settings.json'), 'w', encoding='utf-8') as file:
             json.dump({'knobs': [vars(k) for k in knobs], 'best': at}, file, indent=1)
@@ -264,7 +278,7 @@ class Cycle:
         path, results = os.path.join(here, f'versions-{part}.json'), os.path.join(here, f'meet-{part}.jsonl')
         with open(path, 'w', encoding='utf-8') as file:
             json.dump({'profiles': sides}, file)
-        self.call(self.tool('match', 'meet', '--mode', 'rift', '--meetings', str(len(meetings)), '--results', results, '--series', str(100000 + 100 * r + part), '--jobs', str(self.options.jobs),
+        self.call(self.tool('match', 'meet', '--mode', self.mode, '--meetings', str(len(meetings)), '--results', results, '--series', str(100000 + 100 * r + part), '--jobs', str(self.options.jobs),
                             '--bot-tuning', path, '--keep', os.path.join(here, 'games'), '--journal', os.path.join(here, 'games.jsonl')), os.path.join(here, f'play-{part}.txt'))
         said = {row['meeting']: row for row in evolve.read(results)}
         rows = [{'a': a, 'b': b, 'score': said[i]['score'], 'build': said[i]['build']} for i, (a, b) in enumerate(meetings) if i in said and said[i]['score'] is not None]
@@ -295,7 +309,7 @@ class Cycle:
         known = self.step('known-0', lambda: self.believe(found))
         self.say(f'round {r}: {known["pairs"]} pairs in all, {len(found["knobs"])} settings; the version believed best scores {known["mean"]:+.3f} (+-{1.96 * known["off"]:.3f}) against the best. Surest: ' + '; '.join(known['surest']))
         best, number = self.names()
-        new, at, control = f'candidate for Gen {number}', self.state['center'], None
+        new, at, control = f'candidate for {self.called(number)}', self.state['center'], None
         steps.setdefault('version', self.version(at, found['at'], self.at(f'round-{r:03d}', 'candidate.json')))
         trial = self.trial(games, best, number)
         verdict = self.step('duel', lambda: self.meet('duel', 'new', 'best', 200000, self.options.most, self.options.trial_edge, ('--risk', str(self.options.risk), '--miss', '0.1')))
@@ -304,29 +318,30 @@ class Cycle:
         self.say(f'round {r}: trial {trial["number"]}, {new} (A) against {best}: {verdict[0]}. {verdict[1]}')
         kept = verdict[0] == BETTER
         trial['duel'] = self.count(verdict[1])
-        if kept:
+        # The first one kept from the bots of the start has just met them.
+        if kept and (self.state['name'] or self.state['best']):
             trial['state'] = 'control'
             control = self.step('control', lambda: self.meet('control', 'new', 'start', 300000, self.options.most))
             self.say(f'round {r}: {new} (A) against {self.options.start}, the start: {control[0]}. {control[1]}')
             trial['control'] = self.count(control[1])
             kept = control[0] != WORSE
-        trial.update(state='won' if kept else 'lost', gen=f'Gen {number}' if kept else None, ended=time.strftime('%Y-%m-%d %H:%M:%S'))
+        trial.update(state='won' if kept else 'lost', gen=self.called(number) if kept else None, ended=time.strftime('%Y-%m-%d %H:%M:%S'))
         if kept:
             self.state['profile'] = {n: v for n, v in steps['version'].items() if n != 'Advice'}
             self.state['leans'] = {n: v for n, v in at.items() if n.startswith('lean:')}
             if 'Advice' in steps['version']:
                 self.state['best'] = self.at(f'gen-{number}.json')
                 shutil.copyfile(steps['version']['Advice'], self.state['best'])
-            self.state['name'] = f'Gen {number}'
+            self.state['name'] = self.called(number)
             with open(self.profiles(), encoding='utf-8') as file, open(self.at(f'gen-{number}-profile.json'), 'w', encoding='utf-8') as out:
                 json.dump(json.load(file)['profiles']['best'], out, indent=1)
-            self.say(f'round {r}: kept. This is Gen {number}, the best now')
+            self.say(f'round {r}: kept. This is {self.called(number)}, the best now')
         else:
             # From the best again, by what is believed now that the duel has spoken.
             self.state['center'] = dict(found['at'])
             self.believe(found)
             self.say(f'round {r}: trial {trial["number"]} is not kept; {best} stays the best, and its games count on')
-        self.close(r, games, known['pairs'], [known['mean'], known['mean'] - 1.96 * known['off'], known['mean'] + 1.96 * known['off']], verdict[0] or None, verdict[1], control, kept, f'Gen {number}' if kept else new, 'settings')
+        self.close(r, games, known['pairs'], [known['mean'], known['mean'] - 1.96 * known['off'], known['mean'] + 1.96 * known['off']], verdict[0] or None, verdict[1], control, kept, self.called(number) if kept else new, 'settings')
 
     def trial(self, games, best, number):
         """This round's trial among all of them (state.json, `trials`), for whoever shows how the learning goes. Taken up again, it is the same one."""
@@ -335,7 +350,7 @@ class Cycle:
             profile = f'round-{r:03d}/trial-profile.json'
             with open(self.profiles(self.state['steps']['version']), encoding='utf-8') as file, open(self.at(profile), 'w', encoding='utf-8') as out:
                 json.dump(json.load(file)['profiles']['new'], out, indent=1)
-            trials.append({'number': len(trials) + 1, 'round': r, 'time': time.strftime('%Y-%m-%d %H:%M:%S'), 'games': games, 'against': best, 'for': f'Gen {number}', 'state': 'duel', 'duel': None,
+            trials.append({'number': len(trials) + 1, 'round': r, 'time': time.strftime('%Y-%m-%d %H:%M:%S'), 'games': games, 'against': best, 'for': self.called(number), 'state': 'duel', 'duel': None,
                            'control': None, 'gen': None, 'profile': profile, 'journal': f'round-{r:03d}/duel.jsonl'})
             self.save()
         return trials[-1]
@@ -364,7 +379,7 @@ class Cycle:
         if any(name.startswith('games-' if self.options.learn == 'settings' else 'pairs-') for name in steps):
             games = len(os.listdir(self.at(f'round-{r:03d}', 'games'))) if os.path.isdir(self.at(f'round-{r:03d}', 'games')) else 0
             self.say(f'round {r}: closed after {games} games, nothing kept; learning {self.options.learn} from here on')
-            self.close(r, games, 0, [0.0, 0.0, 0.0], None, None, None, False, f'candidate for Gen {self.names()[1]}', 'decisions' if self.options.learn == 'settings' else 'settings')
+            self.close(r, games, 0, [0.0, 0.0, 0.0], None, None, None, False, f'candidate for {self.called(self.names()[1])}', 'decisions' if self.options.learn == 'settings' else 'settings')
 
     def round(self):
         self.turn()
@@ -382,7 +397,7 @@ class Cycle:
                 break
             part += 1
         kept, (best, number) = False, self.names()
-        new = f'candidate for Gen {number}'
+        new = f'candidate for {self.called(number)}'
         verdict = figures = control = None
         if not found['promising']:
             self.say(f'round {r}: nothing promising in {games} games, no duel; {best} stays the best')
@@ -391,20 +406,20 @@ class Cycle:
             verdict, figures = self.step('duel', lambda: self.meet('duel', 'new', 'best', 200000, self.options.most))
             self.say(f'round {r}: {new} (A) against {best}: {verdict}. {figures}')
             kept = verdict == BETTER
-            if kept and self.state['best']:
+            if kept and self.state['name']:
                 control = self.step('control', lambda: self.meet('control', 'new', 'start', 300000, self.options.most))
                 self.say(f'round {r}: {new} (A) against {self.options.start}, the start: {control[0]}. {control[1]}')
                 kept = control[0] != WORSE
         if kept:
             # Under its own name, out of reach of whatever clears the rounds.
-            self.state['best'], self.state['name'] = self.at(f'gen-{number}.json'), f'Gen {number}'
+            self.state['best'], self.state['name'] = self.at(f'gen-{number}.json'), self.called(number)
             # Another advice: whatever leaned over the old one is gone.
             self.state.pop('root', None), self.state.pop('leans', None), self.state.pop('center', None)
             shutil.copyfile(steps['advice'], self.state['best'])
-            self.say(f'round {r}: kept. This is Gen {number}, the best now')
+            self.say(f'round {r}: kept. This is {self.called(number)}, the best now')
         elif verdict:
             self.say(f'round {r}: the {new} is not kept; {best} stays the best')
-        self.close(r, games, found['decisions'], found['gain'], verdict, figures, control, kept, f'Gen {number}' if kept else new, 'decisions')
+        self.close(r, games, found['decisions'], found['gain'], verdict, figures, control, kept, self.called(number) if kept else new, 'decisions')
 
     def tidy(self):
         """The games too old to learn from again go; what was learned and said from them stays."""
@@ -453,6 +468,7 @@ def main():
     one.add_argument('folder')
     one.add_argument('--tool', required=True)
     one.add_argument('--jobs', type=int, default=max(1, (os.cpu_count() or 2) - 2))
+    one.add_argument('--mode', choices=sorted(evolve.ELSEWHERE), help='the map (the Rift); each has its folder and its --profile (maps.json holds what they start from), and no advice to begin with')
     one.add_argument('--learn', choices=('settings', 'decisions'), default='settings', help='what is learned: every setting at once from the results (evolve.py), or which decision is good from the judge (advise.py)')
     one.add_argument('--pairs', type=int, default=75, help='pairs of games before each trial version')
     one.add_argument('--games', type=int, default=150, help='games played before each lesson on the decisions')
@@ -462,11 +478,11 @@ def main():
     one.add_argument('--since', type=int, default=1, help='learn from no round before this one: the bots carry out their decisions differently since')
     one.add_argument('--most', type=int, default=200, help='pairs of games at most in a duel')
     one.add_argument('--edge', type=float, default=0.1, help='the difference of score a duel looks for (0.1: about 55 games won in 100)')
-    one.add_argument('--profile', default='{"base":"hard","FairEyes":true,"DodgeReaction":0.2}', help='the bots of the start, or a file that holds their settings: those before the rework, told only what a player knows (Gen 4 lost to them, 107 to 142)')
+    one.add_argument('--profile', help='the bots of the start, or a file that holds their settings; on the Rift those before the rework, told only what a player knows (Gen 4 lost to them, 107 to 142)')
     one.add_argument('--trial-edge', type=float, default=0.15, help='the same for the duel of a trial version')
     one.add_argument('--risk', type=float, default=0.01, help='the odds that a trial no better than the best wins its duel')
     one.add_argument('--start', default='fair old bots', help='their name')
-    one.add_argument('--next', type=int, default=5, help='the number the first version kept will have')
+    one.add_argument('--next', type=int, help='the number the first version kept will have (5 on the Rift, 1 elsewhere)')
     one.add_argument('--lots', default='{"Lots":0.6}', help='what makes them draw lots')
     one.add_argument('--rounds', type=int, help='stop after this round')
     one.add_argument('--one', action='store_true', help='stop when the round at hand is done, so that loop.ps1 can play what else waits')
@@ -476,7 +492,7 @@ def main():
     one = commands.add_parser('tell')
     one.add_argument('folder')
     one.add_argument('--start', default='fair old bots')
-    one.add_argument('--next', type=int, default=5)
+    one.add_argument('--next', type=int)
     one.set_defaults(do=lambda args: Cycle(args.folder, args).tell())
     args = parser.parse_args()
     args.do(args)
