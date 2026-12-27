@@ -59,4 +59,25 @@ public static partial class BrainChecks
         TestAssert.Equal(1, Lane(BotTuning.Normal with { Widens = false }), "without the rule the group stays in the open lane");
         TestAssert.True(Lane(BotTuning.Normal) != 1, "with it the group makes for a lane whose turrets stand");
     }
+
+    /// <summary>BotTuning.SallyLead: a fight won at home sends the whole team out, once it is set.</summary>
+    [Check("brain.150-a-won-defence-goes-out")]
+    public static void AWonDefenceGoesOut()
+    {
+        static List<TeamMind.Orders> All(int dead, double sally)
+        {
+            var o = WithBaronUp(dead, 9000);
+            o.Camps.Clear();
+            // At home and apart: nothing of theirs is within reach.
+            o.Self.Unit.Position = new Position2(500, 0);
+            for (var i = 0; i < o.Allies.Count; i++) o.Allies[i].Position = new Position2(1000 + 1000 * i, 0);
+            var mind = Weighed(o, BotTuning.Normal with { SallyLead = sally });
+            return o.Allies.Append(o.Self.Unit).Select(u => mind.OrdersOf(u.Id)).ToList();
+        }
+        static bool Out(List<TeamMind.Orders> orders) => orders.All(x => x is { Kind: TeamMind.Errand.Lane, Why: "group", Depth: 1.0 }) && orders.Select(x => x.Lane).Distinct().Count() == 1;
+        TestAssert.True(!Out(All(2, 7.0)), "by default they wait for one another on their own side");
+        TestAssert.True(Out(All(2, 2.0)), "two more than theirs, asked for two: all go out along one lane");
+        TestAssert.True(!Out(All(1, 2.0)), "one more than theirs is not enough");
+        TestAssert.True(!Out(All(0, 1.0)), "nor is an even team");
+    }
 }

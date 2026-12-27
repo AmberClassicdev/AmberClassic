@@ -48,9 +48,9 @@ public sealed partial class TeamMind
     /// </summary>
     private bool _steady;
     /// <summary>How long a plan that was good stands when it no longer looks so, those in sight not being the reason.</summary>
-    private const double Grace = 10.0;
+    private double Grace => _tuning.PressGrace;
     /// <summary>How long after ours one of theirs may come and still be of the same fight (BotTuning.Closes).</summary>
-    private const double Soon = 8.0;
+    private double Soon => _tuning.PressSoon;
     private double _pressSure = -100.0, _bossSure = -100.0;
 
     private sealed class LaneNow
@@ -380,7 +380,7 @@ public sealed partial class TeamMind
             var shoots = s.Kind == UnitKind.Turret && waves.Count < 2;
             if (shoots) held.Add(Guard(s));
             var them = raid.Select(e => Strength(e)).ToList();
-            var bar = s.Kind == UnitKind.Turret && !shoots ? 0.05 : 0.25;
+            var bar = s.Kind == UnitKind.Turret && !shoots ? 0.05 + (_tuning.GuardOdds - 0.25) : _tuning.GuardOdds;
             // One seen at a turret is seldom alone late in a game: those out of sight who could be there count for a part.
             var maybe = Answers(o, s.Position).Where(a => a.Hidden && a.Eta <= 3.0 && raid.All(e => e.Id != a.Foe.Id)).Select(a => Strength(a.Foe, a.Eta, 0.4)).ToList();
             double Odds(List<Fighter> us) => us.All(f => f.Turret) ? -9.0 : maybe.Count == 0 ? Judge(us, them) : Expect(us, them, maybe);
@@ -505,7 +505,7 @@ public sealed partial class TeamMind
             if (open && lanes.Count == 3 && lane.Id != 1 && lanes.Any(l => l.Id == 1 && l.Next?.Id == s.Id)) continue;
             // A wave of ours already striking it is worth coming from farther too.
             var wave = Wave(o, lane, s);
-            var limit = Laning ? 9.0 : Math.Max(open || Rout ? 40.0 : wave.Count >= 5 && wave.Eta <= 0.0 ? 32.0 : 20.0, Window);
+            var limit = Laning ? 9.0 : Math.Max(open || Rout ? 40.0 : wave.Count >= 5 && wave.Eta <= 0.0 ? Math.Max(32.0, _tuning.PressWalk) : _tuning.PressWalk, Window);
             var going = fit.Where(u => free.Contains(u.Id) || u.Player && MinimalBrain.Distance(u.Position, s.Position) < 2500.0)
                 .Select(u => (Unit: u, Eta: Math.Max(0.0, Walk(u.Position, s.Position) - 900.0) / Math.Max(200.0, u.MoveSpeed)))
                 .Where(x => x.Eta <= limit + (On(x.Unit, Errand.Press, s.Id) ? 10.0 : 0.0) && !Aside(x.Unit, x.Eta, lane.Id, open)).OrderBy(x => x.Eta).ToList();
@@ -574,12 +574,12 @@ public sealed partial class TeamMind
             // With nobody of theirs dead the enemy base is defended by five who come back in seconds: a siege there has to be won, not only borne.
             // Four of five such sieges began without a man more, and cost the besiegers one dead each, the besieged half as many.
             var guarded = Closes && !_three && Lead <= 0 && !baron && Base(s);
-            var stake = guarded ? 0.0 : -Math.Min(1.0, 0.45 * Worth(s, false));
+            var stake = guarded ? 0.0 : -Math.Min(1.0, _tuning.PressStake * Worth(s, false));
             passing &= !guarded;
             var needed = s.Id == _press ? covered && !guarded ? Math.Min(-0.35, stake) : 0.0
                 : covered && !Laning && going.Count >= Math.Min(group, 3) ? stake
                 : Lead > 0 || baron ? 0.3
-                : !Laning && going.Count >= group ? 0.5 : 0.9;
+                : !Laning && going.Count >= group ? _tuning.PressOpen : 0.9;
             // Nobody to defend it: with a wave that bears the shots, or bare-handed when it falls before its shots tell (BareSeconds).
             var sure = end || (heroes == 0 ? wave.Count >= 2 && wave.Eta <= arrive + 10.0 || bare < 1e5 : edge >= needed && done < 1e5 && !alone);
             // Begun, it goes on while those in sight do not win: ten seconds without a sight of them are no reason to go.
