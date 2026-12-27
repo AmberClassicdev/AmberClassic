@@ -20,7 +20,7 @@ import numpy as np
 # Settings that do nothing for these bots on Summoner's Rift: other maps' own, those of a team that holds one aim (HoldsAim, off), one champion's.
 ELSEWHERE = ('Abyss', 'Altar', 'Siege', 'Point', 'Aim', 'Rage')
 # A step, as a share of a setting's range. One that is off at its end takes a step long enough to be on (SallyLead: 3 against 7).
-STEP, STEPS = 0.2, {'SallyLead': 1.0 / 3.0}
+STEP, STEPS = 0.25, {'SallyLead': 1.0 / 3.0}
 # How the team weighs its options, laid over what was learned of them (advise.py): points of the chance to win for one usual step of a fact. At this size
 # one of them alone changes one choice in twenty, and all together two in five (measured on the choices kept in 1,198 games).
 LEANS = ('bold', 'inhibitor', 'dragon', 'baron', 'middle', 'arrive', 'waveCount', 'covered', 'part', 'answer', 'hidden')
@@ -196,8 +196,9 @@ def weighed(rows, build):
 class Made:
     """Settings whose worth is known: each has a best place some steps away, and a pair of games is a pair of draws about the difference of two strengths."""
 
-    def __init__(self, n, total, random, away=2.0):
-        self.knobs = [Knob(f'k{i}', -12.0, 12.0, 1.0) for i in range(n)]
+    def __init__(self, n, total, random, away=2.0, step=STEP / 0.2):
+        # `away` is told in fifths of a range; the versions are as far apart as the real ones.
+        self.knobs = [Knob(f'k{i}', -12.0, 12.0, step) for i in range(n)]
         self.start = {k.name: 0.0 for k in self.knobs}
         self.best = np.clip(random.normal(0.0, away, n), -3.0 * away, 3.0 * away)
         # Few settings matter much and most little.
@@ -214,63 +215,52 @@ class Made:
         return float(np.clip(math.tanh(self.strength(a) - self.strength(b)) + self.random.normal(0.0, spread), -1.0, 1.0))
 
 
-def duel(draw, edge, most, least=12, risk=0.05):
-    """The tool's own sequential test (SelfPlayStatistics.Judge): +1 better, -1 worse, 0 open, and the pairs it took."""
-    said, line = [], math.log((1.0 - risk) / risk)
+def duel(draw, edge=0.15, most=200, least=12, risk=0.01, miss=0.1):
+    """The tool's own test of a trial (SelfPlayStatistics.Judge): whether it is proven better, and the scores it took. It ends early once better by `edge` is unlikely."""
+    said, high, low = [], math.log((1.0 - miss) / risk), math.log(miss / (1.0 - risk))
     for _ in range(most):
         said.append(draw())
         if len(said) >= least:
-            v = max(0.05 ** 2, float(np.var(said, ddof=1)))
-            m = float(np.mean(said))
-            if len(said) * edge * (m - edge / 2.0) / v >= line:
-                return 1, said
-            if len(said) * edge * (-m - edge / 2.0) / v >= line:
-                return -1, said
-    return 0, said
+            ratio = len(said) * edge * (float(np.mean(said)) - edge / 2.0) / max(0.3 ** 2, float(np.var(said, ddof=1)))
+            if ratio >= high or ratio <= low:
+                return ratio >= high, said
+    return False, said
 
 
-def climb(made, pairs, batch=50, far=1.5, edge=0.1, most=200, wanted=0.08, sure=0.9):
-    """The loop of cycle.py on made-up settings: (pairs played, true strength of the best) at each step, the versions kept, and those kept that were worse."""
+def climb(made, pairs, batch=75, far=1.5):
+    """The loop of cycle.py on made-up settings: (pairs played, true strength of the best) at each step, the pairs of each duel, the versions kept, and those kept that were worse."""
     best, center = dict(made.start), dict(made.start)
-    rows, played, path, kept, wrong, since = [], 0, [(0, 0.0)], 0, 0, 0
+    rows, played, path, duels, kept, wrong = [], 0, [(0, 0.0)], [], 0, 0
     while played < pairs:
         for _ in range(batch):
             a, b = meeting(made.knobs, center, made.random)
             rows.append({'a': a, 'b': b, 'score': made.pair(a, b)})
-        played += batch
-        since += 1
-        belief = Belief(made.knobs, best, rows)
-        center = belief.next(center, far)
-        mean, off = belief.gain(center, best)
-        if promising(mean, off, wanted, sure):
-            word, said = duel(lambda: made.pair(center, best), edge, most)
-            played += len(said)
-            rows += [{'a': center, 'b': best, 'score': s} for s in said]
-            if word > 0:
-                kept, wrong = kept + 1, wrong + (made.strength(center) < made.strength(best))
-                best = dict(center)
-            else:
-                center = Belief(made.knobs, best, rows).next(best, far)
+        center = Belief(made.knobs, best, rows).next(center, far)
+        won, said = duel(lambda: made.pair(center, best))
+        played += batch + len(said)
+        duels.append(len(said))
+        rows += [{'a': center, 'b': best, 'score': s} for s in said]
+        if won:
+            kept, wrong = kept + 1, wrong + (made.strength(center) < made.strength(best))
+            best = dict(center)
+        else:
+            center = Belief(made.knobs, best, rows).next(best, far)
         path.append((played, made.strength(best)))
-    return path, kept, wrong
-
-
-def promising(mean, off, wanted=0.08, sure=0.9):
-    """Worth its duel: believed to score that much, and nine times in ten more than nothing."""
-    return mean >= wanted and mean >= 1.2816 * off if sure == 0.9 else mean >= wanted and mean >= 1.645 * off
+    return path, duels, kept, wrong
 
 
 def plan(args):
     for total in args.total:
-        ends, kepts, wrongs = [], 0, 0
+        ends, kepts, wrongs, took = [], 0, 0, []
         marks = [int(g) for g in args.games]
         for run in range(args.runs):
             made = Made(args.settings, total, np.random.default_rng(1000 + run))
-            path, kept, wrong = climb(made, marks[-1] // 2)
+            path, duels, kept, wrong = climb(made, marks[-1] // 2)
+            took += duels
             ends.append([[s for p, s in path if 2 * p <= m][-1] for m in marks])
             kepts, wrongs = kepts + kept, wrongs + wrong
         ends = np.array(ends)
-        print(f'{args.settings} settings, {total:+.2f} of score to be had in all; {args.runs} runs, {kepts / args.runs:.1f} versions kept a run, {100 * wrongs / max(1, kepts):.0f} % of them wrongly')
+        print(f'{args.settings} settings, {total:+.2f} of score to be had in all; {args.runs} runs, {kepts / args.runs:.1f} versions kept a run, {100 * wrongs / max(1, kepts):.0f} % of them wrongly; {len(took) / args.runs:.1f} trials, a duel takes {2 * np.mean(took):.0f} games')
         for m, column in zip(marks, ends.T):
             print(f'    after {m:5d} games: {column.mean():+.3f} on average, {np.percentile(column, 10):+.3f} to {np.percentile(column, 90):+.3f} in eight runs of ten; some gain in {100 * (column > 0.02).mean():.0f} %')
 

@@ -26,13 +26,15 @@ public static class SelfPlayStatistics
     /// <paramref name="edge"/>". The pairs are read in the order they were drawn. It stops as soon as one side is ruled out at
     /// <paramref name="risk"/>, so a clear difference costs few games and a small one costs many.
     /// </summary>
-    public static (Verdict Verdict, double Ratio) Judge(IReadOnlyList<double> pairs, double edge, double risk = 0.05, int least = 12)
+    public static (Verdict Verdict, double Ratio) Judge(IReadOnlyList<double> pairs, double edge, double risk = 0.05, int least = 12, double? miss = null)
     {
         if (pairs.Count == 0) return (Verdict.Open, 0.0);
         var variance = Math.Max(LeastDeviation * LeastDeviation, Variance(pairs));
         var ratio = pairs.Count * edge * (Mean(pairs) - edge / 2.0) / variance;
-        var bound = Math.Log((1.0 - risk) / risk);
-        return (pairs.Count < least ? Verdict.Open : ratio >= bound ? Verdict.Better : ratio <= -bound ? Verdict.NotBetter : Verdict.Open, ratio);
+        // The odds a wrong "better" and a wrong "no better" may have, the same unless told.
+        var missed = miss ?? risk;
+        var (high, low) = (Math.Log((1.0 - missed) / risk), Math.Log(missed / (1.0 - risk)));
+        return (pairs.Count < least ? Verdict.Open : ratio >= high ? Verdict.Better : ratio <= low ? Verdict.NotBetter : Verdict.Open, ratio);
     }
 
     /// <summary>The 95 % interval of the mean of pairs whose number was fixed beforehand (Student's t).</summary>

@@ -37,8 +37,8 @@ elif a[0] == 'duel':
         for side in ('Order', 'Chaos'):
             print(f'[00:00:01] pair {i + 1:3} A {side} WON   30.0 min  kills 1-1 structures 1-1 gold 1.0k-1.0k  score {s:+.2f}')
     mean = sum(said) / len(said)
-    print(f'[00:00:02] 60 pairs: A won 1, lost 1; mean score {mean:+.2f}')
-    print('[00:00:02] ' + ('A is better' if mean > 0.05 else 'A is worse' if mean < -0.05 else 'no clear difference'))
+    print(f'[00:00:02] 60 pairs: A won 70, lost 40, not over at 45 min 10; 30.0 min on average when over; mean score {mean:+.2f}')
+    print('[00:00:02] ' + ('A is better' if mean > 0.05 else 'A is not better' if '--risk' in g else 'A is worse' if mean < -0.05 else 'no clear difference'))
 '''
 
 
@@ -77,7 +77,7 @@ def main():
     for run in range(20):
         made = evolve.Made(30, 0.4, np.random.default_rng(100 + run))
         made.start = {k.name: float(round(v, 5)) for k, v in zip(made.knobs, made.best)}
-        _, k, w = evolve.climb(made, 600)
+        _, _, k, w = evolve.climb(made, 600)
         kept, worse = kept + k, worse + w
     good &= check(f'from the best place nothing is kept but by a rare chance ({kept} times in 20 runs of 1,200 games, {worse} of them worse)', kept <= 2)
     made = [evolve.Made(60, 0.6, np.random.default_rng(200 + run)) for run in range(10)]
@@ -111,7 +111,7 @@ def main():
                 file.write(TOOL % (sys.executable, os.path.dirname(os.path.abspath(__file__))))
             os.chmod(tool, os.stat(tool).st_mode | stat.S_IXUSR)
             loop = os.path.join(root, 'loop')
-            options = argparse.Namespace(learn='settings', pairs=75, games=10, parts=4, memory=2, since=1, most=50, edge=0.1, profile='{"base":"hard"}', lots='{}', rounds=4, one=False, start='fair old bots', next=5, free=0.0,
+            options = argparse.Namespace(learn='settings', pairs=75, games=10, parts=4, memory=2, since=1, most=50, edge=0.1, trial_edge=0.15, risk=0.01, profile='{"base":"hard"}', lots='{}', rounds=4, one=False, start='fair old bots', next=5, free=0.0,
                                          pause=0.0, jobs=1, tool=tool, folds=5)
             # Taken up from a round of the other way of learning, as on the machine that plays.
             os.makedirs(os.path.join(loop, 'round-003', 'games'))
@@ -129,6 +129,9 @@ def main():
             with open(c.at(s['name'].lower().replace(' ', '-') + '-profile.json')) as file:
                 whole = json.load(file)
             good &= check('what is kept can be played again from its own files', whole['base'] == 'hard' and whole['FightOdds'] == s['profile']['FightOdds'] and whole['Advice'] == s['best'] and os.path.exists(s['best']))
+            trials = s['trials']
+            good &= check('every round has its trial, told with how it ended', [t['round'] for t in trials] == [4, 5, 6] and all(t['state'] in ('won', 'lost') and t['games'] == 150 and t['duel'] == {'won': 70, 'lost': 40, 'open': 10} for t in trials)
+                          and [t['gen'] for t in trials if t['state'] == 'won'] == [h['name'] for h in s['history'] if h['kept']] and all(json.load(open(c.at(t['profile'])))['base'] == 'hard' for t in trials))
             rows = evolve.read(c.at('lessons.jsonl'))
             good &= check('the pairs of the duels are lessons too, each series once', any(r['where'].endswith('duel') for r in rows) and max(sum(r['where'] == w for r in rows) for w in {r['where'] for r in rows}) <= 75)
             c.say = lambda line: None

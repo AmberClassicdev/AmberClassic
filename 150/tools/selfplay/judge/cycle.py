@@ -7,8 +7,9 @@ The bots learn by playing themselves, round after round, alone:
 
 A round (evolve.py):
     1. meet     pairs of versions about the best, all their settings a step up in one and down in the other, on draws never used before
-    2. learn    what each setting is worth, from the results of all such games so far; the next pairs stand about what is believed best. Not sure yet: more games.
-    3. duel     that version against the best, on new draws, until one is ruled out. Only a new version that wins becomes the best.
+    2. learn    what each setting is worth, from the results of all such games so far. The version believed best is this round's trial.
+    3. duel     the trial against the best, on new draws, until it is proven better or has no fair chance left to be. Only one that wins becomes the best;
+                won or lost, its games are lessons too, and the next round goes on from all that is known.
     4. control  a new best also meets the bots of the very start, on new draws: small gains that were luck would show here. Behind them, it is taken back.
 
 With --learn decisions, 1 and 2 are those of before: the best bots play each other and at some decisions a lot chooses, judge.py learns from these games who is going
@@ -25,7 +26,7 @@ import numpy as np
 import evolve
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-BETTER, WORSE, UNCLEAR = 'A is better', 'A is worse', 'no clear difference'
+BETTER, WORSE, UNCLEAR, NO_BETTER = 'A is better', 'A is worse', 'no clear difference', 'A is not better'
 
 
 class Stopped(Exception):
@@ -186,15 +187,15 @@ class Cycle:
             learned = json.load(file)
         return {'advice': advice, 'promising': learned['promising'], 'decisions': learned['decisions'], 'gain': learned['measured_on_unseen_draws']['the judge']}
 
-    def meet(self, name, a, b, series, most):
-        """A against B on new draws, until one is ruled out or `most` pairs are played. Returns the tool's word and its line of figures."""
+    def meet(self, name, a, b, series, most, edge=None, proof=()):
+        """A against B on new draws, until one is ruled out or `most` pairs are played (`proof`: only whether A is better). Returns the tool's word and its line of figures."""
         r = self.state['round']
         here = self.at(f'round-{r:03d}')
-        said = self.call(self.tool('match', 'duel', '--mode', 'rift', '--a', a, '--b', b, '--edge', str(self.options.edge), '--most', str(most), '--series', str(series + r),
+        said = self.call(self.tool('match', 'duel', '--mode', 'rift', '--a', a, '--b', b, '--edge', str(edge or self.options.edge), *proof, '--most', str(most), '--series', str(series + r),
                                    '--jobs', str(self.options.jobs), '--bot-tuning', self.profiles(self.state['steps'].get('version') or self.state['steps'].get('advice')), '--journal', os.path.join(here, f'{name}.jsonl')),
                          os.path.join(here, f'{name}.txt'))
         lines = [re.sub(r'^\[[\d:.]+\] ', '', line) for line in said.splitlines()]
-        word = next((line for line in reversed(lines) if line in (BETTER, WORSE, UNCLEAR)), None)
+        word = next((line for line in reversed(lines) if line in (BETTER, WORSE, UNCLEAR, NO_BETTER)), None)
         if word is None:
             raise RuntimeError(f'{name}: the tool gave no verdict')
         return word, next((line for line in lines if ' pairs: A won ' in line), '')
@@ -284,33 +285,32 @@ class Cycle:
         mean, off = belief.gain(self.state['center'], found['at'])
         with open(self.at(f'round-{r:03d}', 'settings.txt'), 'w', encoding='utf-8') as file:
             file.write(f'{belief.rows} pairs, {len(knobs)} settings, a usual step worth {belief.usual:.3f}; the version believed best scores {mean:+.3f} (+-{1.96 * off:.3f}) against the best\n' + '\n'.join(belief.tell()) + '\n')
-        return {'pairs': belief.rows, 'mean': mean, 'off': off, 'promising': evolve.promising(mean, off), 'surest': belief.tell(3)}
+        return {'pairs': belief.rows, 'mean': mean, 'off': off, 'surest': belief.tell(3)}
 
     def settings_round(self):
         r, steps = self.state['round'], self.state['steps']
         found = self.step('settings', self.known_settings)
-        for part in range(self.options.parts):
-            self.step(f'pairs-{part}', lambda: self.gather(part, found))
-            known = self.step(f'known-{part}', lambda: self.believe(found))
-            self.say(f'round {r}: {known["pairs"]} pairs in all, {len(found["knobs"])} settings; the version believed best scores {known["mean"]:+.3f} (+-{1.96 * known["off"]:.3f}) against the best. Surest: ' + '; '.join(known['surest']))
-            if known['promising']:
-                break
-        games = sum(steps[name] for name in steps if name.startswith('pairs-'))
+        self.state['aim'] = 2 * self.options.pairs
+        games = self.step('pairs-0', lambda: self.gather(0, found))
+        known = self.step('known-0', lambda: self.believe(found))
+        self.say(f'round {r}: {known["pairs"]} pairs in all, {len(found["knobs"])} settings; the version believed best scores {known["mean"]:+.3f} (+-{1.96 * known["off"]:.3f}) against the best. Surest: ' + '; '.join(known['surest']))
         best, number = self.names()
-        new, at, verdict, control, kept = f'candidate for Gen {number}', self.state['center'], ('', ''), None, False
-        if not known['promising']:
-            self.say(f'round {r}: not sure enough of any version for a duel after {games} games; {best} stays the best and the games count on')
-        else:
-            steps.setdefault('version', self.version(at, found['at'], self.at(f'round-{r:03d}', 'candidate.json')))
-            verdict = self.step('duel', lambda: self.meet('duel', 'new', 'best', 200000, self.options.most))
-            # The duel's pairs are lessons too.
-            self.lesson(f'{r}/duel', [{'a': at, 'b': found['at'], 'score': score, 'build': self.state.get('build')} for score in self.scores('duel')])
-            self.say(f'round {r}: {new} (A) against {best}: {verdict[0]}. {verdict[1]}')
-            kept = verdict[0] == BETTER
-            if kept:
-                control = self.step('control', lambda: self.meet('control', 'new', 'start', 300000, self.options.most))
-                self.say(f'round {r}: {new} (A) against {self.options.start}, the start: {control[0]}. {control[1]}')
-                kept = control[0] != WORSE
+        new, at, control = f'candidate for Gen {number}', self.state['center'], None
+        steps.setdefault('version', self.version(at, found['at'], self.at(f'round-{r:03d}', 'candidate.json')))
+        trial = self.trial(games, best, number)
+        verdict = self.step('duel', lambda: self.meet('duel', 'new', 'best', 200000, self.options.most, self.options.trial_edge, ('--risk', str(self.options.risk), '--miss', '0.1')))
+        # The duel's pairs are lessons too.
+        self.lesson(f'{r}/duel', [{'a': at, 'b': found['at'], 'score': score, 'build': self.state.get('build')} for score in self.scores('duel')])
+        self.say(f'round {r}: trial {trial["number"]}, {new} (A) against {best}: {verdict[0]}. {verdict[1]}')
+        kept = verdict[0] == BETTER
+        trial['duel'] = self.count(verdict[1])
+        if kept:
+            trial['state'] = 'control'
+            control = self.step('control', lambda: self.meet('control', 'new', 'start', 300000, self.options.most))
+            self.say(f'round {r}: {new} (A) against {self.options.start}, the start: {control[0]}. {control[1]}')
+            trial['control'] = self.count(control[1])
+            kept = control[0] != WORSE
+        trial.update(state='won' if kept else 'lost', gen=f'Gen {number}' if kept else None, ended=time.strftime('%Y-%m-%d %H:%M:%S'))
         if kept:
             self.state['profile'] = {n: v for n, v in steps['version'].items() if n != 'Advice'}
             self.state['leans'] = {n: v for n, v in at.items() if n.startswith('lean:')}
@@ -321,12 +321,30 @@ class Cycle:
             with open(self.profiles(), encoding='utf-8') as file, open(self.at(f'gen-{number}-profile.json'), 'w', encoding='utf-8') as out:
                 json.dump(json.load(file)['profiles']['best'], out, indent=1)
             self.say(f'round {r}: kept. This is Gen {number}, the best now')
-        elif known['promising']:
+        else:
             # From the best again, by what is believed now that the duel has spoken.
             self.state['center'] = dict(found['at'])
             self.believe(found)
-            self.say(f'round {r}: the {new} is not kept; {best} stays the best')
+            self.say(f'round {r}: trial {trial["number"]} is not kept; {best} stays the best, and its games count on')
         self.close(r, games, known['pairs'], [known['mean'], known['mean'] - 1.96 * known['off'], known['mean'] + 1.96 * known['off']], verdict[0] or None, verdict[1], control, kept, f'Gen {number}' if kept else new, 'settings')
+
+    def trial(self, games, best, number):
+        """This round's trial among all of them (state.json, `trials`), for whoever shows how the learning goes. Taken up again, it is the same one."""
+        r, trials = self.state['round'], self.state.setdefault('trials', [])
+        if not trials or trials[-1]['round'] != r:
+            profile = f'round-{r:03d}/trial-profile.json'
+            with open(self.profiles(self.state['steps']['version']), encoding='utf-8') as file, open(self.at(profile), 'w', encoding='utf-8') as out:
+                json.dump(json.load(file)['profiles']['new'], out, indent=1)
+            trials.append({'number': len(trials) + 1, 'round': r, 'time': time.strftime('%Y-%m-%d %H:%M:%S'), 'games': games, 'against': best, 'for': f'Gen {number}', 'state': 'duel', 'duel': None,
+                           'control': None, 'gen': None, 'profile': profile, 'journal': f'round-{r:03d}/duel.jsonl'})
+            self.save()
+        return trials[-1]
+
+    @staticmethod
+    def count(figures):
+        """Games won, lost and not over, off the tool's line."""
+        found = re.search(r'A won (\d+), lost (\d+)(?:, not over at \d+ min (\d+))?', figures)
+        return {'won': int(found[1]), 'lost': int(found[2]), 'open': int(found[3] or 0)} if found else None
 
     def scores(self, name):
         """The scores of a duel's pairs, off the tool's own lines (two a pair)."""
@@ -436,15 +454,17 @@ def main():
     one.add_argument('--tool', required=True)
     one.add_argument('--jobs', type=int, default=max(1, (os.cpu_count() or 2) - 2))
     one.add_argument('--learn', choices=('settings', 'decisions'), default='settings', help='what is learned: every setting at once from the results (evolve.py), or which decision is good from the judge (advise.py)')
-    one.add_argument('--pairs', type=int, default=75, help='pairs of games before each lesson on the settings')
+    one.add_argument('--pairs', type=int, default=75, help='pairs of games before each trial version')
     one.add_argument('--games', type=int, default=150, help='games played before each lesson on the decisions')
-    one.add_argument('--parts', type=int, default=4, help='how often more games are played in one round while nothing is promising')
+    one.add_argument('--parts', type=int, default=4, help='--learn decisions: how often more games are played in one round while nothing is promising')
     one.add_argument('--folds', type=int, default=5, help='parts the draws are split in, each judged by what the others taught; fewer only for a trial of some twenty games')
     one.add_argument('--memory', type=int, default=4, help='rounds whose games are learned from')
     one.add_argument('--since', type=int, default=1, help='learn from no round before this one: the bots carry out their decisions differently since')
     one.add_argument('--most', type=int, default=200, help='pairs of games at most in a duel')
     one.add_argument('--edge', type=float, default=0.1, help='the difference of score a duel looks for (0.1: about 55 games won in 100)')
     one.add_argument('--profile', default='{"base":"hard","FairEyes":true,"DodgeReaction":0.2}', help='the bots of the start, or a file that holds their settings: those before the rework, told only what a player knows (Gen 4 lost to them, 107 to 142)')
+    one.add_argument('--trial-edge', type=float, default=0.15, help='the same for the duel of a trial version')
+    one.add_argument('--risk', type=float, default=0.01, help='the odds that a trial no better than the best wins its duel')
     one.add_argument('--start', default='fair old bots', help='their name')
     one.add_argument('--next', type=int, default=5, help='the number the first version kept will have')
     one.add_argument('--lots', default='{"Lots":0.6}', help='what makes them draw lots')

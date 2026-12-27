@@ -109,6 +109,7 @@ public sealed class SelfPlay
     private const string Usage =
         "usage: match simulate [--mode rift] [--a hard] [--b hard] [--pairs 8] (bots against bots: who wins, how long, how varied, how well together, and that nobody cheats)\n" +
         "       match duel --mode <mode> --a <profile> --b <profile> [--pairs N (exactly N; default: until it is clear, at most --most 60)] [--edge 0.2]\n" +
+        "                  [--risk 0.01 --miss 0.1] (only whether A is better: the odds of saying so when it is not, and of missing one better by the edge)\n" +
         "       match tune --mode <mode> [--base hard] [--settings TeamEngage,TeamKeep,...] [--explore 24] [--confirm 60] [--edge 0.2] [--reach 0.2]\n" +
         "                  [--rounds 12] [--control 40 (pairs)] [--write <bots-tuning.json>]\n" +
         "       match knobs --mode <mode> [--base hard] (the settings self-play may change, their ranges and the profile's values, as JSON)\n" +
@@ -343,8 +344,9 @@ public sealed class SelfPlay
     private static void Say(string line) { lock (Clock) { Console.WriteLine($"[{Clock.Elapsed:hh\\:mm\\:ss}] {line}"); Console.Out.Flush(); } }
     private static string F(double v) => v.ToString("+0.00;-0.00;0.00", CultureInfo.InvariantCulture);
 
-    /// <summary>A series of A against B, told pair by pair; <paramref name="edge"/> null plays exactly the pairs asked.</summary>
-    private Verdict Series(string set, BotTuning a, BotTuning b, int pairs, double? edge)
+    /// <summary>A series of A against B, told pair by pair; <paramref name="edge"/> null plays exactly the pairs asked, and <paramref name="proof"/> asks
+    /// only whether A is better: it ends as soon as that is proven, or as unlikely as told.</summary>
+    private Verdict Series(string set, BotTuning a, BotTuning b, int pairs, double? edge, (double Risk, double Miss)? proof = null)
     {
         var scores = new List<double>();
         var games = new List<SelfPlayGame>();
@@ -359,6 +361,11 @@ public sealed class SelfPlay
                 Say(string.Create(CultureInfo.InvariantCulture, $"pair {scores.Count,3} A {(g.AIsOrder ? "Order" : "Chaos")} {(g.AWon is { } won ? won ? "WON " : "lost" : "cap "),4} {g.Minutes,5:0.0} min  kills {g.KillsA,2}-{g.KillsB,-2} structures {g.StructuresA}-{g.StructuresB} gold {g.GoldA / 1000:0.0}k-{g.GoldB / 1000:0.0}k  score {F(g.Score)}"));
             }
             if (edge is null) continue;
+            if (proof is { } asked)
+            {
+                if ((verdict = SelfPlayStatistics.Judge(scores, edge.Value, asked.Risk, miss: asked.Miss).Verdict) != Verdict.Open) break;
+                continue;
+            }
             // Either way round: a duel must also tell that A is worse.
             if (SelfPlayStatistics.Judge(scores, edge.Value).Verdict == Verdict.Better) verdict = Verdict.Better;
             else if (SelfPlayStatistics.Judge(scores.Select(s => -s).ToList(), edge.Value).Verdict == Verdict.Better) verdict = Verdict.NotBetter;
@@ -398,10 +405,11 @@ public sealed class SelfPlay
                 var (a, b) = (Profile(Text("a") ?? "hard"), Profile(Text("b") ?? (args[0] == "simulate" ? "hard" : throw new ArgumentException("--b is missing"))));
                 var (pairs, edge) = (Text("pairs") is { } fixedPairs ? int.Parse(fixedPairs, CultureInfo.InvariantCulture) : args[0] == "simulate" ? 8 : (int?)null, Number("edge", 0.2));
                 var most = Math.Max(1, (int)Number("most", 60));
+                (double, double)? proof = Text("risk") is { } risk ? (double.Parse(risk, CultureInfo.InvariantCulture), Number("miss", 0.1)) : null;
                 Done();
                 Say($"{mode.Name}, build {play._build}: A = {a.Name}, B = {b.Name}, unlike in {Unlike(a, b)}");
-                var verdict = play.Series("duel", a, b, pairs ?? most, pairs is null ? edge : null);
-                Say(verdict switch { Verdict.Better => "A is better", Verdict.NotBetter => "A is worse", _ => "no clear difference" });
+                var verdict = play.Series("duel", a, b, pairs ?? most, pairs is null ? edge : null, proof);
+                Say(verdict switch { Verdict.Better => "A is better", Verdict.NotBetter when proof is not null => "A is not better", Verdict.NotBetter => "A is worse", _ => "no clear difference" });
                 return 0;
             }
             if (args[0] == "meet")

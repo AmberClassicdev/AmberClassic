@@ -77,8 +77,9 @@ one is worth against what chance alone would show, and says how sure it is. The 
     python3 evolve.py tell <folder>/<loop>       what is believed of each setting
     python3 test_evolve.py                       the checks, on made-up bots whose best settings are known
 
-How many games it takes depends on how much better the settings can make the bots, which only real games tell. On made-up bots (score between -1 and 1, 97 settings, 2,000 games):
-where the best settings are worth 0.50 it found 0.22 on average, where they are worth 0.20 it found 0.01, and where nothing is to be had it kept nothing.
+How many games it takes depends on how much better the settings can make the bots, which only real games tell. `evolve.py plan` plays the whole loop on made-up bots
+(97 settings, score between -1 and 1, 32 runs): after 2,000 games, trials' duels included, it had found 0.65 where the best settings are worth 1.00, 0.21 where they are worth 0.50, 0.01 where
+they are worth 0.20, and kept nothing better or worse where nothing is to be had.
 
 # Round after round
 
@@ -88,8 +89,13 @@ where the best settings are worth 0.50 it found 0.22 on average, where they are 
 
 In `loop.ps1` it is one line of the queue: `learn | <build> | run <python> <path>/cycle.py run <folder> --one --tool {tool} --jobs {jobs} | forever`.
 
-A round plays 75 pairs (`--pairs`), learns, and goes to the duel once a version is believed clearly better; if not, it plays more (`--parts`, four times at most), and the games count on
-in the next round. The duel is what proves. `lessons.jsonl` holds every pair, `settings.json` the settings and where the best has them, `round-NNN/settings.txt` what was believed then.
+A round plays 75 pairs (`--pairs`), learns, and the version believed best is its trial: it meets the best in a duel on new draws, which ends as soon as the trial is proven better or
+better by 0.15 (`--trial-edge`) has become unlikely, after 200 pairs at most. A trial no better than the best wins about once in a hundred (`--risk`); one better by 0.15 wins six times in seven.
+On the made-up bots a duel took 80 to 120 games on average. Won or lost, its games are lessons like the others, and the next round goes on from there.
+
+`lessons.jsonl` holds every pair, `settings.json` the settings and where the best has them, `round-NNN/settings.txt` what was believed then. `state.json` tells the trials under `trials`:
+`number`, `round`, `time`, `games` (played for it, `aim` is how many there will be), `against`, `state` (`duel`, then `control` against the bots of the start, then `won` or `lost`), `duel` and `control` (`won`,
+`lost`, `open` games), `gen` (the name it won), `profile` (all its settings) and `journal` (a line for each game of the duel, written as it ends).
 A version kept writes `gen-N.json` (its advice) and `gen-N-profile.json` (all its settings, to play it elsewhere).
 
 `--learn decisions` goes back to the judge and `advise.py`. A round begun the other way is closed as it stands; its games stay.
@@ -98,5 +104,5 @@ When the bots themselves change: `--profile <file.json>` holds their new setting
 games played before (`--learn decisions` only). The tool may change between two rounds; pairs of another build count half.
 
 Play, learn, duel; a new version becomes the best, and takes the next number (Gen 5, Gen 6...), only when it wins. Gen 1: the bots online in 0.1.31; Gen 2: the
-first rework; Gen 3: b81096a5; Gen 4: 3dab6433. A new one no better than the best passes the duel about 6 times in 100, so each new best
+first rework; Gen 3: b81096a5; Gen 4: 3dab6433. However rarely, one can win its duel by luck, so each new best
 also meets the bots of the very start. A file named `stop` in the folder ends it; the same command goes on.

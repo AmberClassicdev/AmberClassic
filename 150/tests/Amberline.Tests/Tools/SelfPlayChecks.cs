@@ -16,7 +16,7 @@ public static class SelfPlayChecks
     [Check("tools.selfplay-sequential-test")]
     public static void TheTestIsRarelyFooled()
     {
-        double Kept(double mean)
+        double Kept(double mean, double edge = 0.2, double risk = 0.05, double? miss = null, int most = 60)
         {
             var random = new Random(4);
             var kept = 0;
@@ -24,10 +24,10 @@ public static class SelfPlayChecks
             {
                 var pairs = new List<double>();
                 var verdict = Verdict.Open;
-                while (pairs.Count < 60 && verdict == Verdict.Open)
+                while (pairs.Count < most && verdict == Verdict.Open)
                 {
                     pairs.Add(Noisy(random, mean));
-                    verdict = SelfPlayStatistics.Judge(pairs, 0.2).Verdict;
+                    verdict = SelfPlayStatistics.Judge(pairs, edge, risk, miss: miss).Verdict;
                 }
                 if (verdict == Verdict.Better) kept++;
             }
@@ -37,6 +37,9 @@ public static class SelfPlayChecks
         TestAssert.True(same < 0.07, $"an equal version is kept rarely ({same})");
         TestAssert.True(worse < 0.01, $"a worse one almost never ({worse})");
         TestAssert.True(better > 0.9, $"a clearly better one nearly always ({better})");
+        var (trial, won) = (Kept(0.0, 0.15, 0.01, 0.1, 200), Kept(0.2, 0.15, 0.01, 0.1, 200));
+        TestAssert.True(trial < 0.03, $"a trial no better than the best rarely wins its duel ({trial})");
+        TestAssert.True(won > 0.85, $"one clearly better mostly does ({won})");
     }
 
     [Check("tools.selfplay-interval")]
