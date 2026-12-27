@@ -2,13 +2,14 @@ using System.Buffers.Binary;
 using System.Globalization;
 using Amberline.Core;
 using Amberline.Network.Protocol;
+using Amberline.Simulation.Maps.TowerDefense.Hero;
 using Amberline.Simulation.Spells;
 
 namespace Amberline.Simulation.Maps.TowerDefense.Towers;
 
 /// <summary>
 /// The player's side of the towers. The recall key hides or shows the bar of <see cref="TowerShop"/>, a click on one's own tower opens its menu, which
-/// borrows the champion's four spell slots in the client: they get their own spells back as soon as the menu closes. The server's own slots never change. The
+/// borrows the unit's four spell slots in the client: they are empty again as soon as the menu closes. The server's own slots never change. The
 /// menu's spells, icons and texts are added to our copy of the client by 150/tools/towerdefense/pack.py.
 /// </summary>
 internal sealed class TowerMenus
@@ -290,7 +291,7 @@ internal sealed class TowerMenus
         }
     }
 
-    /// <summary>Gives the slots their own spells, ranks and running cooldowns back.</summary>
+    /// <summary>Empties the slots: the unit has no spells of its own. A slot with no name at all brings the client down.</summary>
     private void Close(Menu menu)
     {
         if (menu.Screen == Screen.Closed) return;
@@ -301,17 +302,10 @@ internal sealed class TowerMenus
         _game.Engine.Spells.SendChampionStats(hero);
         for (byte slot = 0; slot < Buttons; slot++)
         {
-            if (OwnSpell(hero, slot) is not { Length: > 0 } name) continue;
-            _game.Engine.SendTo(hero, SpellPackets.ChangeSlotSpellName(hero.NetId, slot, name, isSummoner: false));
-            if (hero.SpellSlotIcons.TryGetValue(slot, out var icon)) _game.Engine.SendTo(hero, SpellPackets.ChangeSlotSpellIcon(hero.NetId, slot, icon, false));
-            if (hero.SpellTargetingOverrides.TryGetValue(slot, out var type))
-                _game.Engine.SendTo(hero, SpellPackets.ChangeSlotSpellType(hero.NetId, slot, checked((byte)type)));
-            _game.Engine.SendTo(hero, SpellPackets.UpgradeSpellAnswer(hero.NetId, slot, checked((byte)hero.SpellRanks.ElementAtOrDefault(slot)), checked((byte)hero.SkillPoints)));
-            _game.Engine.SendTo(hero, SpellPackets.SetCooldown(hero.NetId, slot, (float)Math.Max(0.0, hero.SpellCooldowns.ElementAtOrDefault(slot))));
+            _game.Engine.SendTo(hero, SpellPackets.ChangeSlotSpellName(hero.NetId, slot, PlayerUnit.NoSpell, isSummoner: false));
+            _game.Engine.SendTo(hero, SpellPackets.UpgradeSpellAnswer(hero.NetId, slot, 0, 0));
+            _game.Engine.SendTo(hero, SpellPackets.SetCooldown(hero.NetId, slot, 0));
         }
         _game.ShowLine(LineKey + menu.Player.Index, "", only: menu.Player);
     }
-
-    private string? OwnSpell(Entity hero, int slot) => hero.ActiveSpellNames.ElementAtOrDefault(slot) is { Length: > 0 } live
-        ? live : _game.Engine.Spells.Data.Champion(hero.ChampionName).SpellNames.ElementAtOrDefault(slot);
 }

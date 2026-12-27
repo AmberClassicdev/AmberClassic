@@ -9,7 +9,7 @@ Projet personnel, hors serveur en ligne. Rien ne tourne sans `AMBERLINE_TD=1`.
 | `Shared/`, `TowerDefenseSetup.cs`, `150/tools/towerdefense/`, raccord dans `ProductionMatchComposition.cs` | carte et assemblage |
 | `Rules/` : vagues, ennemis, boss, vies, or gagné, difficultés, coop, 1v1, fin de partie | règles |
 | `Towers/` : pose, cible, sorts, améliorations, vente | tours |
-| `Hero/` : champion du joueur, équilibrage, objets, augments | champion |
+| `Hero/` : unité du joueur (`PlayerUnit.cs`), objets, augments | champion |
 
 On ne modifie que son dossier. Pour changer `Shared/`, demander au fil « carte et assemblage ».
 Chacun travaille sur sa propre branche, partie de `claude/project-thread-90aixa` ; le fil « carte et assemblage » fusionne.
@@ -39,6 +39,13 @@ La logique pure (chiffres, tables, équilibrage) reste dans des classes sans dé
 - **Le reste du moteur** : `Engine` (monde, personnages, déplacement, combat, envoi de paquets, journal).
 
 Les deux joueurs sont dans l'équipe `Order`, les ennemis dans `Chaos`, en coop comme en 1v1.
+
+## L'unité des joueurs
+
+Tous les joueurs dirigent la même unité basique, sans sort, sans niveau, que rien n'attaque. Le client n'accepte qu'un champion par siège : `Hero/PlayerUnit.cs`
+impose le même à tous (le lanceur et la liste des joueurs n'en choisissent plus) et lui donne le modèle et les cases vides de l'unité.
+`150/tools/towerdefense/unite.py` met dans la copie du client son portrait, son nom et son écran de chargement ; il nomme les mêmes `Seat` et `Skin`.
+`TowerDefensePlayer.Champion` reste le nom de cette unité dans le code.
 
 ## Essayer
 

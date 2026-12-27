@@ -262,6 +262,9 @@ def add_towers(pack, towers):
                "Il faut deux tours côte à côte, chacune avec une branche au dernier palier. Toutes les tours se combinent entre elles, "
                "et chaque paire donne une tour différente.<br><br>Une tour fusionnée ne fusionne plus.")
     pack.spell("TDTowerNone", "FallenAngel_BlackShield.dds", "Vide", "", "Rien ici.")
+    # Une case vide : du noir uni (DXT1, 64 sur 64).
+    header = struct.pack("<4s7I44x2I4s5I5I", b"DDS ", 124, 0x81007, 64, 64, 2048, 0, 0, 32, 4, b"DXT1", 0, 0, 0, 0, 0, 0x1000, 0, 0, 0, 0)
+    replace(os.path.join(pack.spells, "Icons2D", "TDTowerNone.dds"), header + bytes(2048))
 
 
 def add_fusions(pack, towers, fusions):
