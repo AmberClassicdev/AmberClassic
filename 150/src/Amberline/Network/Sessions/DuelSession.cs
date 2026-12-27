@@ -282,7 +282,7 @@ public sealed partial class DuelSession
         .Select(participant => new LeagueLoadingPlayer(
             participant.PlayerId, participant.Name, participant.ChampionName,
             TeamMapping.ToNative(participant.Team), participant.SummonerSpell1,
-            participant.SummonerSpell2, participant.SkinId))
+            participant.SummonerSpell2, participant.SkinId, participant.HonorBadges))
         .ToArray();
 
     public Action<Entity>? HeroCreated { get; set; }

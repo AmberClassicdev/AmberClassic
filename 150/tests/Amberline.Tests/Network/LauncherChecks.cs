@@ -28,6 +28,7 @@ public static class LauncherChecks
                     "SummonerHeal", "SummonerTeleport", GameData.Default.Skins(champions[index])[^1].Id)).ToArray();
                 // Solo also supports a selected Chaos seat.
                 if (count == 1) players[0] = players[0] with { Team = Team.Chaos };
+                players[^1] = players[^1] with { HonorBadges = 8 };
                 File.WriteAllText(path, JsonSerializer.Serialize(players, MatchRoster.JsonOptions));
                 var options = ServerOptions.Parse(["--roster", path, "--ephemeral", "--bind", "127.0.0.1", "--channel-limit", "8"]);
                 TestAssert.Equal(count, options.Players!.Count);
@@ -60,6 +61,8 @@ public static class LauncherChecks
                     session.MarkReady(index + 1);
                     if (index < count - 1) TestAssert.False(session.CanStart);
                 }
+                TestAssert.Equal(players.Select(player => player.HonorBadges).ToArray(), session.Roster.Select(seat => seat.HonorBadges).ToArray(),
+                    "the Honor crests reach the loading screen's roster");
                 var loading = LoadingPackets.SynchVersionS2C(players: session.Roster).Plaintext.Span;
                 for (var seat = 0; seat < count; seat++)
                 {
