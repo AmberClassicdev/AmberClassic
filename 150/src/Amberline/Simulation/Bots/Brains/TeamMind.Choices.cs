@@ -112,7 +112,7 @@ public sealed partial class TeamMind
 
     // ---- The draw, for games to learn from ----
 
-    private const double Slot = 40.0, Held = 30.0, HeldAtMost = 120.0, Bolder = 0.4;
+    private const double Slot = 40.0, Held = 30.0, HeldAtMost = 120.0;
 
     /// <summary>The option a draw imposes until then; a target of 0: none.</summary>
     private (Errand Kind, uint Target, double Until)? _forced;
@@ -187,7 +187,7 @@ public sealed partial class TeamMind
     }
 
     /// <summary>What a draw or what was learned may take: what the rules allow, and what they would allow with slightly better odds, if it can be done in time.</summary>
-    private static bool Within(double[] facts) => facts[AllowedAt] > 0.0 || facts[EdgeAt] >= facts[NeededAt] - Bolder && facts[DoneAt] < 120.0;
+    private bool Within(double[] facts) => facts[AllowedAt] > 0.0 || facts[EdgeAt] >= facts[NeededAt] - _tuning.AdviceBolder && facts[DoneAt] < 120.0;
 
     // ---- An option weighed ----
 
@@ -204,7 +204,7 @@ public sealed partial class TeamMind
             // What was learned may take one the settings would not, by a margin of odds, and drops one that is worse than nothing, both only when it is sure enough.
             var better = _advice.Advantage(told);
             allowed = better > (allowed ? -_advice.Doubt : _advice.Doubt) && Within(told);
-            score *= Math.Exp(Math.Clamp(better * 10.0, -3.0, 3.0));
+            score *= Math.Exp(Math.Clamp(better * _tuning.AdviceWeight, -3.0, 3.0));
             told[^1] = allowed ? 1.0 : 0.0;
         }
         _options.Add((kind, target, name, told));
