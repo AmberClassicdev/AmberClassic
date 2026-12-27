@@ -44,7 +44,7 @@ public sealed class SpectatorGrid : IAsyncDisposable
 
     /// <summary>
     /// In milliseconds, chunkTimeInterval and keyFrameTimeInterval: longer than a match lasts. The client gives up downloading chunkTimeInterval
-    /// + 60 s after the first chunk whose keyframe is missing, as here every one is. It multiplies the number by the number of chunks in 32
+    /// + 60 s after the first chunk whose keyframe is missing, as here every one after the first is. It multiplies the number by the number of chunks in 32
     /// bits, so 99 minutes of a match fit.
     /// </summary>
     private const long Ever = 3 * 3600 * 1000;
@@ -320,6 +320,9 @@ public sealed class SpectatorGrid : IAsyncDisposable
             var published = chunks.TakeWhile(chunk => PublishedAt(chunk) <= now).Count();
             var startup = chunks.Count(chunk => chunk.Startup);
             var ended = index.EndChunkId != 0 && published >= index.EndChunkId;
+            // The one keyframe: the match's start, from which the client winds to the time its viewer goes back to.
+            var keyframe = SpectatorRecorder.KeyframePath(folder);
+            var keyframes = File.Exists(keyframe) ? SpectatorRecorder.KeyframeId : 0;
             switch (parts[0], parts.Length)
             {
                 // The 1.0.0.150 client puts a number of its own before the token, as in the other questions; 1.0.0.132 sent none.
@@ -329,7 +332,7 @@ public sealed class SpectatorGrid : IAsyncDisposable
                     return Json(new
                     {
                         gameKey = new { gameId, platformId = parts[1] }, gameServerAddress = "", port = 0, encryptionKey = "", chunkTimeInterval = Ever,
-                        gameEnded = false, lastChunkId = viewing.LastChunk, lastKeyFrameId = 0, endStartupChunkId = startup, delayTime = 0, keyFrameTimeInterval = Ever,
+                        gameEnded = false, lastChunkId = viewing.LastChunk, lastKeyFrameId = keyframes, endStartupChunkId = startup, delayTime = 0, keyFrameTimeInterval = Ever,
                         decodedEncryptionKey = "", startGameChunkId = startup + 1, gameLength = 0, clientAddedLag = viewing.AddedLag,
                         clientBackFetchingEnabled = false, clientBackFetchingFreq = 1000,
                     });
@@ -351,18 +354,19 @@ public sealed class SpectatorGrid : IAsyncDisposable
                     return Json(new
                     {
                         // The client takes chunkTimeInterval - duration off the age of the chunk that ends the game.
-                        chunkId = published, availableSince = ended ? Ever : duration, nextAvailableChunk = AskAgain, keyFrameId = 0, nextChunkId = 0,
+                        chunkId = published, availableSince = ended ? Ever : duration, nextAvailableChunk = AskAgain, keyFrameId = keyframes, nextChunkId = keyframes == 0 ? 0 : startup + 1,
                         endStartupChunkId = startup, startGameChunkId = startup + 1, endGameChunkId = ended ? index.EndChunkId : 0, duration,
                     });
                 case ("getGameDataChunk", 5) when int.TryParse(parts[3], NumberStyles.None, CultureInfo.InvariantCulture, out var id) &&
                                                   id >= 1 && id <= published:
                     return (200, "application/octet-stream", File.ReadAllBytes(SpectatorRecording.ChunkPath(folder, id)));
+                case ("getKeyFrame", 5) when keyframes != 0 && parts[3] == "1":
+                    return (200, "application/octet-stream", File.ReadAllBytes(keyframe));
                 case ("endOfGameStats", 4):
                     // Batch 854: AIR 1.52 asks once the drop-in spectator's client has ended; the result comes no earlier than the stream's
                     // end, which the delay holds back. Reconstruction: retail's status before then (404 sends AIR back to the lobby).
                     return ended && EndOfGameStats(gameId, account) is { } stats ? (200, "text/plain", Encoding.ASCII.GetBytes(stats)) : NotFound;
                 default:
-                    // getKeyFrame, getLastKeyFrameInfo: no keyframes.
                     return NotFound;
             }
         }
