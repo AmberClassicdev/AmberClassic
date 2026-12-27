@@ -14,6 +14,7 @@ Two versions of the bots' settings (`BotTuning`) play complete headless matches 
 
 - Modes: `rift`, `treeline`, `oldtreeline`, `aram`, `dominion`.
 - `--bot-tuning file.json` adds profiles, for example `{"profiles":{"old":{"base":"hard","TeamMind":false}}}`.
+- `maps.json` holds, for each map but the Rift, the hard bots online and the ones to try against them, for example `--mode aram --a new-aram --b online-aram`.
 - By default it plays until the answer is clear, at most 60 pairs. `--pairs 20` plays exactly 20 and gives a 95 % interval.
 - The server's scripts are copied at the start of a run, so the checkout may move on while it plays.
 - Quote the last two lines only. The pairs printed before them are partial.

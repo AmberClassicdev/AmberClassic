@@ -106,7 +106,8 @@ public sealed partial class TeamMind
     public bool Records { get; init; }
 
     private readonly TeamAdvice? _advice = tuning?.Advice is { Length: > 0 } path ? TeamAdvice.Of(path) : null;
-    private bool Watched => _steady && (Records || _advice is not null);
+    /// <summary>After the lane phase on the Rift, and on the Twisted Treelines, whose teams choose between the same kinds of options.</summary>
+    private bool Watched => (_steady || _three) && (Records || _advice is not null);
     private static readonly int EdgeAt = OptionColumns.IndexOf("edge"), NeededAt = OptionColumns.IndexOf("needed"), AllowedAt = OptionColumns.IndexOf("allowed"), DoneAt = OptionColumns.IndexOf("done");
 
     private readonly List<TeamChoiceRow> _choices = new();

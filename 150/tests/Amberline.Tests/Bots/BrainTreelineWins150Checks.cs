@@ -157,4 +157,39 @@ public static partial class BrainChecks
         TestAssert.Equal((BotTuning.Hard.TeamLeave, BotTuning.Hard.RetreatLow), (set["hard", "aram"].TeamLeave, set["hard", "aram"].RetreatLow), "nothing changes in aram");
         TestAssert.Equal((BotTuning.Hard.TeamLeave, BotTuning.Hard.RetreatLow), (set["hard", "rift"].TeamLeave, set["hard", "rift"].RetreatLow), "nor on the rift");
     }
+
+    [Check("brain.150-three-record-their-decisions")]
+    public static void ThreeRecordTheirDecisions()
+    {
+        // For games to learn from: the options are written down, and the record changes no order.
+        TeamMind Seen(bool records, double lots)
+        {
+            var o = Three(1, back: 60.0, top: 9000, bottom: 1300);
+            var mind = new TeamMind(Team.Order, null, BotTuning.Normal with { Lots = lots }) { Records = records, Draw = 5 };
+            for (var i = 0; i < 45; i++, o.Time += 1.0) mind.See(o);
+            return mind;
+        }
+        var kept = Seen(true, 0.0).ChoicesSoFar(1545.0);
+        TestAssert.True(kept.Count > 0 && kept.All(row => row is { Drawn: false } && row.Options.Count >= 2 && row.Options.All(x => x.Length == TeamMind.OptionColumns.Count)), $"both turrets are told ({kept.Count})");
+        TestAssert.Equal(0, Seen(false, 0.0).ChoicesSoFar(1545.0).Count, "nothing is kept in a match with people");
+        TestAssert.Equal(Seen(false, 0.0).OrdersOf(Me), Seen(true, 0.0).OrdersOf(Me), "the record changes nothing");
+        TestAssert.True(Seen(true, 1.0).ChoicesSoFar(1545.0).Any(row => row.Drawn), "a draw may take the rules' place");
+    }
+
+    [Check("brain.150-the-duels-of-the-other-maps")]
+    public static void TheDuelsOfTheOtherMaps()
+    {
+        // tools/selfplay/maps.json: one side is exactly what plays online, the other the same without what the Rift's hard bots left behind.
+        static string Told(BotTuning tuning) => System.Text.Json.JsonSerializer.Serialize(tuning);
+        var set = BotTuning.Load(WorkspaceFiles.Find(Path.Combine("tools", "selfplay", "maps.json")));
+        TestAssert.True(set.Error is null, $"it loads ({set.Error})");
+        foreach (var mode in new[] { "treeline", "oldtreeline", "aram", "dominion" })
+        {
+            var online = set["hard", mode];
+            var before = mode == "oldtreeline" ? "online-treeline" : $"online-{mode}";
+            TestAssert.Equal(Told(online with { Name = before }), Told(set[before, mode]), $"online ({mode})");
+            TestAssert.Equal(Told(online with { Name = $"new-{mode}", Gen1 = false, Emboldens = false, FairEyes = true, DodgeReaction = 0.2, TreelineHolds = mode == "oldtreeline" }),
+                Told(set[$"new-{mode}", mode]), $"new ({mode})");
+        }
+    }
 }
