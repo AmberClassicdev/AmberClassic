@@ -395,6 +395,7 @@ typedef struct _ENetHost
    size_t               maximumPacketSize;           /**< the maximum allowable packet size that may be sent or received on a peer */
    size_t               maximumWaitingData;          /**< the maximum aggregate amount of buffer space a peer may use waiting for packets to be delivered */
    int                  enforceWaitingDataLimit;     /**< enforce maximumWaitingData before allocating incoming payloads when enabled */
+   void (ENET_CALLBACK * sentCallback) (struct _ENetHost * host, struct _ENetPeer * peer); /**< NOT STOCK ENET (1.0.0.150): called after each datagram, its commands and buffers still in the host */
 } ENetHost;
 
 /**

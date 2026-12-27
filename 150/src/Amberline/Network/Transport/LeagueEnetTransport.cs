@@ -308,6 +308,13 @@ public sealed class LeagueEnetHost : IDisposable
             stats.Mtu);
     }
 
+    internal uint Echoes(LeagueEnetPeer peer)
+    {
+        EnsureOwner();
+        EnsurePeer(peer);
+        return LeagueEnetNative.PeerEchoes(peer.Identity);
+    }
+
     private LeagueEnetPeer GetPeer(IntPtr peer)
     {
         if (_peers.TryGetValue(peer, out var existing))
@@ -486,6 +493,12 @@ public sealed class LeagueEnetPeer
     public void Ping() => _host.Ping(this);
 
     public LeagueEnetPeerStats Stats => _host.Stats(this);
+
+    /// <summary>
+    /// 1.0.0.150: second datagrams sent on this connection. A client that loses packets gets its game packets twice, and keeps one
+    /// (amberline_enet_bridge.c; AMBERLINE_ENET_ECHO=0 turns it off).
+    /// </summary>
+    public uint Echoes => _host.Echoes(this);
 
     internal bool IsUsable { get; private set; } = true;
 
@@ -716,6 +729,12 @@ internal static class LeagueEnetNative
     internal static extern void amberline_enet_peer_ping(IntPtr peer);
 
     internal static void PeerPing(IntPtr peer) => amberline_enet_peer_ping(peer);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    private static extern uint amberline_enet_peer_echoes(IntPtr peer);
+
+    internal static uint PeerEchoes(IntPtr peer)
+        => amberline_enet_peer_echoes(peer);
 
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     internal static extern int amberline_enet_peer_stats(IntPtr peer, out NativePeerStats stats);

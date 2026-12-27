@@ -1,9 +1,12 @@
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 
 #define AMBERLINE_ENET_BRIDGE_BUILD 1
 #include "amberline_enet_bridge.h"
 #include "enet/enet.h"
+#include "enet/time.h"
+#include "enet/utility.h"
 
 #if defined(_MSC_VER)
 __declspec(thread) static char amberline_enet_error[256];
@@ -46,6 +49,206 @@ uint32_t
 amberline_enet_linked_version (void)
 {
     return (uint32_t) enet_linked_version ();
+}
+
+/* NOT STOCK ENET (1.0.0.150, 27 December 2026): a client that loses packets is sent its game packets twice.
+   A lost reliable packet holds back everything behind it on its channel until ENet sends it again, a round trip and four variances
+   later (twice that when the second one is lost too), and a lost route or replication block is never sent again. So while a client
+   loses packets, each datagram's game commands leave once more, AMBERLINE_ECHO_DELAY ms later, in a datagram of their own.
+   The client keeps one of the two: ENet drops a reliable sequence number it already has and an unsequenced group already in its
+   window, and the 1.0.0.150 client does the same (its handlers for commands 6 and 9: 0x7b1440 with 0x7ad390, and 0x7b1310).
+   - Acknowledgements are left out: the client would measure its round trip on them, too long by the delay.
+   - Fragments are left out: the client stops reading a datagram at a fragment of the packet it has just finished.
+   - The second datagram carries the time it leaves at, so this side's round trip stays right.
+   On: a 5 s window in which at least 3 in 100 reliable commands had to be sent again. Off: 60 s below 1 in 200.
+   AMBERLINE_ENET_ECHO=0 in the environment turns it off, =2 keeps it on for every client. */
+enum
+{
+    AMBERLINE_ECHO_DELAY = 20,
+    AMBERLINE_ECHO_SLOTS = 16,
+    AMBERLINE_ECHO_WINDOW = 5000,
+    AMBERLINE_ECHO_HOLD = 60000,
+    AMBERLINE_ECHO_LEAST = 30
+};
+
+typedef struct AmberlineEcho
+{
+    enet_uint32 due;
+    size_t length;
+    enet_uint8 data [AMBERLINE_ENET_MAXIMUM_MTU];
+} AmberlineEcho;
+
+typedef struct AmberlineEchoPeer
+{
+    enet_uint32 connect_id;
+    enet_uint32 window_start;
+    enet_uint32 window_reliable;
+    enet_uint32 window_resent;
+    enet_uint32 last_lost;
+    enet_uint32 lossy_at;
+    enet_uint32 sent;
+    int on;
+    size_t first;
+    size_t count;
+    AmberlineEcho slots [AMBERLINE_ECHO_SLOTS];
+} AmberlineEchoPeer;
+
+static int
+amberline_enet_echo_mode (void)
+{
+    const char * mode = getenv ("AMBERLINE_ENET_ECHO");
+    if (mode != NULL && strcmp (mode, "0") == 0)
+      return 0;
+    return mode != NULL && strcmp (mode, "2") == 0 ? 2 : 1;
+}
+
+/* Counts what was sent and sent again, and decides whether this client gets its packets twice. */
+static void
+amberline_enet_echo_measure (AmberlineEchoPeer * echo, const ENetPeer * peer, enet_uint32 reliable, enet_uint32 now)
+{
+    /* ENet clears packetsLost about every 10 s. */
+    echo -> window_resent += peer -> packetsLost >= echo -> last_lost ? peer -> packetsLost - echo -> last_lost : peer -> packetsLost;
+    echo -> last_lost = peer -> packetsLost;
+    echo -> window_reliable += reliable;
+    if (ENET_TIME_DIFFERENCE (now, echo -> window_start) < AMBERLINE_ECHO_WINDOW)
+      return;
+
+    if (echo -> window_reliable >= AMBERLINE_ECHO_LEAST)
+    {
+        if (echo -> window_resent * 100 >= echo -> window_reliable * 3)
+        {
+            echo -> on = 1;
+            echo -> lossy_at = now;
+        }
+        else
+        if (echo -> window_resent * 200 >= echo -> window_reliable)
+          echo -> lossy_at = now;
+    }
+    if (echo -> on && ENET_TIME_DIFFERENCE (now, echo -> lossy_at) >= AMBERLINE_ECHO_HOLD)
+      echo -> on = 0;
+    echo -> window_start = now;
+    echo -> window_reliable = 0;
+    echo -> window_resent = 0;
+}
+
+/* After each datagram (protocol.c, enet_protocol_send_outgoing_commands). */
+static void ENET_CALLBACK
+amberline_enet_echo_keep (ENetHost * host, ENetPeer * peer)
+{
+    AmberlineEchoPeer * echo = (AmberlineEchoPeer *) peer -> data;
+    AmberlineEcho * slot;
+    ENetProtocolHeader header;
+    enet_uint32 reliable = 0;
+    size_t index, length = sizeof (ENetProtocolHeader);
+
+    if (peer -> state != ENET_PEER_STATE_CONNECTED)
+      return;
+    if (echo == NULL)
+    {
+        echo = (AmberlineEchoPeer *) calloc (1, sizeof (AmberlineEchoPeer));
+        if (echo == NULL)
+          return;
+        peer -> data = echo;
+    }
+    if (echo -> connect_id != peer -> connectID || echo -> window_start == 0)
+    {
+        memset (echo, 0, offsetof (AmberlineEchoPeer, slots));
+        echo -> connect_id = peer -> connectID;
+        echo -> window_start = ENET_MAX (host -> serviceTime, 1);
+        echo -> last_lost = peer -> packetsLost;
+    }
+
+    for (index = 0; index < host -> commandCount; ++ index)
+      if (host -> commands [index].header.command & ENET_PROTOCOL_COMMAND_FLAG_ACKNOWLEDGE)
+        ++ reliable;
+    amberline_enet_echo_measure (echo, peer, reliable, host -> serviceTime);
+    if (! echo -> on && amberline_enet_echo_mode () != 2)
+      return;
+    if (echo -> count == AMBERLINE_ECHO_SLOTS)
+      return;
+
+    slot = & echo -> slots [(echo -> first + echo -> count) % AMBERLINE_ECHO_SLOTS];
+    for (index = 1; index + 1 < host -> bufferCount; ++ index)
+    {
+        const ENetProtocol * command = (const ENetProtocol *) host -> buffers [index].data;
+        const ENetBuffer * payload = & host -> buffers [index + 1];
+        enet_uint8 number = command -> header.command & ENET_PROTOCOL_COMMAND_MASK;
+
+        /* A command without a payload is alone in its buffer; the other kinds that have one are skipped with it. */
+        if (number != ENET_PROTOCOL_COMMAND_SEND_RELIABLE && number != ENET_PROTOCOL_COMMAND_SEND_UNSEQUENCED)
+        {
+            if (number == ENET_PROTOCOL_COMMAND_SEND_UNRELIABLE || number == ENET_PROTOCOL_COMMAND_SEND_FRAGMENT ||
+                number == ENET_PROTOCOL_COMMAND_SEND_UNRELIABLE_FRAGMENT)
+              ++ index;
+            continue;
+        }
+        if (length + host -> buffers [index].dataLength + payload -> dataLength > sizeof (slot -> data))
+          return;
+        memcpy (slot -> data + length, host -> buffers [index].data, host -> buffers [index].dataLength);
+        length += host -> buffers [index].dataLength;
+        memcpy (slot -> data + length, payload -> data, payload -> dataLength);
+        length += payload -> dataLength;
+        ++ index;
+    }
+    if (length == sizeof (ENetProtocolHeader))
+      return;
+
+    memcpy (& header, host -> buffers [0].data, offsetof (ENetProtocolHeader, sentTime));
+    header.peerID |= ENET_HOST_TO_NET_16 (ENET_PROTOCOL_HEADER_FLAG_SENT_TIME);
+    header.sentTime = 0;
+    memcpy (slot -> data, & header, sizeof (header));
+    slot -> length = length;
+    slot -> due = host -> serviceTime + AMBERLINE_ECHO_DELAY;
+    ++ echo -> count;
+}
+
+/* Sends every second datagram that is due. Returns the time until the next one, or `wait` when that comes first. */
+static enet_uint32
+amberline_enet_echo_send (ENetHost * host, enet_uint32 wait)
+{
+    ENetPeer * peer;
+    enet_uint32 now;
+
+    if (host -> sentCallback == NULL)
+      return wait;
+    now = enet_time_get ();
+    for (peer = host -> peers; peer < & host -> peers [host -> peerCount]; ++ peer)
+    {
+        AmberlineEchoPeer * echo = (AmberlineEchoPeer *) peer -> data;
+        if (echo == NULL)
+          continue;
+        if (peer -> state != ENET_PEER_STATE_CONNECTED || echo -> connect_id != peer -> connectID)
+          echo -> count = 0;
+        while (echo -> count > 0)
+        {
+            AmberlineEcho * slot = & echo -> slots [echo -> first];
+            enet_uint16 sent_time = ENET_HOST_TO_NET_16 (now & 0xFFFF);
+            ENetBuffer buffer;
+
+            if (ENET_TIME_LESS (now, slot -> due))
+            {
+                wait = ENET_MIN (wait, ENET_TIME_DIFFERENCE (slot -> due, now));
+                break;
+            }
+            memcpy (slot -> data + offsetof (ENetProtocolHeader, sentTime), & sent_time, sizeof (sent_time));
+            buffer.data = slot -> data;
+            buffer.dataLength = slot -> length;
+            /* A second copy that cannot leave is not missed: the first one follows ENet's own rules. */
+            if (enet_socket_send (host -> socket, & peer -> address, & buffer, 1) > 0)
+              ++ echo -> sent;
+            echo -> first = (echo -> first + 1) % AMBERLINE_ECHO_SLOTS;
+            -- echo -> count;
+        }
+    }
+    return wait;
+}
+
+uint32_t
+amberline_enet_peer_echoes (const LeagueEnetPeer * opaque_peer)
+{
+    const ENetPeer * peer = (const ENetPeer *) opaque_peer;
+    const AmberlineEchoPeer * echo = peer == NULL ? NULL : (const AmberlineEchoPeer *) peer -> data;
+    return echo == NULL || echo -> connect_id != peer -> connectID ? 0 : echo -> sent;
 }
 
 static LeagueEnetHost *
@@ -98,6 +301,8 @@ amberline_enet_host_create_with_limits (const char * bind_host,
     /* Keep the legacy optional checksum property behind the bridge instead of
        changing ENet's wire code. */
     host -> checksum = enable_crc32 ? enet_crc32 : NULL;
+    /* A second datagram has no checksum of its own, and the game's hosts use none. */
+    host -> sentCallback = enable_crc32 || amberline_enet_echo_mode () == 0 ? NULL : amberline_enet_echo_keep;
     return (LeagueEnetHost *) host;
 }
 
@@ -135,8 +340,18 @@ amberline_enet_host_create_bounded (const char * bind_host,
 void
 amberline_enet_host_destroy (LeagueEnetHost * opaque_host)
 {
-    if (opaque_host != NULL)
-      enet_host_destroy ((ENetHost *) opaque_host);
+    ENetHost * host = (ENetHost *) opaque_host;
+    size_t index;
+
+    if (host == NULL)
+      return;
+    host -> sentCallback = NULL;
+    for (index = 0; index < host -> peerCount; ++ index)
+    {
+        free (host -> peers [index].data);
+        host -> peers [index].data = NULL;
+    }
+    enet_host_destroy (host);
 }
 
 uint16_t
@@ -237,6 +452,7 @@ amberline_enet_host_service (LeagueEnetHost * opaque_host,
 {
     ENetEvent native_event;
     int result;
+    enet_uint32 started;
 
     if (opaque_host == NULL || event == NULL)
     {
@@ -246,7 +462,16 @@ amberline_enet_host_service (LeagueEnetHost * opaque_host,
 
     amberline_enet_clear_event (event);
     memset (& native_event, 0, sizeof (native_event));
-    result = enet_host_service ((ENetHost *) opaque_host, & native_event, timeout_ms);
+    started = enet_time_get ();
+    for (;;)
+    {
+        enet_uint32 elapsed = ENET_TIME_DIFFERENCE (enet_time_get (), started);
+        enet_uint32 left = elapsed < timeout_ms ? timeout_ms - elapsed : 0;
+        enet_uint32 wait = amberline_enet_echo_send ((ENetHost *) opaque_host, left);
+        result = enet_host_service ((ENetHost *) opaque_host, & native_event, wait);
+        if (result != 0 || wait >= left)
+          break;
+    }
     if (result < 0)
     {
         amberline_enet_set_error ("enet_host_service failed");
@@ -292,8 +517,10 @@ amberline_enet_host_check_events (LeagueEnetHost * opaque_host,
 void
 amberline_enet_host_flush (LeagueEnetHost * opaque_host)
 {
-    if (opaque_host != NULL)
-      enet_host_flush ((ENetHost *) opaque_host);
+    if (opaque_host == NULL)
+      return;
+    enet_host_flush ((ENetHost *) opaque_host);
+    amberline_enet_echo_send ((ENetHost *) opaque_host, 0);
 }
 
 int
