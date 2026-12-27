@@ -23,12 +23,6 @@ FUSIONS = os.path.join(os.path.dirname(TOWERS), "fusions.json")
 FUSION_COST = 3
 
 
-# La tour se pose n'importe où sur la carte.
-PLACE_REACH = 25000
-# Cercle sous le curseur d'une tour qui touche toute la carte : sa place au sol, pas sa portée.
-GLOBAL_RING = 100
-
-
 def key(name):
     return inibin.h("SpellData*" + name)
 
@@ -73,58 +67,50 @@ def percent(value):
     return fr(value * 100) + " %"
 
 
-# Une ligne de texte par chiffre des tours : (dans une amélioration, dans la fiche de la tour).
+# Une ligne de texte par chiffre des tours, dans une amélioration ou une fusion.
 # Les chiffres qui vont par deux (durée, fréquence, part) sont écrits avec leur premier.
 LINES = {
-    "damage": (lambda v: "+%s de dégâts" % percent(v), lambda v: "Dégâts : %s" % fr(v)),
-    "speed": (lambda v: "+%s de cadence" % percent(v), lambda v: "Cadence : %s par seconde" % fr(v)),
-    "range": (lambda v: "+%s de portée" % fr(v), lambda v: "Portée : %s" % fr(v)),
-    "splash": (lambda v: "+%s de rayon d'explosion" % fr(v), lambda v: "Explosion : rayon de %s" % fr(v)),
-    "splashShare": (lambda v: "+%s de dégâts autour de la cible" % percent(v), lambda v: "Autour de la cible : %s des dégâts" % percent(v)),
-    "targets": (lambda v: "Touche %s cible%s de plus, à 50 %% des dégâts" % (fr(v), "s" if v > 1 else ""),) * 2,
-    "slow": (lambda v: "+%s de ralentissement" % percent(v), lambda v: "Ralentit de %s" % percent(v)),
-    "slowTime": (lambda v: "+%s s de ralentissement" % fr(v), lambda v: "Durée du ralentissement : %s s" % fr(v)),
-    "burn": (lambda v: "Brûlure par seconde : +%s des dégâts" % percent(v),) * 2,
-    "burnTime": (lambda v: "Brûlure : +%s s" % fr(v), lambda v: "Durée de la brûlure : %s s" % fr(v)),
-    "stun": (lambda v: "Étourdissement : +%s s" % fr(v), lambda v: "Étourdit %s s" % fr(v)),
-    "stunEvery": (lambda v: "Étourdit toutes les %s attaques" % fr(v),) * 2,
-    "push": (lambda v: "Recul : +%s" % fr(v), lambda v: "Renvoie de %s en arrière" % fr(v)),
-    "pushEvery": (lambda v: "Renvoie toutes les %s attaques" % fr(v),) * 2,
-    "critical": (lambda v: "+%s de chances de coup critique" % percent(v),) * 2,
-    "criticalDamage": (lambda v: "+%s de dégâts critiques" % percent(v),) * 2,
-    "shred": (lambda v: "Retire %s de l'armure et de la résistance magique" % percent(v),) * 2,
-    "weaken": (lambda v: "La cible subit +%s de dégâts des tours" % percent(v),) * 2,
-    "percent": (lambda v: "+%s de la vie maximale de la cible (5 fois moins sur un boss)" % percent(v),) * 2,
-    "execute": (lambda v: "Achève sous %s de vie, sauf les boss" % percent(v),) * 2,
-    "auraDamage": (lambda v: "Tours proches : +%s de dégâts" % percent(v),) * 2,
-    "auraSpeed": (lambda v: "Tours proches : +%s de cadence" % percent(v),) * 2,
-    "auraRange": (lambda v: "+%s de rayon de renfort" % fr(v), lambda v: "Rayon de renfort : %s" % fr(v)),
-    "auraDetect": (lambda v: "Les tours proches révèlent aussi les invisibles à leur portée",) * 2,
-    "income": (lambda v: "+%s or à la fin de chaque vague" % fr(v),) * 2,
-    "bounty": (lambda v: "+%s or par ennemi tué par cette tour" % fr(v),) * 2,
-    "trapEvery": (lambda v: "Pose un piège toutes les %s s" % fr(v),) * 2,
-    "trapDamage": (lambda v: "Piège : +%s des dégâts de la tour" % percent(v), lambda v: "Piège : %s des dégâts de la tour" % percent(v)),
-    "trapSplash": (lambda v: "Piège : +%s de rayon" % fr(v), lambda v: "Piège : rayon de %s" % fr(v)),
-    "trapSlow": (lambda v: "Piège : ralentit de %s pendant 3 s" % percent(v),) * 2,
-    "trapStun": (lambda v: "Piège : +%s s d'étourdissement" % fr(v),) * 2,
-    "pets": (lambda v: "+%s petite%s tourelle%s" % (fr(v), *(("s", "s") if v > 1 else ("", ""))),) * 2,
-    "petDamage": (lambda v: "Petites tourelles : +%s des dégâts de la tour" % percent(v), lambda v: "Petites tourelles : %s des dégâts de la tour" % percent(v)),
-    "detect": (lambda v: "Révèle les invisibles à portée, pour toutes les tours",) * 2,
-    "wholeMap": (lambda v: "Tire sur toute la carte",) * 2,
-    "scorch": (lambda v: "Tous les ennemis à portée brûlent : %s des dégâts par seconde" % percent(v),) * 2,
-    "petCarry": (lambda v: "Les petites tourelles portent aussi ses effets (ralentir, brûler, étourdir, repousser, affaiblir)",) * 2,
-    "trapBounty": (lambda v: "+%s or par ennemi tué par un piège" % fr(v),) * 2,
-    "trapBurn": (lambda v: "Piège : brûle 4 s, %s des dégâts de la tour par seconde" % percent(v),) * 2,
-    "killBlast": (lambda v: "Les ennemis tués explosent : %s de leur vie maximale autour d'eux" % percent(v),) * 2,
+    "damage": lambda v: "+%s de dégâts" % percent(v),
+    "speed": lambda v: "+%s de cadence" % percent(v),
+    "range": lambda v: "+%s de portée" % fr(v),
+    "splash": lambda v: "+%s de rayon d'explosion" % fr(v),
+    "splashShare": lambda v: "+%s de dégâts autour de la cible" % percent(v),
+    "targets": lambda v: "Touche %s cible%s de plus, à 50 %% des dégâts" % (fr(v), "s" if v > 1 else ""),
+    "slow": lambda v: "+%s de ralentissement" % percent(v),
+    "slowTime": lambda v: "+%s s de ralentissement" % fr(v),
+    "burn": lambda v: "Brûlure par seconde : +%s des dégâts" % percent(v),
+    "burnTime": lambda v: "Brûlure : +%s s" % fr(v),
+    "stun": lambda v: "Étourdissement : +%s s" % fr(v),
+    "stunEvery": lambda v: "Étourdit toutes les %s attaques" % fr(v),
+    "push": lambda v: "Recul : +%s" % fr(v),
+    "pushEvery": lambda v: "Renvoie toutes les %s attaques" % fr(v),
+    "critical": lambda v: "+%s de chances de coup critique" % percent(v),
+    "criticalDamage": lambda v: "+%s de dégâts critiques" % percent(v),
+    "shred": lambda v: "Retire %s de l'armure et de la résistance magique" % percent(v),
+    "weaken": lambda v: "La cible subit +%s de dégâts des tours" % percent(v),
+    "percent": lambda v: "+%s de la vie maximale de la cible (5 fois moins sur un boss)" % percent(v),
+    "execute": lambda v: "Achève sous %s de vie, sauf les boss" % percent(v),
+    "auraDamage": lambda v: "Tours proches : +%s de dégâts" % percent(v),
+    "auraSpeed": lambda v: "Tours proches : +%s de cadence" % percent(v),
+    "auraRange": lambda v: "+%s de rayon de renfort" % fr(v),
+    "auraDetect": lambda v: "Les tours proches révèlent aussi les invisibles à leur portée",
+    "income": lambda v: "+%s or à la fin de chaque vague" % fr(v),
+    "bounty": lambda v: "+%s or par ennemi tué par cette tour" % fr(v),
+    "trapEvery": lambda v: "Pose un piège toutes les %s s" % fr(v),
+    "trapDamage": lambda v: "Piège : +%s des dégâts de la tour" % percent(v),
+    "trapSplash": lambda v: "Piège : +%s de rayon" % fr(v),
+    "trapSlow": lambda v: "Piège : ralentit de %s pendant 3 s" % percent(v),
+    "trapStun": lambda v: "Piège : +%s s d'étourdissement" % fr(v),
+    "pets": lambda v: "+%s petite%s tourelle%s" % (fr(v), *(("s", "s") if v > 1 else ("", ""))),
+    "petDamage": lambda v: "Petites tourelles : +%s des dégâts de la tour" % percent(v),
+    "detect": lambda v: "Révèle les invisibles à portée, pour toutes les tours",
+    "wholeMap": lambda v: "Tire sur toute la carte",
+    "scorch": lambda v: "Tous les ennemis à portée brûlent : %s des dégâts par seconde" % percent(v),
+    "petCarry": lambda v: "Les petites tourelles portent aussi ses effets (ralentir, brûler, étourdir, repousser, affaiblir)",
+    "trapBounty": lambda v: "+%s or par ennemi tué par un piège" % fr(v),
+    "trapBurn": lambda v: "Piège : brûle 4 s, %s des dégâts de la tour par seconde" % percent(v),
+    "killBlast": lambda v: "Les ennemis tués explosent : %s de leur vie maximale autour d'eux" % percent(v),
 }
-
-FIELD_LINES = {
-    "damage": lambda v: "Puissance : %s" % fr(v),
-    "speed": None,
-    "slow": lambda v: "Ralentit de %s" % percent(v),
-    "weaken": lambda v: "Les ennemis subissent +%s de dégâts des tours" % percent(v),
-}
-PULSE_LINES = {"stunEvery": lambda v: "Étourdit toutes les %s vagues de froid" % fr(v)}
 
 ULTIMATE_TARGETS = {
     "first": "Frappe l'ennemi le plus avancé",
@@ -145,13 +131,13 @@ AIMS = {
 
 def upgrade_text(changes):
     """Le bonus d'une fusion : les dégâts et la cadence y sont une part de ceux de la tour."""
-    return "<br>".join(LINES[k][0](v) for k, v in changes.items())
+    return "<br>".join(LINES[k](v) for k, v in changes.items())
 
 
 def level_text(changes):
     """Un palier de branche : les dégâts s'ajoutent, la cadence est une part de celle de départ."""
     lines = {"damage": lambda v: "+%s dégâts" % fr(v), "speed": lambda v: "+%s de la cadence de départ" % percent(v)}
-    return "<br>".join(lines.get(k, LINES[k][0])(v) for k, v in changes.items())
+    return "<br>".join(lines.get(k, LINES[k])(v) for k, v in changes.items())
 
 
 def fusion_cost(first, second):
@@ -161,22 +147,6 @@ def fusion_cost(first, second):
 def fusion_text(first, second, bonus):
     return ("%s et %s deviennent une seule tour, plus grande. Elle garde les branches, les attaques et les deux ultimes.<br><br>%s"
             % (first["title"], second["title"] if first is not second else "sa jumelle", upgrade_text(bonus)))
-
-
-def tower_text(tower):
-    lines = [tower["text"], ""]
-    special = FIELD_LINES if tower["mode"] == "field" else PULSE_LINES if tower["mode"] == "pulse" else {}
-    for k, v in tower["stats"].items():
-        if k == "range" and tower["mode"] == "global":
-            continue
-        line = special.get(k, LINES[k][1])
-        if line:
-            lines.append(line(v))
-    lines.append("Dégâts %s" % ("magiques" if tower["type"] == "magic" else "physiques"))
-    if tower.get("ground"):
-        lines.append("Ne touche pas les ennemis volants")
-    lines += ["", "Branches : " + ", ".join(b["name"] for b in tower["branches"])]
-    return "<br>".join(lines)
 
 
 def ultimate_text(tower):
@@ -209,8 +179,8 @@ class Pack:
         self.data = os.path.join(game, "DATA")
         self.spells = os.path.join(self.data, "Spells")
         self.names, self.texts = [], {}
-        # Le lancer de Gragas montre un cercle de rayon CastRadius sous le curseur ; Célérité est un bouton immédiat.
-        self.bases = {n: inibin.load(os.path.join(self.spells, n + ".inibin")) for n in ("GragasBarrelRoll", "SummonerHaste")}
+        # Célérité est un bouton immédiat.
+        self.base = inibin.load(os.path.join(self.spells, "SummonerHaste.inibin"))
         self.icons = {}
         for base in (os.path.join(self.spells, "Icons2D"), os.path.join(self.data, "Items", "Icons2D")):
             for f in os.listdir(base):
@@ -231,21 +201,17 @@ class Pack:
             replace(os.path.join(self.spells, "Icons2D", name + ".dds"), f.read())
         return name + ".dds"
 
-    def spell(self, name, icon, title, right, body, place=None):
-        """place = rayon montré autour du curseur pour une pose au sol ; None = bouton immédiat."""
-        v = dict(self.bases["SummonerHaste" if place is None else "GragasBarrelRoll"])
+    def spell(self, name, icon, title, right, body):
+        v = dict(self.base)
         v[key("InventoryIcon")] = self.icon(name, icon)
         for i in [""] + list("123456"):
             v[key("Cooldown" + i)] = v[key("ManaCost" + i)] = "0"
-        # On construit aussi pendant que le champion est mort.
+        # On améliore aussi pendant que le champion est mort.
         v[key("IsDisabledWhileDead")] = False
         v[key("DisplayName")] = "game_spell_displayname_" + name
         v[key("Description")] = "game_spell_description_" + name
         v[key("DynamicTooltip")] = "game_spell_tooltip_" + name
         v[key("DynamicExtended")] = "game_spell_levelup_" + name
-        if place is not None:
-            v[key("CastRadius")] = "%g" % place
-            v[key("CastRange")] = v[key("CastRangeDisplayOverride")] = "%d" % PLACE_REACH
         replace(os.path.join(self.spells, name + ".inibin"), write_inibin(v))
         tip = "<titleLeft>%s</titleLeft><titleRight>%s</titleRight><mainText>%s</mainText>" % (title, right, body)
         # Tant que le champion a un point de sort à placer, le client ajoute le texte "levelup" à l'infobulle, et la vide s'il n'a pas de balise.
@@ -273,10 +239,8 @@ class Pack:
 def add_towers(pack, towers):
     """Les noms des sorts sont ceux de TowerMenus.Name (serveur)."""
     for t in towers:
-        place = GLOBAL_RING if t["mode"] == "global" else t["stats"]["range"]
-        pack.spell("TDTowerBuild" + t["id"], t["icon"], t["title"], "%d or" % t["cost"], tower_text(t), place)
-        pack.spell("TDTowerOffer" + t["id"], t["icon"], t["title"], "%d or" % t["cost"], "Appuie pour prendre cette tour dans la partie.<br><br>" + tower_text(t))
-        pack.spell("TDTowerTaken" + t["id"], "Summoner_promote.dds", t["title"] + " : prise", "", "Appuie pour la rendre.")
+        # Le portrait de la barre des tours (TowerShop, serveur).
+        pack.icon("TDTowerBuild" + t["id"], t["icon"])
         u = t["ultimate"]
         pack.spell("TDTowerUlti" + t["id"], u["icon"], u["name"], "Ultime", ultimate_text(t))
         pack.spell("TDTowerNoUlti" + t["id"], u["icon"], u["name"], "Pas encore disponible",

@@ -61,13 +61,32 @@ internal static class TowerTipText
             + $"{tower.Kills} tué{(tower.Kills > 1 ? "s" : "")}" + (own ? $", vente {tower.SellPrice} or" : "");
     }
 
+    /// <summary>A tower of the bar, before it is built.</summary>
+    public static IEnumerable<string> Offer(TowerKind kind)
+    {
+        var stats = new TowerBuild(kind).Stats();
+        yield return kind.Text;
+        yield return "";
+        yield return Numbers(kind, stats, stats[TowerStat.Damage], stats[TowerStat.Speed]);
+        foreach (var (stat, text) in Effects)
+            if (stats[stat] > 0 && text(stats) is { Length: > 0 } line) yield return line;
+        if (kind.GroundOnly) yield return "Ne touche pas les ennemis volants";
+        yield return "";
+        yield return "Branches : " + string.Join(", ", kind.Branches.Select(branch => branch.Name));
+        yield return "Ultime : " + kind.Ultimate.Name;
+    }
+
+    private static string Numbers(TowerKind kind, TowerStats stats, double damage, double speed)
+    {
+        var reach = stats[TowerStat.WholeMap] > 0 || kind.Mode == TowerMode.Global ? "toute la carte" : Number(stats[TowerStat.Range]);
+        // A field does not strike: its damage only feeds its burn.
+        return kind.Mode == TowerMode.Field ? $"Portée : {reach}" : $"Dégâts : {damage.ToString("0", French)}, cadence : {Number(speed)}/s, portée : {reach}";
+    }
+
     private static IEnumerable<string> Half(Tower tower, double now)
     {
         var stats = tower.Stats;
-        var reach = stats[TowerStat.WholeMap] > 0 || tower.Kind.Mode == TowerMode.Global ? "toute la carte" : Number(stats[TowerStat.Range]);
-        // A field does not strike: its damage only feeds its burn.
-        yield return tower.Kind.Mode == TowerMode.Field ? $"Portée : {reach}"
-            : $"Dégâts : {tower.Damage.ToString("0", French)}, cadence : {Number(tower.Speed(now))}/s, portée : {reach}";
+        yield return Numbers(tower.Kind, stats, tower.Damage, tower.Speed(now));
         foreach (var (stat, text) in Effects)
             if (stats[stat] > 0 && text(stats) is { Length: > 0 } line) yield return line;
         if (tower.AuraDamage > 0 || tower.AuraSpeed > 0)

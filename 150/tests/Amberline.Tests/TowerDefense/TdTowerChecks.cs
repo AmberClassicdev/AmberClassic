@@ -107,6 +107,35 @@ public static class TdTowerChecks
         TestAssert.True(TowerView.Read(packet) is null, "not a number");
     }
 
+    [Check("td.towers.a-click-finds-its-ground")]
+    public static void MouseFindsGround()
+    {
+        var view = new TowerView(2710, 1492, 6103, 0, -8290, 5592);
+        foreach (var (across, down) in new[] { (0.5, 0.5), (0.1, 0.2), (0.9, 0.8) })
+        {
+            // A ground that is not level.
+            var at = view.Ground(across, down, 1.6, point => 50.0 + (point.X - 2710) * 0.02)!.Value;
+            var (right, up) = view.Project(at, 50.0 + (at.X - 2710) * 0.02);
+            TestAssert.True(Math.Abs(right / 1.6 + 0.5 - across) < 1e-3 && Math.Abs(0.5 - up - down) < 1e-3, $"{across} {down}");
+        }
+        TestAssert.True(new TowerView(0, 1500, 0, 0, -2000, 9800).Ground(0.5, 0.0, 1.6, _ => 0) is null, "the sky");
+    }
+
+    [Check("td.towers.the-bar-and-the-movie-understand-each-other")]
+    public static void ShopLines()
+    {
+        for (var index = 0; index < TowerCatalog.All.Count; index++)
+        {
+            Amberline.Simulation.Maps.TowerDefense.CardPanel.ShopTower(index, "Spells/Icons2D/TDTowerBuild" + TowerCatalog.All[index].Id + ".dds", TowerCatalog.All[index].Cost);
+            TestAssert.True(Amberline.Simulation.Maps.TowerDefense.CardPanel.Tip((uint)index + 1, TowerCatalog.All[index].Title, "900 or", TowerTipText.Offer(TowerCatalog.All[index]))
+                .All(line => Encoding.UTF8.GetByteCount(line) <= 128 && line.Count(letter => letter == '|') <= 3), TowerCatalog.All[index].Id);
+        }
+        TestAssert.True(Amberline.Simulation.Maps.TowerDefense.CardPanel.Shop("!td shop put 15 500 125 1600") == ("put", 15, (0.5, 0.125, 1.6)), "put");
+        TestAssert.True(Amberline.Simulation.Maps.TowerDefense.CardPanel.Shop("!td shop put 15 500 1250 1600") == ("put", 15, null), "off the screen");
+        TestAssert.True(Amberline.Simulation.Maps.TowerDefense.CardPanel.Shop("!td shop about -1") == ("about", -1, null), "no tower");
+        TestAssert.True(Amberline.Simulation.Maps.TowerDefense.CardPanel.Shop("!td at 500 125 1600") is null && Amberline.Simulation.Maps.TowerDefense.CardPanel.Shop("!td shop") is null, "others");
+    }
+
     [Check("td.towers.a-tip-fits-the-chat-lines-that-carry-it")]
     public static void TipFits()
     {

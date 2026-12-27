@@ -39,6 +39,7 @@ internal sealed class TowersModule : ITowerDefenseModule
     private Afflictions _afflictions = null!;
     private TowerMenus _menus = null!;
     private TowerTips _tips = null!;
+    private TowerShop _shop = null!;
     private TowerTrials? _trials;
     private bool _striking;
     private double _nextAura, _nextField;
@@ -49,7 +50,8 @@ internal sealed class TowersModule : ITowerDefenseModule
     {
         _game = game;
         _afflictions = new Afflictions(game, (tower, enemy, amount) => Strike(tower, enemy, amount));
-        _menus = new TowerMenus(game, this);
+        _shop = new TowerShop(game, this);
+        _menus = new TowerMenus(game, this, _shop);
         _tips = new TowerTips(game, this);
         game.EnemyDamaged += OnDamaged;
         game.EnemyKilled += (enemy, killer) =>
@@ -84,6 +86,7 @@ internal sealed class TowersModule : ITowerDefenseModule
         _afflictions.Tick();
         _menus.Tick(now);
         _tips.Tick(now);
+        _shop.Tick(now);
         _trials?.Tick(now);
     }
 
