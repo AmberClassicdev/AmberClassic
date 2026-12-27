@@ -1025,6 +1025,7 @@ internal static class ProductionMatchComposition
                 packet => delivery.Enqueue(packet, global: true), sessionLog)
             {
                 Spells = spells, Shop = shopModel, Items = catalog, Stats = stats, Data = data,
+                Height = point => navigation.HeightAt(point),
                 SendTo = (champion, packet) =>
                 {
                     if (session.Participants.FirstOrDefault(seat => ReferenceEquals(seat.Hero, champion)) is { IsBot: false } seat)

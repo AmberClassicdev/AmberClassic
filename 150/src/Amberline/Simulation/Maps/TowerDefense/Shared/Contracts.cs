@@ -117,6 +117,8 @@ public sealed record TowerDefenseEngine(WorldState World, BbUnitCharacterModule 
     public Action<Entity, string>? PanelLine { get; init; }
     /// <summary>A packet for a champion's own client alone.</summary>
     public required Action<Entity, PlaintextPacket> SendTo { get; init; }
+    /// <summary>The ground's height under a point.</summary>
+    public required Func<Position2, double> Height { get; init; }
     /// <summary>Other "!…" lines typed by a champion's player: true when a module took the line, which then stays out of the chat.</summary>
     public event Func<Entity, string, bool>? PanelHeard;
     internal bool Hear(Entity champion, string line) =>
