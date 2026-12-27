@@ -1,7 +1,7 @@
 """python3 unite.py <dossier game d'une COPIE du client 1.0.0.150> : l'unité des joueurs à la place du champion.
 
 Le client n'accepte qu'un champion par siège. Le mode charge donc SEAT et lui donne le modèle SKIN (Hero/PlayerUnit.cs, mêmes noms) ;
-cet outil donne à ce siège le portrait, l'icône de minicarte, l'écran de chargement et le nom de l'unité, et retire la touche de la boutique.
+cet outil donne à ce siège le portrait, l'icône de minicarte, l'écran de chargement et le nom de l'unité, et retire les touches de la boutique et de la fiche de champion.
 À relancer sans risque.
 Aucun fichier n'est écrit sur place : la copie peut être faite de liens durs. La sortie vient du client : jamais dans le dépôt.
 """
@@ -48,6 +48,7 @@ picture(seat / f"{SEAT}LoadScreen.dds", loading)
 
 texts = {f"game_character_displayname_{SEAT}": NAME, f"game_character_displayname_{SKIN}": NAME,
          f"game_character_description_{SEAT}": TITLE, f"game_character_passiveName_{SEAT}": "", f"game_character_passiveDescription_{SEAT}": ""}
+texts |= {f"game_character_{part}_{SEAT}": "" for part in ("lore", "tips", "opposing_tips", "friendlyTooltip", "enemyTooltip")}
 texts |= {f"game_spell_{part}_{spell}": "" for spell in SUMMONER for part in ("displayname", "description", "tooltip")}
 for path in (root / "Menu").glob("fontconfig_*.txt"):
     lines = [line for line in path.read_bytes().decode("utf-8-sig").split("\n")
@@ -56,6 +57,6 @@ for path in (root / "Menu").glob("fontconfig_*.txt"):
     lines[first:first] = [f'tr "{key}" = "{text}"\r' for key, text in texts.items()]
     replace(path, lambda fresh: fresh.write_bytes("\n".join(lines).encode("utf-8")))
 keys = root / "CFG" / "defaults" / "Input.ini"
-unbound = re.sub(rb"(?m)^evtOpenShop\s*=[^\r\n]*", b"evtOpenShop = [<Unbound>]", keys.read_bytes())
+unbound = re.sub(rb"(?m)^(evtOpenShop|evtShowCharacterMenu)\s*=[^\r\n]*", rb"\1 = [<Unbound>]", keys.read_bytes())
 replace(keys, lambda fresh: fresh.write_bytes(unbound))
 print(f"{SEAT} porte le portrait et le nom de {SKIN}")
