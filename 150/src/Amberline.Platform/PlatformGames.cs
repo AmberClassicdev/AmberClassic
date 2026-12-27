@@ -2481,22 +2481,27 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
     /// every create) up to the host's 30-minute waiting limit. Ended this way it is TERMINATED_IN_ERROR, which AIR still waiting on that
     /// game (its state START_REQUESTED) turns into the stock error notice and a return home (MasterGameController currentGame setter).
     /// </para>
+    /// <para>
+    /// 1.0.0.150 line, NOT RETAIL (owner decision, 27 December 2026): any other game (two or more humans, or matchmade) that no human ever
+    /// connected to ends at <see cref="TutorialJoinLimit"/> as well, instead of the host's 30-minute waiting limit. Once one human has
+    /// connected, that game is kept for its players as before.
+    /// </para>
     /// </summary>
     public static bool PlayerLeftGame(Lobby game, RemoteGame remote, DateTimeOffset now)
     {
-        if (!IsSoloHumanGame(game) || game.Result is not null || remote.State is not ("Starting" or "Waiting for players" or "Playing"))
-            return false;
+        if (game.Result is not null || remote.State is not ("Starting" or "Waiting for players" or "Playing")) return false;
         if (remote.Seats.Any(seat => !seat.Player.IsBot && seat.Connected)) { game.PlayerConnected = true; return false; }
-        return game.PlayerConnected || now - game.Launched >= TutorialJoinLimit;
+        if (IsSoloHumanGame(game)) return game.PlayerConnected || now - game.Launched >= TutorialJoinLimit;
+        return !game.PlayerConnected && remote.State != "Playing" && now - game.Launched >= TutorialJoinLimit;
     }
 
-    /// <summary>The games <see cref="PlayerLeftGame"/> ends when their human leaves: a tutorial, or a custom game with one human.</summary>
+    /// <summary>The games <see cref="PlayerLeftGame"/> ends as soon as their human leaves: a tutorial, or a custom game with one human.</summary>
     private static bool IsSoloHumanGame(Lobby game) =>
         game.GameMode == GameMaps.TutorialMode || !game.IsMatchmade && game.Members.Count == 1;
 
     /// <summary>
     /// Batch 686b: how long a launched tutorial waits for its player's first connection (1.0.0.150 line: a custom game with one human
-    /// too, see <see cref="PlayerLeftGame"/>). Reconstruction: retail's limit is not recovered; three minutes is the owner's
+    /// too, then every game nobody joined, see <see cref="PlayerLeftGame"/>). Reconstruction: retail's limit is not recovered; three minutes is the owner's
     /// (4 November 2026), against the host's own 30-minute waiting limit for every game.
     /// </summary>
     public static readonly TimeSpan TutorialJoinLimit = TimeSpan.FromMinutes(3);
