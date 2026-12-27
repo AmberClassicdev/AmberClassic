@@ -134,6 +134,9 @@ Chaque joueur a besoin de quatre choses :
 5. **Pas de DXVK.** Les versions 0.1.22 à 0.1.25 posaient le `d3d9.dll` de DXVK à côté du jeu ; c'est retiré. À chaque lancement,
    l'application supprime ce fichier (seulement s'il est exactement celui de DXVK 2.7.1) et `amberline-dxvk.txt`. Un `d3d9.dll` du
    joueur n'est jamais touché.
+6. **Limite d'images.** Au lancement, l'application corrige deux octets de la limite d'images du jeu, en mémoire seulement
+   (`GameFrameLimiter.cs`). `League of Legends.exe` n'est pas modifié sur le disque, et le réglage « Images/sec max » reste celui du
+   joueur. Le journal du lancement dit « frame limiter: corrected in memory » ; si la correction ne se pose pas, le jeu démarre quand même.
 
 L'application du joueur s'installe dans son propre dossier (`Amberline 150 Player`), avec sa propre icône : un joueur qui a déjà
 Amberline 132 Player garde les deux.
