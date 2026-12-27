@@ -257,7 +257,7 @@ public static class TransportSecurityChecks
 
         // Loading/pause/gameplay traffic is silently discarded before auth;
         // neither it nor an ENet keepalive extends this generation deadline.
-        peer.Send(1, new byte[] { 0xC6 }, LeagueEnetPacketFlags.Reliable);
+        peer.Send(1, new byte[] { 0xBA }, LeagueEnetPacketFlags.Reliable);
         peer.Ping();
         client.Flush();
         for (var index = 0; index < 4; index++)
