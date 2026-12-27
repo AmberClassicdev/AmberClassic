@@ -31,7 +31,7 @@ internal sealed class TowerDefenseMode : ITowerDefenseGame
     private readonly double _start;
     private readonly HashSet<TowerDefensePlayer> _dead = [];
     private List<TowerDefensePlayer> _players = [];
-    private bool _started;
+    private bool _dressed, _started;
 
     public TowerDefenseMode(TowerDefenseEngine engine, TowerDefenseMap map, IReadOnlyList<ITowerDefenseModule> modules, double start = 3.0)
     {
@@ -67,7 +67,14 @@ internal sealed class TowerDefenseMode : ITowerDefenseGame
     public void Tick(double now)
     {
         Now = now;
-        if (!Engine.Units.IsBound || now < _start) return;
+        if (!Engine.Units.IsBound) return;
+        // At once, for the client not to show the seat's champion while the mode waits.
+        if (!_dressed)
+        {
+            _dressed = true;
+            foreach (var hero in Engine.World.Heroes().Where(hero => hero.OwnerNetId == 0).ToArray()) Hero.PlayerUnit.Wear(Engine, hero);
+        }
+        if (now < _start) return;
         foreach (var line in _lines.Values) Refresh(line);
         if (!_started) Start();
         foreach (var player in _players)
@@ -98,7 +105,11 @@ internal sealed class TowerDefenseMode : ITowerDefenseGame
             .Select((hero, index) => new TowerDefensePlayer(index, index % Map.Lanes.Count, hero)).ToList();
         // The whole map stays in sight: a tower defense hides nothing.
         Engine.World.AddTimedVisionBubble(Team.Order, new Position2(6477, 6424), 20000, 25000, revealStealth: true);
-        foreach (var player in _players) Place(player);
+        foreach (var player in _players)
+        {
+            Hero.PlayerUnit.EmptySlots(Engine, player.Champion);
+            Place(player);
+        }
         for (var lane = 0; lane < Map.Lanes.Count; lane++) ShowNexus(lane, 1);
         foreach (var module in _modules) module.Start(this);
         Engine.Log?.Write("GAMEPLAY", "INFO", "td.start", new Dictionary<string, object?> { ["players"] = _players.Count, ["lanes"] = Map.Lanes.Count });

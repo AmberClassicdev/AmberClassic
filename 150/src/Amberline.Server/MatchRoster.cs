@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using Amberline.Core;
 using Amberline.Data;
 using Amberline.Network.Sessions;
+using Amberline.Simulation.Maps.TowerDefense.Hero;
 
 namespace Amberline.Server;
 
@@ -70,9 +71,13 @@ public static class MatchRoster
         if (players.Count is < 1 or > MaxPlayers)
             throw new ArgumentException($"Choose between 1 and {MaxPlayers} players.");
         var result = new MatchPlayer[players.Count];
+        // NOT RETAIL, personal project: in the tower defense every seat loads the same one, under the mode's unit.
+        var shared = PlayerUnit.ImposedSeat;
         for (var index = 0; index < players.Count; index++)
         {
             var player = players[index] ?? throw new ArgumentException($"Player {index + 1} is missing.");
+            // The skin was chosen for the champion it replaces.
+            if (shared is not null) player = player with { Champion = shared, SkinId = 0 };
             if (player.PlayerId is <= 0) throw new ArgumentException("Explicit player IDs must be positive.");
             var name = player.Name?.Trim();
             if (string.IsNullOrEmpty(name) || name.Length > MaxNameLength || name.Any(c => c is < ' ' or > '~'))
@@ -103,7 +108,7 @@ public static class MatchRoster
         }
         if (result.GroupBy(player => player.Team).Any(team => team.Count() > MaxTeamPlayers))
             throw new ArgumentException($"Each team can have at most {MaxTeamPlayers} players.");
-        var duplicateChampion = result.GroupBy(player => (player.Team, player.Champion))
+        var duplicateChampion = shared is not null ? null : result.GroupBy(player => (player.Team, player.Champion))
             .FirstOrDefault(group => group.Count() > 1);
         if (duplicateChampion is not null)
             throw new ArgumentException($"{duplicateChampion.Key.Team} already has {duplicateChampion.Key.Champion}. Each team can select a champion only once.");

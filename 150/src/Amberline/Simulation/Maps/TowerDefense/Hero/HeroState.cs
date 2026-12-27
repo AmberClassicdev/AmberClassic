@@ -104,15 +104,6 @@ internal sealed class HeroState(ITowerDefenseGame game, TowerDefensePlayer playe
         Push();
     }
 
-    public void RaiseTo(int level)
-    {
-        Engine.Combat.ExperienceHeld = false;
-        while (Hero.Level < level)
-            Engine.Combat.AwardHeroProgress(Hero, experience: Math.Max(1.0, Engine.Combat.ExperienceThreshold(Hero.Level + 1) - Hero.Experience),
-                allowExperienceWhileDead: true);
-        Engine.Combat.ExperienceHeld = true;
-    }
-
     // Damage.
 
     /// <summary>What a hit of this champion is multiplied by, its own balance aside.</summary>
