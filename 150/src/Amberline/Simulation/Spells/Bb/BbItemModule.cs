@@ -665,15 +665,14 @@ public sealed class BbItemModule
         SyncInventory(hero);
         if (!due || OwnerOf(hero) is not { } owner) return;
         var merged = new BbStatCollector();
-        var any = false;
         for (var slot = 0; slot < Amberline.Simulation.Inventory.SlotCount; slot++)
         {
             if (owner.Item(slot) is not { Active: true } binding) continue;
-            any = true;
             if (StatHooks.Any(hook => binding.Script.Event(hook) is not null))
                 merged.Merge(SampleStats(hero, binding));
         }
-        if (any && hero.UnitType == UnitType.Hero) ApplyItemStats(hero, merged);
+        // Also with no copy left: the sale of the last one (Archangel's Staff's 3 % of maximum mana) has to take its sample back.
+        if (hero.UnitType == UnitType.Hero) ApplyItemStats(hero, merged);
         for (var slot = 0; slot < Amberline.Simulation.Inventory.SlotCount; slot++)
         {
             if (owner.Item(slot) is not { Active: true } binding) continue;
