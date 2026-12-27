@@ -32,6 +32,15 @@ public static class SpectatorStream150Checks
             // The roster, each seat's champion and name, its registry entry and its load, in the 1.0.0.150 client's numbers.
             foreach (var (channel, opcode, count) in new[] { (6, 0x67, 1), (6, 0x65, 10), (6, 0x66, 10), (0, 0x00, 10), (4, 0x92, 10) })
                 TestAssert.Equal(count, stream.Count(packet => packet.Channel == channel && packet.Packet[0] == opcode), $"channel {channel}, 0x{opcode:X2}");
+            // The keyframe is the start-up from StartSpawn (0x5F) on, without the loading screen.
+            var keyframe = SpectatorChunkChecks.Client.Unpack(SpectatorChunkChecks.Client.Open(
+                File.ReadAllBytes(SpectatorRecorder.KeyframePath(folder)), Encoding.ASCII.GetBytes(key)));
+            var startup = SpectatorChunkChecks.Client.Unpack(SpectatorChunkChecks.Client.Open(
+                File.ReadAllBytes(SpectatorRecording.ChunkPath(folder, 1)), Encoding.ASCII.GetBytes(key)));
+            TestAssert.True(keyframe[0] is { Time: 0f, Channel: 3, Packet: [0x5F, ..] } && keyframe.All(packet => packet.Channel == 3), "StartSpawn first");
+            TestAssert.Equal(1, keyframe.Count(packet => packet.Packet[0] == 0x59), "StartGame");
+            TestAssert.Equal(string.Join('\n', startup.Skip(startup.Count - keyframe.Count).Select(packet => Convert.ToHexString(packet.Packet))),
+                string.Join('\n', keyframe.Select(packet => Convert.ToHexString(packet.Packet))), "the end of the start-up chunk");
             var purses = stream.Where(packet => packet.Channel == 3 && packet.Packet[0] == 0xE1)
                 .GroupBy(packet => BinaryPrimitives.ReadUInt32LittleEndian(packet.Packet.AsSpan(5)))
                 .ToDictionary(told => told.Key, told => BinaryPrimitives.ReadSingleLittleEndian(told.First().Packet.AsSpan(9)));
