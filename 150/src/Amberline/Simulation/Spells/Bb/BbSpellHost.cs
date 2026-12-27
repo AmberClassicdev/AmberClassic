@@ -759,7 +759,7 @@ internal sealed class BbSpellHost : IBbHost
             BbGetStatus.GetTargetable => !entity.AnyBuffOrStatus(buff => buff.Payload.Untargetable),
             BbGetStatus.GetGhostProof => entity.GhostProof,
             // The render-state bits the setters hold (SetNoRender, SetGhosted, SetForceRenderParticles): the end-game latch counts as NoRender too.
-            BbGetStatus.GetNoRender => entity.NoRender || entity.AnyBuffOrStatus(buff => buff.Payload.NoRender),
+            BbGetStatus.GetNoRender => entity.NoRender || entity.AnyBuffOrStatus(buff => buff.Payload.NoRender) || BbBuffRuntime.DiedHidden(entity),
             BbGetStatus.GetGhosted => entity.AnyBuffOrStatus(buff => buff.Payload.Ghosted || buff.Payload.Stealthed),
             BbGetStatus.GetForceRenderParticles => entity.AnyBuffOrStatus(buff => buff.Payload.ForceRenderParticles),
             // The CharacterState bits the control scripts drive (CharacterState.cs): the same rule as the cast and attack gates.
