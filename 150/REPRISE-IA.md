@@ -77,6 +77,10 @@ ajoute.
   dans les deux sens (lu dans l'exe : appel 0x7b2b45, hôte créé en 0x986fe0, connexion en 0x986d90), donc elle reste fermée.
 - Riot ne jetait pas ces paquets : sur 5 replays joueur (150 et 1501), la règle d'ENet en aurait jeté 1 900 à 3 500 selon le ping supposé, il en
   manque 49 à 60 à ces moments-là. Scripts : `/mnt/project-files/150/notes/reseau/enet-tri/`.
+- Joueur qui perd des paquets (27/12) : `amberline_enet_bridge.c` lui envoie ses paquets de jeu une seconde fois 20 ms plus tard, dès que 3 %
+  des messages fiables ont dû être renvoyés sur 5 s, et arrête après 60 s sous 0,5 %. Le client 150 ignore le double (lu dans l'exe : 0x7b1440 et
+  0x7ad390 pour les fiables, 0x7b1310 pour les non séquencés). `AMBERLINE_ENET_ECHO=0` coupe, `=2` force pour tous ; `echoes_total` dans
+  `connection.health`. Seulement serveur vers joueur : les pertes des clics du joueur vers le serveur restent.
 - À revérifier sur les replays 150 : horloge 0xCA toutes les 10 s, 0x7A sur le canal 2, groupes de 745 au plus, allocations de vision.
 - Document réseau autonome : `/mnt/project-files/150/notes/reseau/TROUVAILLES-RESEAU.md` (s'il existe encore, voir le point 7).
 - Lenteur des pas sur le VPS (16-18 ms contre 4,5 ms au banc) : cause inconnue. La PR 36 découpe chaque pas par phase dans

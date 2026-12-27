@@ -422,12 +422,12 @@ public sealed partial class MatchRuntimeNetwork : IDisposable
             try { stats = peer.Stats; }
             catch (InvalidOperationException) { continue; /* A retired peer uses its last sample. */ }
             _peerSamples[connectionId] = (now, stats);
-            LogPeerHealth(connectionId, now, peer.ReliableQueued, stats);
+            LogPeerHealth(connectionId, now, peer.ReliableQueued, stats, peer.Echoes);
         }
     }
 
     // One connection.health line per seated client every 10 s: the server-to-client half of what the client's own netlog shows.
-    private void LogPeerHealth(long connectionId, long now, long reliableQueued, LeagueEnetPeerStats stats)
+    private void LogPeerHealth(long connectionId, long now, long reliableQueued, LeagueEnetPeerStats stats, uint echoes)
     {
         if (!_peerLoss.TryGetValue(connectionId, out var window))
         {
@@ -445,6 +445,8 @@ public sealed partial class MatchRuntimeNetwork : IDisposable
                 ["reliable_queued"] = window.ReliableQueued, ["reliable_resent"] = window.Lost, ["commands_sent"] = window.Sent,
                 ["rtt_ms"] = stats.RoundTripTimeMs, ["rtt_variance_ms"] = stats.RoundTripTimeVarianceMs,
                 ["waiting_data_bytes"] = (ulong)stats.WaitingDataBytes,
+                // Datagrams sent twice since the connection opened: above 0, this client loses packets (LeagueEnetPeer.Echoes).
+                ["echoes_total"] = echoes,
             });
         window.Restart(now);
     }

@@ -118,6 +118,8 @@ AMBERLINE_ENET_API void amberline_enet_peer_disconnect_now(LeagueEnetPeer *peer,
 AMBERLINE_ENET_API void amberline_enet_peer_disconnect_later(LeagueEnetPeer *peer, uint32_t data);
 AMBERLINE_ENET_API void amberline_enet_peer_reset(LeagueEnetPeer *peer);
 AMBERLINE_ENET_API void amberline_enet_peer_ping(LeagueEnetPeer *peer);
+/* 1.0.0.150: second datagrams sent to a client that loses packets (amberline_enet_bridge.c), on this connection. */
+AMBERLINE_ENET_API uint32_t amberline_enet_peer_echoes(const LeagueEnetPeer *peer);
 AMBERLINE_ENET_API int amberline_enet_peer_stats(
     const LeagueEnetPeer *peer,
     LeagueEnetPeerStats *stats);
