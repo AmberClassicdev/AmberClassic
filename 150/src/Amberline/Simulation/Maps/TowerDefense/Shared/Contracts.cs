@@ -28,6 +28,10 @@ public sealed record TowerDefenseSpawn(string Kind, string Skin, int Lane, doubl
     public double Bounty { get; init; }
     /// <summary>Where it appears, as a distance along the lane: 0 at the gate, more for an enemy born from another's death.</summary>
     public double From { get; init; }
+    /// <summary>What the towers' slows and stuns keep of their strength on it.</summary>
+    public double ControlTaken { get; init; } = 1.0;
+    /// <summary>Fraction of its maximum health that comes back per second.</summary>
+    public double Regeneration { get; init; }
 }
 
 /// <summary>A living enemy.</summary>

@@ -94,12 +94,22 @@ public static class TdBalance
     /// </summary>
     public const double WithoutChampion = 0.86;
 
+    /// <summary>
+    /// What the towers' ranks, the marked places and the reactions add to the damage, taken back on the health: nothing on the first wave, all of
+    /// it from the wave on which the first towers have their last rank. Simulated on the three maps, one to three players win about as often as
+    /// before them.
+    /// </summary>
+    public const double RanksAndSpots = 0.28;
+    private const int RanksFull = 20;
+
+    private static double Growth(int wave) => 1 + RanksAndSpots * Math.Min(1.0, (wave - 1) / (double)(RanksFull - 1));
+
     /// <summary>The whole health of a wave of ordinary enemies, for one field of <paramref name="players"/>; see <see cref="TdEnemyKind.HealthFactor"/>.</summary>
     public static double WaveHealth(int wave, TdDifficulty difficulty, int players)
     {
         double endless = Math.Pow(EndlessGrowth, Math.Max(0, wave - difficulty.Waves));
         return DamagePerGold(wave) * GoldBefore(wave) * Pressure(wave, difficulty) * difficulty.HealthFactor * endless
-            * HealthOfPlayers[players - 1] * WithoutChampion;
+            * HealthOfPlayers[players - 1] * WithoutChampion * Growth(wave);
     }
 
     public static double CountFactor(int players) => 1 + CountPerExtraPlayer * (players - 1);

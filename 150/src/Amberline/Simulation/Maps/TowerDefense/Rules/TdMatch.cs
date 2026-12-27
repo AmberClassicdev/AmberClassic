@@ -28,13 +28,17 @@ public sealed class TdMatch
         public int Id { get; } = id;
         public int[] Players { get; } = players;
         public int Lives { get; set; } = lives;
+        /// <summary>The bet its players have not all answered yet.</summary>
+        public (int Wave, TdMutation Mutation, HashSet<int> Taken)? Offer { get; set; }
+        /// <summary>The bets taken, by wave.</summary>
+        public Dictionary<int, TdMutation> Mutations { get; } = [];
         public Dictionary<int, Enemy> Alive { get; } = [];
         public List<(double At, TdPlannedSpawn Spawn, int Wave, bool Sent)> Pending { get; } = [];
         public bool Has(int wave) => Pending.Exists(pending => pending.Wave == wave) || Alive.Values.Any(enemy => enemy.Wave == wave);
     }
 
     private sealed class Enemy(int id, int wave, Field field, int lane, TdEnemyKind kind, int lives, double health, double bounty, double cargoHealth,
-        double cargoBounty)
+        double cargoBounty, TdMutation? mutation)
     {
         public int Id { get; } = id;
         /// <summary>The wave it came with, or during for a sent one.</summary>
@@ -48,6 +52,7 @@ public sealed class TdMatch
         /// <summary>The health and gold of all it still carries (a carrier's cargo).</summary>
         public double CargoHealth { get; } = cargoHealth;
         public double CargoBounty { get; } = cargoBounty;
+        public TdMutation? Mutation { get; } = mutation;
         public int PhasesDone { get; set; }
         public TdTraits Traits { get; set; } = kind.Traits;
     }
@@ -61,6 +66,7 @@ public sealed class TdMatch
     private readonly List<Field> fields = [];
     private readonly Player[] seats;
     private readonly ITdGold gold;
+    private readonly TdMutations? mutations;
     private readonly int lanes;
     private readonly List<TdOrder> orders = [];
     private readonly int playersPerField;
@@ -70,13 +76,16 @@ public sealed class TdMatch
     /// <param name="lanes">The map's lanes. A duel has one for each player; one player alone has only the first.</param>
     /// <param name="gold">The players' gold, already at <see cref="TdBalance.StartingGold"/>.</param>
     /// <param name="firstWave">The wave the preparation leads to; later than 1 only to try the mode.</param>
-    public TdMatch(TdMode mode, TdDifficulty difficulty, int players, int lanes = 1, ITdGold? gold = null, int firstWave = 1)
+    /// <param name="mutations">The game's mutant waves; null for none.</param>
+    public TdMatch(TdMode mode, TdDifficulty difficulty, int players, int lanes = 1, ITdGold? gold = null, int firstWave = 1,
+        TdMutations? mutations = null)
     {
         if (mode == TdMode.Duel ? players != 2 : players is < 1 or > TdBalance.MaxCoopPlayers)
             throw new ArgumentOutOfRangeException(nameof(players), players, $"Not a number of players for {mode}.");
         Mode = mode;
         Difficulty = difficulty;
         this.gold = gold ?? new TdPurses(players);
+        this.mutations = mutations;
         this.lanes = mode == TdMode.Duel || players == 1 ? 1 : lanes;
         seats = Enumerable.Range(0, players).Select(_ => new Player()).ToArray();
         if (mode == TdMode.Duel)
@@ -115,6 +124,35 @@ public sealed class TdMatch
 
     /// <summary>The next wave's groups, for the announcement.</summary>
     public IReadOnlyList<TdGroup> NextWave => TdWaves.Groups(Wave + 1, Difficulty, playersPerField);
+
+    /// <summary>What a field's players took for a wave, if anything.</summary>
+    public TdMutation? MutationOf(int field, int wave) => fields[field].Mutations.GetValueOrDefault(wave);
+
+    /// <summary>
+    /// A player takes or refuses the mutation offered for the next wave. On a common field everybody has to take it, and one refusal ends it: no
+    /// one gets a harder wave against their will. In a duel each one bets on their own field.
+    /// </summary>
+    public bool AnswerMutation(int player, bool take)
+    {
+        var field = fields[FieldOf(player)];
+        if (State != TdMatchState.Playing || field.Offer is not { } offer)
+            return false;
+        if (take)
+            offer.Taken.Add(player);
+        if (!take || offer.Taken.Count == field.Players.Length)
+            Settle(field, take);
+        return true;
+    }
+
+    private void Settle(Field field, bool taken)
+    {
+        if (field.Offer is not { } offer)
+            return;
+        field.Offer = null;
+        if (taken)
+            field.Mutations[offer.Wave] = offer.Mutation;
+        orders.Add(new TdMutationSettled(field.Id, offer.Wave, offer.Mutation, taken));
+    }
 
     /// <summary>The orders since the last call, oldest first.</summary>
     public IReadOnlyList<TdOrder> TakeOrders()
@@ -283,9 +321,17 @@ public sealed class TdMatch
         var plan = TdWaves.Plan(Wave, Difficulty, playersPerField, lanes);
         foreach (var field in fields)
         {
+            // Not answered in time is refused.
+            Settle(field, false);
             orders.Add(new TdWaveStarted(field.Id, Wave));
+            double bounty = MutationOf(field.Id, Wave) is null ? 1 : TdMutations.BountyFactor;
             foreach (var spawn in plan)
-                field.Pending.Add((Time - late + spawn.At, spawn, Wave, false));
+                field.Pending.Add((Time - late + spawn.At, spawn with { Bounty = spawn.Bounty * bounty }, Wave, false));
+            if (!last && mutations?.Of(Wave + 1) is { } next)
+            {
+                field.Offer = (Wave + 1, next, []);
+                orders.Add(new TdMutationOffered(field.Id, Wave + 1, next));
+            }
         }
     }
 
@@ -296,22 +342,25 @@ public sealed class TdMatch
             return;
         field.Pending.RemoveAll(pending => pending.At <= Time + 1e-9);
         foreach (var (_, spawn, wave, sent) in due)
-            Spawn(wave, field, Mode == TdMode.Duel ? field.Id : spawn.Lane, spawn.Kind, spawn.Lives, spawn.Health, spawn.Bounty, null, sent);
+            Spawn(wave, field, Mode == TdMode.Duel ? field.Id : spawn.Lane, spawn.Kind, spawn.Lives, spawn.Health, spawn.Bounty, null, sent,
+                sent ? null : MutationOf(field.Id, wave));
     }
 
-    private void Spawn(int wave, Field field, int lane, TdEnemyKind kind, int lives, double health, double bounty, int? parent, bool sent)
+    private void Spawn(int wave, Field field, int lane, TdEnemyKind kind, int lives, double health, double bounty, int? parent, bool sent,
+        TdMutation? mutation)
     {
         double own = kind.Cargo is null ? 1.0 : TdEnemyKinds.CarrierOwnShare;
-        var enemy = new Enemy(nextEnemy++, wave, field, lane, kind, lives, health * own, bounty * own, health * (1 - own), bounty * (1 - own));
+        var enemy = new Enemy(nextEnemy++, wave, field, lane, kind, lives, health * own, bounty * own, health * (1 - own), bounty * (1 - own),
+            mutation);
         field.Alive.Add(enemy.Id, enemy);
-        orders.Add(new TdSpawnOrder(field.Id, lane, enemy.Id, kind, Math.Max(1, Math.Round(enemy.Health)), Speed(kind),
-            enemy.Bounty, parent, sent));
+        orders.Add(new TdSpawnOrder(field.Id, lane, enemy.Id, kind, Math.Max(1, Math.Round(enemy.Health)), Speed(kind) * (mutation?.SpeedFactor ?? 1),
+            enemy.Bounty, parent, sent, mutation));
     }
 
     private void Release(Enemy parent, TdEnemyKind kind, int count, double health, double bounty)
     {
         for (int index = 0; index < count; index++)
-            Spawn(parent.Wave, parent.Field, parent.Lane, kind, kind.Lives, health / count, bounty / count, parent.Id, false);
+            Spawn(parent.Wave, parent.Field, parent.Lane, kind, kind.Lives, health / count, bounty / count, parent.Id, false, parent.Mutation);
     }
 
     private double Speed(TdEnemyKind kind) => kind.Speed * Difficulty.SpeedFactor;

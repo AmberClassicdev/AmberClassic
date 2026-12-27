@@ -283,4 +283,90 @@ public static class TdRulesChecks
         TestAssert.Equal(0, match.Lives(1));
         TestAssert.Equal(75, match.Lives(0));
     }
+
+    [Check("td.rules.one-wave-in-three-offers-a-bet")]
+    public static void MutationsAreDrawn()
+    {
+        for (int seed = 0; seed < 200; seed++)
+        {
+            var game = new TdMutations(seed);
+            TestAssert.True(Enumerable.Range(1, 10).All(wave => game.Of(wave) is null), "the first ten waves teach the enemies");
+            for (int first = 11; first < 90; first += 10)
+            {
+                for (int block = 0; block < 3; block++)
+                    TestAssert.Equal(1, Enumerable.Range(first + 3 * block, 3).Count(wave => game.Of(wave) is not null), $"seed {seed}, from {first + 3 * block}");
+                TestAssert.True(game.Of(first + 9) is null, "never a boss");
+            }
+
+            var offered = Enumerable.Range(11, 60).Select(game.Of).OfType<TdMutation>().ToArray();
+            TestAssert.Equal(5, offered.Take(5).Distinct().Count(), "every mutation once before one comes back");
+            TestAssert.True(offered.SequenceEqual(Enumerable.Range(11, 60).Select(new TdMutations(seed).Of).OfType<TdMutation>()), "the same seed, the same game");
+        }
+
+        TestAssert.True(TdMutations.All.All(each => !(each.Name + each.Effect).Contains(',')), "the client cuts some lines at a comma");
+        TestAssert.Equal("Recuperent 1.5 %", TdMutation.Plain("Récupèrent 1.5 %"));
+    }
+
+    /// <summary>Plays up to the offer of a bet, then to its wave; the spawns of that wave.</summary>
+    private static (TdMutation Mutation, TdSpawnOrder[] Spawns, TdMatch Match) Bet(TdMode mode, int players, params bool[] answers)
+    {
+        var match = new TdMatch(mode, TdDifficulty.Normal, players, mutations: new TdMutations(7));
+        TdMutationOffered? offer = null;
+        while (offer is null)
+        {
+            match.Tick(0.5);
+            foreach (var order in match.TakeOrders())
+            {
+                if (order is TdMutationOffered made)
+                    offer = made;
+                else if (order is TdSpawnOrder spawn)
+                    match.EnemyKilled(spawn.Enemy);
+            }
+        }
+
+        TestAssert.Equal(match.Wave + 1, offer.Wave);
+        for (int player = 0; player < answers.Length; player++)
+            match.AnswerMutation(player, answers[player]);
+        List<TdSpawnOrder> spawns = [];
+        while (match.Wave < offer.Wave || match.SecondsToNextWave > 5)
+        {
+            match.Tick(0.5);
+            foreach (var spawn in Spawns(match))
+            {
+                if (match.Wave == offer.Wave)
+                    spawns.Add(spawn);
+                match.EnemyKilled(spawn.Enemy);
+            }
+        }
+
+        return (offer.Mutation, [.. spawns], match);
+    }
+
+    [Check("td.rules.a-bet-changes-the-wave-and-its-gold")]
+    public static void BetTaken()
+    {
+        var taken = Bet(TdMode.Coop, 1, true);
+        var refused = Bet(TdMode.Coop, 1, false);
+        var silent = Bet(TdMode.Coop, 1);
+        TestAssert.True(taken.Spawns.Length > 0 && taken.Spawns.All(spawn => spawn.Mutation == taken.Mutation));
+        foreach (var plain in new[] { refused, silent })
+        {
+            TestAssert.True(plain.Spawns.All(spawn => spawn.Mutation is null));
+            TestAssert.Near(plain.Spawns.Sum(spawn => spawn.Bounty) * TdMutations.BountyFactor, taken.Spawns.Sum(spawn => spawn.Bounty), 1e-6);
+            TestAssert.Near(plain.Spawns[0].Speed * taken.Mutation.SpeedFactor, taken.Spawns[0].Speed, 1e-6);
+            TestAssert.Near(plain.Spawns.Sum(spawn => spawn.Health), taken.Spawns.Sum(spawn => spawn.Health), 1e-6);
+        }
+
+        TestAssert.False(silent.Match.AnswerMutation(0, true) && silent.Match.MutationOf(0, silent.Match.Wave) is not null, "too late for a wave that started");
+    }
+
+    [Check("td.rules.a-bet-needs-everybody-on-a-common-field")]
+    public static void BetIsCommon()
+    {
+        TestAssert.True(Bet(TdMode.Coop, 2, true, true).Spawns.All(spawn => spawn.Mutation is not null));
+        TestAssert.True(Bet(TdMode.Coop, 2, true, false).Spawns.All(spawn => spawn.Mutation is null), "one refusal");
+        TestAssert.True(Bet(TdMode.Coop, 2, true).Spawns.All(spawn => spawn.Mutation is null), "one answer is missing");
+        var duel = Bet(TdMode.Duel, 2, true, false).Spawns;
+        TestAssert.True(duel.All(spawn => spawn.Mutation is not null == (spawn.Field == 0)), "each one on their own field");
+    }
 }

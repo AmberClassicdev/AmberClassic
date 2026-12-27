@@ -86,7 +86,7 @@ internal sealed class TowerTrials
     {
         ["tower"] = tower.Title, ["id"] = tower.Fusion?.Id ?? tower.Kind.Id, ["levels"] = string.Join("-", tower.Build.Levels),
         ["cost"] = tower.Build.Spent + (tower.Twin?.Build.Spent ?? 0) + (tower.Fusion?.Cost ?? 0),
-        ["seconds"] = Math.Round(seconds, 1), ["dealt"] = Math.Round(tower.Dealt), ["kills"] = tower.Kills,
+        ["seconds"] = Math.Round(seconds, 1), ["dealt"] = Math.Round(tower.Dealt), ["kills"] = tower.Kills, ["shocks"] = tower.Shocks, ["rank"] = tower.Rank, ["damage"] = Math.Round(tower.Damage),
     });
 
     private static Position2 Point(string at)

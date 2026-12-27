@@ -31,6 +31,13 @@ internal sealed class Tower(TowerDefensePlayer owner, Entity unit, TowerBuild bu
     public bool Fired { get; set; }
     public int Kills { get; set; }
     public double Dealt { get; set; }
+    /// <summary>The waves that ended with it in the fight, for its rank (<see cref="TowerRanks"/>).</summary>
+    public int Waves { get; set; }
+    public int Rank => TowerRanks.Of(Root.Waves);
+    /// <summary>The marked place it stands on, if any.</summary>
+    public PowerSpot? Spot { get; set; }
+    /// <summary>The thermal shocks its burn set off.</summary>
+    public int Shocks { get; set; }
 
     /// <summary>Attacks sent whose hit has not come yet.</summary>
     public int Swings { get; set; }

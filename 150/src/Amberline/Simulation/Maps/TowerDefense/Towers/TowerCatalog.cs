@@ -58,6 +58,12 @@ public sealed class TowerStats
                 : TowerStat.Replaces(stat) ? this[stat] is > 0 and var already ? Math.Min(already, value) : value
                 : this[stat] + value;
     }
+
+    /// <summary>What does not come from the build itself: a rank, a marked place.</summary>
+    public void Scale(string stat, double factor)
+    {
+        if (_values.TryGetValue(stat, out var value)) _values[stat] = value * factor;
+    }
 }
 
 public sealed record TowerLevel(string Name, int Cost, IReadOnlyDictionary<string, double> Changes);

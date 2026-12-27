@@ -35,6 +35,7 @@ internal sealed class TowersModule : ITowerDefenseModule
     private readonly List<(Tower Tower, Position2 At, double Amount)> _blasts = [];
     private readonly Dictionary<Tower, uint> _auras = [];
     private readonly Random _random = new(20121219);
+    private IReadOnlyList<PowerSpot> _spots = [];
     private ITowerDefenseGame _game = null!;
     private Afflictions _afflictions = null!;
     private TowerMenus _menus = null!;
@@ -44,12 +45,24 @@ internal sealed class TowersModule : ITowerDefenseModule
     private bool _striking;
     private double _nextAura, _nextField;
 
+    /// <summary>What marks each kind of place on the ground.</summary>
+    private static readonly Dictionary<PowerKind, string> SpotMarks = new()
+    {
+        [PowerKind.Damage] = "NeutralMonster_buf_red_offense", [PowerKind.Speed] = "regen_rune_buf", [PowerKind.Range] = "NeutralMonster_buf_blue_defense",
+    };
+    private const string ShockEffect = "BrandConflagration_tar";
+
     public IReadOnlyList<Tower> Towers => _towers;
 
     public void Start(ITowerDefenseGame game)
     {
         _game = game;
-        _afflictions = new Afflictions(game, (tower, enemy, amount) => Strike(tower, enemy, amount));
+        _afflictions = new Afflictions(game, (tower, enemy, amount) => Strike(tower, enemy, amount), (tower, enemy) =>
+        {
+            tower.Root.Shocks++;
+            Effect(ShockEffect, enemy.Unit.Position, enemy.Unit);
+        });
+        if (TdFeatures.Has(TdFeatures.Spots)) MarkSpots();
         _shop = new TowerShop(game, this);
         _menus = new TowerMenus(game, this, _shop);
         _tips = new TowerTips(game, this);
@@ -66,6 +79,7 @@ internal sealed class TowersModule : ITowerDefenseModule
         };
         game.EnemyLeaked += _afflictions.Forget;
         game.WaveEnded += _ => { foreach (var tower in _towers) if (tower.Stats[TowerStat.Income] is > 0 and var income) Earn(tower, income); };
+        if (TdFeatures.Has(TdFeatures.Ranks)) game.WaveEnded += _ => Season();
         if (Environment.GetEnvironmentVariable("AMBERLINE_TD_TRY") is { Length: > 0 } trials) _trials = new TowerTrials(game, this, trials);
     }
 
@@ -104,6 +118,37 @@ internal sealed class TowersModule : ITowerDefenseModule
     public Tower? TowerOf(Entity unit) => _byUnit.GetValueOrDefault(unit.NetId);
     public Tower? TowerOf(uint netId) => _byUnit.GetValueOrDefault(netId);
     public TowerDefensePlayer? OwnerOf(Entity unit) => TowerOf(unit)?.Owner;
+
+    /// <summary>Draws the game's marked places and shows them on the ground. A player alone only has the first lane.</summary>
+    private void MarkSpots()
+    {
+        _spots = PowerSpots.Draw(_game.Map, _game.Players.Count == 1 ? 1 : _game.Map.Lanes.Count, new Random(TdFeatures.Seed));
+        foreach (var spot in _spots)
+        {
+            _game.Engine.Spells.Effects.CreateEffect(SpotMarks[spot.Kind], spot.At, persistent: true);
+            _game.Engine.Log?.Write("GAMEPLAY", "INFO", "td.spot", new Dictionary<string, object?>
+            {
+                ["kind"] = spot.Kind.ToString(), ["lane"] = spot.Lane, ["x"] = Math.Round(spot.At.X), ["z"] = Math.Round(spot.At.Z),
+            });
+        }
+    }
+
+    public PowerSpot? SpotAt(Position2 at) => _spots.Under(at);
+
+    /// <summary>A wave ended: one more for the towers that took part, and a rank for those that have their count.</summary>
+    private void Season()
+    {
+        foreach (var tower in _towers.Where(tower => tower.Parent is null && tower.Fired).ToArray())
+        {
+            var before = tower.Rank;
+            tower.Waves++;
+            if (tower.Rank == before) continue;
+            Refresh(tower);
+            if (tower.Twin is { } twin) Refresh(twin);
+            _nextAura = 0;
+            Effect("LevelUp_glb", tower.Unit.Position, tower.Unit);
+        }
+    }
 
     /// <summary>Null when a tower of this kind may stand there, else the reason for the player.</summary>
     public string? Refusal(TowerKind kind, Position2 at)
@@ -146,6 +191,7 @@ internal sealed class TowersModule : ITowerDefenseModule
         var fused = new Tower(tower.Owner, unit, first.Build)
         {
             Fusion = fusion, Aim = fusion.Aim, Fired = tower.Fired || partner.Fired, Kills = tower.Kills + partner.Kills, Dealt = tower.Dealt + partner.Dealt,
+            Waves = Math.Max(tower.Waves, partner.Waves), Shocks = tower.Shocks + partner.Shocks,
         };
         fused.Twin = new Tower(tower.Owner, unit, second.Build, fused);
         Remove(tower);
@@ -173,6 +219,7 @@ internal sealed class TowersModule : ITowerDefenseModule
         _towers.Add(tower);
         _byUnit[tower.Unit.NetId] = tower;
         _game.Towers.Add(tower.Unit);
+        if (tower.Parent is null) tower.Spot = SpotAt(tower.Unit.Position);
         Refresh(tower);
         _nextAura = 0;
     }
@@ -206,6 +253,12 @@ internal sealed class TowersModule : ITowerDefenseModule
     {
         tower.Stats = tower.IsPet ? PetStats(tower.Parent!) : tower.Build.Stats();
         if (!tower.IsPet && tower.Root.Fusion is { } fusion) tower.Stats.Strengthen(fusion.BonusOf(tower.IsTwin));
+        if (!tower.IsPet)
+        {
+            // A small turret takes them with its parent's numbers.
+            TowerRanks.Apply(tower.Stats, tower.Rank);
+            tower.Root.Spot?.Apply(tower.Stats);
+        }
         if (!tower.IsTwin) tower.Unit.AttackRange = tower.Stats[TowerStat.WholeMap] > 0 ? WholeMapRange : tower.Stats[TowerStat.Range];
         ShowSpeed(tower);
         if (tower.IsPet) return;
@@ -367,7 +420,7 @@ internal sealed class TowersModule : ITowerDefenseModule
         var stats = from.Stats;
         _afflictions.Shred(enemy, stats[TowerStat.Shred], Afflictions.WoundTime);
         _afflictions.Weaken(enemy, stats[TowerStat.Weaken], Afflictions.WoundTime);
-        _afflictions.Slow(enemy, stats[TowerStat.Slow], stats.Or(TowerStat.SlowTime, 1.5));
+        _afflictions.Slow(from, enemy, stats[TowerStat.Slow], stats.Or(TowerStat.SlowTime, 1.5));
         if (stats[TowerStat.Burn] is > 0 and var burn) _afflictions.Burn(striker, enemy, amount * burn, stats.Or(TowerStat.BurnTime, 3.0));
         if (Due(striker, stats[TowerStat.StunEvery]) && stats[TowerStat.Stun] > 0) _afflictions.Stun(striker, enemy, stats[TowerStat.Stun]);
         if (!Afflictions.IsBoss(enemy) && Due(striker, stats[TowerStat.PushEvery])) Push(enemy, stats[TowerStat.Push]);
@@ -381,11 +434,14 @@ internal sealed class TowersModule : ITowerDefenseModule
         _striking = true;
         try
         {
-            _game.Engine.Spells.Combat.ApplyDamage(tower.Unit, enemy.Unit, amount * (1.0 + _afflictions.Weakness(enemy)),
+            _game.Engine.Spells.Combat.ApplyDamage(tower.Unit, enemy.Unit, amount * (1.0 + _afflictions.Weakness(enemy)) * Shatter(tower, enemy),
                 tower.Kind.Magic ? DamageType.Magic : DamageType.Physical, DamageSourceKind.Spell);
         }
         finally { _striking = false; }
     }
+
+    private double Shatter(Tower tower, TowerDefenseEnemy enemy) =>
+        TdFeatures.Has(TdFeatures.Reactions) ? Reactions.Shatter(_afflictions.StunnedBy(enemy), tower.Root, tower.Kind.Magic) : 1.0;
 
     private void Push(TowerDefenseEnemy enemy, double distance)
     {
@@ -415,7 +471,7 @@ internal sealed class TowersModule : ITowerDefenseModule
             tower.Root.Fired = true;
             if (scorch > 0) _afflictions.Burn(tower, enemy, tower.Damage * scorch, stats.Or(TowerStat.BurnTime, 2.0));
             if (tower.Kind.Mode != TowerMode.Field) continue;
-            _afflictions.Slow(enemy, stats[TowerStat.Slow], stay);
+            _afflictions.Slow(tower, enemy, stats[TowerStat.Slow], stay);
             _afflictions.Shred(enemy, stats[TowerStat.Shred], stay);
             _afflictions.Weaken(enemy, stats[TowerStat.Weaken], stay);
             if (stats[TowerStat.Burn] is > 0 and var burn) _afflictions.Burn(tower, enemy, tower.Damage * burn, 1.0);
@@ -468,7 +524,7 @@ internal sealed class TowersModule : ITowerDefenseModule
             Effect(tower.Kind.Fx.GetValueOrDefault("trapHit"), trap.At);
             foreach (var enemy in Around(trap.At, Math.Max(TrapReach, stats[TowerStat.TrapSplash])).Where(enemy => TowerSight.Reaches(true, enemy)))
             {
-                _afflictions.Slow(enemy, stats[TowerStat.TrapSlow], 3.0);
+                _afflictions.Slow(tower, enemy, stats[TowerStat.TrapSlow], 3.0);
                 if (stats[TowerStat.TrapBurn] is > 0 and var burn) _afflictions.Burn(tower, enemy, tower.Damage * burn, 4.0);
                 Strike(tower, enemy, tower.Damage * stats[TowerStat.TrapDamage]);
                 if (!enemy.Unit.Alive && stats[TowerStat.TrapBounty] is > 0 and var bounty) _game.Give(tower.Owner, bounty, enemy.Unit);
@@ -522,7 +578,7 @@ internal sealed class TowersModule : ITowerDefenseModule
         foreach (var enemy in struck)
         {
             if (ultimate.Target is "all") Effect(ultimate.Fx, enemy.Unit.Position, enemy.Unit);
-            _afflictions.Slow(enemy, ultimate["slow"], ultimate["slowTime"]);
+            _afflictions.Slow(tower, enemy, ultimate["slow"], ultimate["slowTime"]);
             if (ultimate["burn"] > 0) _afflictions.Burn(tower, enemy, tower.Damage * ultimate["burn"], ultimate["burnTime"]);
             Strike(tower, enemy, tower.Damage * ultimate["damage"]);
             if (!enemy.Unit.Alive) continue;

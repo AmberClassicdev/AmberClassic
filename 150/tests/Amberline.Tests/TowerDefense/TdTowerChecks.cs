@@ -158,4 +158,72 @@ public static class TdTowerChecks
         foreach (var line in new[] { "!td tip", "!td tip -1", "!td tip x", "!td pick 1", "!wave" })
             TestAssert.True(Amberline.Simulation.Maps.TowerDefense.CardPanel.TipAsked(line) is null, line);
     }
+
+    [Check("td.towers.a-rank-comes-with-the-waves")]
+    public static void Ranks()
+    {
+        TestAssert.True(new[] { 0, 3, 4, 9, 10, 17, 18, 60 }.Select(TowerRanks.Of).SequenceEqual([0, 0, 1, 1, 2, 2, 3, 3]));
+        TestAssert.True(TowerRanks.Missing(3) == 1 && TowerRanks.Missing(4) == 6 && TowerRanks.Missing(18) is null);
+        foreach (var kind in TowerCatalog.All)
+        {
+            var (plain, ranked) = (new TowerBuild(kind).Stats(), new TowerBuild(kind).Stats());
+            TowerRanks.Apply(ranked, 3);
+            foreach (var stat in TowerStat.All)
+                TestAssert.Near(plain[stat] * (stat is TowerStat.Damage or TowerStat.Income ? 1.18 : stat is TowerStat.Range or TowerStat.AuraRange ? 1.09 : 1.0),
+                    ranked[stat], 1e-9, kind.Id + " " + stat);
+        }
+    }
+
+    [Check("td.towers.two-different-towers-react")]
+    public static void TowersReact()
+    {
+        var (ice, fire) = (new object(), new object());
+        TestAssert.True(Reactions.Shocks(ice, fire, 10, 10), "slowed by one, burning from the other");
+        TestAssert.False(Reactions.Shocks(fire, fire, 10, 0), "one tower alone");
+        TestAssert.False(Reactions.Shocks(ice, fire, 10, 10.1), "too soon after the last");
+        TestAssert.False(Reactions.Shocks(null, fire, 10, 0) || Reactions.Shocks(ice, null, 10, 0), "one effect is missing");
+        TestAssert.Near(1.25, Reactions.Shatter(ice, fire, magic: false), 1e-9);
+        TestAssert.Near(1.0, Reactions.Shatter(ice, fire, magic: true), 1e-9, "magic");
+        TestAssert.Near(1.0, Reactions.Shatter(fire, fire, magic: false), 1e-9, "its own stun");
+        TestAssert.Near(1.0, Reactions.Shatter(null, fire, magic: false), 1e-9, "not stunned");
+    }
+
+    [Check("td.towers.every-lane-has-the-same-marked-places")]
+    public static void PowerSpotsAreFair()
+    {
+        // Two straight roads side by side in an open field, and a road without any ground beside it.
+        string field = Path.GetTempFileName(), narrow = Path.GetTempFileName();
+        try
+        {
+            foreach (var (file, ground) in new[] { (field, 'b'), (narrow, '.') })
+                File.WriteAllLines(file, ["path|500,1000;9500,1000", "path|500,4000;9500,4000", "hero|500,1000", "hero|500,4000", "nexus|9500,1000", "nexus|9500,4000",
+                    "zones|0,0,100,100,50", .. Enumerable.Range(0, 50).Select(row => new string(row is 9 or 10 or 39 or 40 ? 'p' : ground, 100))]);
+            var map = Amberline.Simulation.Maps.TowerDefense.TowerDefenseMap.Load(field);
+            for (var seed = 0; seed < 50; seed++)
+            {
+                var spots = PowerSpots.Draw(map, 2, new Random(seed));
+                TestAssert.Equal(6, spots.Count, $"seed {seed}");
+                TestAssert.True(spots.All(spot => map.CanBuild(spot.At, 130)), "the widest tower fits");
+                foreach (var pair in spots.GroupBy(spot => spot.Kind))
+                    TestAssert.Near(pair.First().At.X, pair.Last().At.X, 1e-6, "as far along both roads");
+                TestAssert.Equal(3, PowerSpots.Draw(map, 1, new Random(seed)).Count(spot => spot.Lane == 0), "a player alone has one road");
+                TestAssert.True(spots.Under(spots[0].At) == spots[0] && spots.Under(new(spots[0].At.X + 91, spots[0].At.Z)) is null);
+            }
+
+            TestAssert.Equal(0, PowerSpots.Draw(Amberline.Simulation.Maps.TowerDefense.TowerDefenseMap.Load(narrow), 2, new Random(1)).Count, "no ground, no place");
+        }
+        finally
+        {
+            File.Delete(field);
+            File.Delete(narrow);
+        }
+    }
+
+    [Check("td.towers.mechanics-can-be-turned-off")]
+    public static void FeaturesAreRead()
+    {
+        var off = Amberline.Simulation.Maps.TowerDefense.TdFeatures.Read(" Spots, ranks");
+        TestAssert.True(off.Contains("spots") && off.Contains("ranks") && !off.Contains("reactions") && !off.Contains("mutations"));
+        TestAssert.Equal(0, Amberline.Simulation.Maps.TowerDefense.TdFeatures.Read(null).Count);
+    }
 }

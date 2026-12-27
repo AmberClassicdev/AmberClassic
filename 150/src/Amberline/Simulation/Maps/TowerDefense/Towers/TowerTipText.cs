@@ -37,6 +37,14 @@ internal static class TowerTipText
         TowerAim.Last => "le dernier", TowerAim.Strongest => "le plus résistant", TowerAim.Nearest => "le plus proche", _ => "le premier",
     };
 
+    public static string Spot(PowerSpot spot) => $"Point de puissance : +{Percent(PowerSpot.Bonus)} " + spot.Kind switch
+    {
+        PowerKind.Damage => "de dégâts", PowerKind.Speed => "de cadence", _ => "de portée",
+    };
+
+    private static string Rank(Tower tower) => $"Grade {tower.Rank}/{TowerRanks.Waves.Count}" + (TowerRanks.Missing(tower.Root.Waves) is { } left
+        ? $", le suivant dans {left} vague{(left > 1 ? "s" : "")}" : "");
+
     /// <param name="own">The reader's own tower: what it sells for is shown too.</param>
     public static IEnumerable<string> Lines(Tower tower, double now, bool own)
     {
@@ -57,6 +65,9 @@ internal static class TowerTipText
             foreach (var line in Half(tower, now)) yield return line;
         }
         yield return "";
+        if (tower.Root.Spot is { } spot) yield return Spot(spot);
+        if (TdFeatures.Has(TdFeatures.Ranks)) yield return Rank(tower.Root);
+        if (tower.Root.Shocks > 0) yield return $"Chocs thermiques : {tower.Root.Shocks}";
         yield return (tower.Kind.Mode == TowerMode.Attack || tower.Twin?.Kind.Mode == TowerMode.Attack ? $"Vise {Aim(tower.Aim)}, " : "")
             + $"{tower.Kills} tué{(tower.Kills > 1 ? "s" : "")}" + (own ? $", vente {tower.SellPrice} or" : "");
     }
@@ -70,11 +81,20 @@ internal static class TowerTipText
         yield return Numbers(kind, stats, stats[TowerStat.Damage], stats[TowerStat.Speed]);
         foreach (var (stat, text) in Effects)
             if (stats[stat] > 0 && text(stats) is { Length: > 0 } line) yield return line;
+        if (TdFeatures.Has(TdFeatures.Reactions))
+        {
+            if (Has(kind, TowerStat.Burn) || Has(kind, TowerStat.Scorch)) yield return "Choc thermique sur un ennemi ralenti par une autre tour";
+            if (!kind.Magic) yield return $"+{Percent(Reactions.ShatterBonus)} de dégâts sur un ennemi étourdi par une autre tour";
+        }
         if (kind.GroundOnly) yield return "Ne touche pas les ennemis volants";
         yield return "";
         yield return "Branches : " + string.Join(", ", kind.Branches.Select(branch => branch.Name));
         yield return "Ultime : " + kind.Ultimate.Name;
     }
+
+    /// <summary>Whether the tower has this from the start or from one of its branches.</summary>
+    private static bool Has(TowerKind kind, string stat) =>
+        kind.Stats.ContainsKey(stat) || kind.Branches.Any(branch => branch.Levels.Any(level => level.Changes.ContainsKey(stat)));
 
     private static string Numbers(TowerKind kind, TowerStats stats, double damage, double speed)
     {

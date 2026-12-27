@@ -7,11 +7,18 @@ public abstract record TdOrder;
 /// An enemy appears: at the start of its lane (the match's lanes, from 0), or where <paramref name="Parent"/> is or died, at the parent's progress on it.
 /// </summary>
 /// <param name="Bounty">What its own death pays to each player of the field.</param>
+/// <param name="Mutation">What its wave gave it; its speed already counts it.</param>
 public sealed record TdSpawnOrder(int Field, int Lane, int Enemy, TdEnemyKind Kind, double Health, double Speed, double Bounty, int? Parent,
-    bool Sent) : TdOrder;
+    bool Sent, TdMutation? Mutation = null) : TdOrder;
 
 /// <summary>A boss enters a phase: its speed and traits from now on. Its summons follow as <see cref="TdSpawnOrder"/>.</summary>
 public sealed record TdBossPhaseOrder(int Field, int Enemy, double Speed, TdTraits Traits) : TdOrder;
+
+/// <summary>The players of a field may take a mutation for a wave to come (<see cref="TdMatch.AnswerMutation"/>).</summary>
+public sealed record TdMutationOffered(int Field, int Wave, TdMutation Mutation) : TdOrder;
+
+/// <summary>The offer is over: everybody took it, somebody refused, or the wave started first.</summary>
+public sealed record TdMutationSettled(int Field, int Wave, TdMutation Mutation, bool Taken) : TdOrder;
 
 public sealed record TdWaveStarted(int Field, int Wave) : TdOrder;
 

@@ -1,4 +1,4 @@
-   // Personal tower defense mode: three cards in the middle of the screen, built from chat lines that hold "[TDA]" and never shown in
+   // Personal tower defense mode: up to three cards in the middle of the screen (one alone at the left), built from chat lines that hold "[TDA]" and never shown in
    // the chat. Lines: "open|title", "card|slot|tier|icon|name", "text|slot|description", "button|slot|label" (one, under the
    // cards), "show", "close". A click sends "!td pick <slot>".
    // The bar at the top: "bar|wave|lives|next|seconds|button" (seconds -1: no countdown), "bar" alone takes it away. It counts down by
@@ -11,7 +11,7 @@
    // The bar of the towers at the bottom: "shop|n|icon|price" (one per tower, asked for with "!td shop list n", some from tower n on), "purse|bits|towers"
    // (it is there, with so many towers, and bit n says that tower n can be paid), "shopflip" hides it or brings it back. The mouse on a tower sends "!td shop about n", answered by a tip.
    // A click takes the tower: "!td shop aim n x y aspect" as the mouse moves, answered by "ring|free|across|up|down|foot" (thousandths of the
-   // screen's height), then "!td shop put n x y aspect", answered by "shopdone" or "shopsay|why not". A right click lets go of it.
+   // screen's height), then "!td shop put n x y aspect", answered by "shopdone" or "shopsay|why not" ("shopsay|text|1" for good news). A right click lets go of it.
    static var tdShop;
    static var tdShopHidden = false;
    static var tdShopCount = 0;
@@ -66,7 +66,7 @@
    // The mouse is on the map: not on the cards, the bar at the top, the panels at the bottom or the minimap.
    static function tdOnMap(r, x, y)
    {
-      if(Riot.Hud.Main.tdOpen || x < r.x || y < r.y || x > r.x + r.width)
+      if(Riot.Hud.Main.tdOnCards(x,y) || x < r.x || y < r.y || x > r.x + r.width)
       {
          return false;
       }
@@ -80,6 +80,16 @@
          return false;
       }
       return !(Riot.Hud.Main.tdBar._visible && y < r.y + 54 && Math.abs(x - r.x - r.width / 2) < 210);
+   }
+   // One card stands at the left and leaves the rest of the map to the player; more of them take the whole screen's clicks.
+   static function tdOnCards(x, y)
+   {
+      if(!Riot.Hud.Main.tdOpen || Riot.Hud.Main.tdCards.length > 1)
+      {
+         return Riot.Hud.Main.tdOpen;
+      }
+      var root = Riot.Hud.Main.tdRoot;
+      return Math.abs(x - root._x) < 150 && y > root._y - 165 && y < root._y + 190;
    }
    static function tdMouseTick()
    {
@@ -324,7 +334,7 @@
       var a = _root.createEmptyMovieClip("tdAim",_root.getNextHighestDepth());
       Riot.Hud.Main.tdAim = a;
       a._visible = false;
-      a.say = Riot.Hud.Main.tdText(a," ",-130,24,260,20,14,16744576,"center");
+      a.say = Riot.Hud.Main.tdText(a," ",-180,24,360,20,14,16744576,"center");
       var s = _root.createEmptyMovieClip("tdShop",_root.getNextHighestDepth());
       Riot.Hud.Main.tdShop = s;
       s._visible = false;
@@ -475,8 +485,9 @@
       }
    }
    // A word beside the tower in hand.
-   static function tdSay(text)
+   static function tdSay(text, good)
    {
+      Riot.Hud.Main.tdAim.say.look.color = good ? 8441999 : 16744576;
       Riot.Hud.Main.tdPut(Riot.Hud.Main.tdAim.say,text);
       Riot.Hud.Main.tdSayEnd = getTimer() + 2000;
    }
@@ -509,7 +520,8 @@
       }
       else if(part[0] == "shopsay")
       {
-         Riot.Hud.Main.tdSay(part[1]);
+         // A third part: good news, not a refusal.
+         Riot.Hud.Main.tdSay(part[1],part[2] == "1");
       }
       else if(part[0] == "ring" && Riot.Hud.Main.tdHand >= 0)
       {
@@ -692,7 +704,7 @@
          return undefined;
       }
       var r = Stage.visibleRect;
-      root._x = r.x + r.width / 2;
+      root._x = Riot.Hud.Main.tdCards.length == 1 ? r.x + 155 : r.x + r.width / 2;
       root._y = r.y + r.height * 0.4;
    }
    static function tdBox(clip, x, y, w, h, fill, alpha, line, thick)
@@ -754,14 +766,15 @@
          }
       }
       var panel = root.createEmptyMovieClip("panel",1);
-      Riot.Hud.Main.tdBox(panel,-330,-160,660,Riot.Hud.Main.tdButton == null ? 310 : 344,460551,80,6968125,1);
-      Riot.Hud.Main.tdText(panel,Riot.Hud.Main.tdTitle,-330,-152,660,26,17,15786192,"center");
+      var one = Riot.Hud.Main.tdCards.length == 1;
+      Riot.Hud.Main.tdBox(panel,one ? -145 : -330,-160,one ? 290 : 660,Riot.Hud.Main.tdButton == null ? 310 : 344,460551,80,6968125,1);
+      Riot.Hud.Main.tdText(panel,Riot.Hud.Main.tdTitle,one ? -145 : -330,-152,one ? 290 : 660,26,17,15786192,"center");
       var i = 0;
       while(i < Riot.Hud.Main.tdCards.length)
       {
          var data = Riot.Hud.Main.tdCards[i];
          var c = panel.createEmptyMovieClip("card" + i,10 + i);
-         c._x = -315 + i * 215;
+         c._x = one ? -100 : -315 + i * 215;
          c._y = -112;
          c.slot = i;
          c.line = Riot.Hud.Main.tdTiers[data.tier];

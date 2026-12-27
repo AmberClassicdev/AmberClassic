@@ -47,6 +47,18 @@ impose le même à tous (le lanceur et la liste des joueurs n'en choisissent plu
 `150/tools/towerdefense/unite.py` met dans la copie du client son portrait, son nom et son écran de chargement ; il nomme les mêmes `Seat` et `Skin`.
 `TowerDefensePlayer.Champion` reste le nom de cette unité dans le code.
 
+## Points, paris, réactions, grades
+
+Quatre mécaniques, chacune dans un fichier sans dépendance au moteur ; `AMBERLINE_TD_WITHOUT="spots,mutations,reactions,ranks"` coupe celles qu'on nomme, `AMBERLINE_TD_SEED=n` rejoue le même tirage (`Shared/TdFeatures.cs`).
+
+- **Points de puissance** (`Towers/PowerSpots.cs`) : un point de chaque sorte (dégâts, cadence, portée) au bord de chaque chemin utilisé, à la même distance sur tous. `TowersModule.MarkSpots` les tire et les marque, `Tower.Spot` retient celui d'une tour. Rien n'empêche un joueur de prendre celui d'un autre chemin.
+- **Paris** (`Rules/TdMutations.cs`) : dès la vague 11, une vague sur trois hors boss est proposée avec une mutation. `TdMatch` envoie `TdMutationOffered` au début de la vague d'avant, attend `AnswerMutation`, puis envoie `TdMutationSettled`. En coop il faut l'accord de tous ; sans réponse au départ de la vague, c'est non. Les envois du 1 contre 1 ne mutent pas.
+- **Réactions** (`Towers/Reactions.cs`) : `Afflictions` retient quelle tour ralentit, brûle ou étourdit. Une fusion compte pour une tour (`Tower.Root`).
+- **Grades** (`Towers/TowerRanks.cs`) : `Tower.Waves` avance à chaque `WaveEnded` si la tour a déjà agi. Les bonus se posent après ceux des branches et des fusions (`TowersModule.Refresh`).
+
+Ce qu'elles ajoutent aux tours est repris sur la vie des vagues (`TdBalance.RanksAndSpots`) : si l'une change, remesurer au simulateur.
+Une carte seule se place à gauche et laisse construire pendant qu'elle attend ; `[TDA]shopsay|texte|1` écrit une bonne nouvelle en vert.
+
 ## Essayer
 
 La carte fabriquée est dans les fichiers du projet : `/mnt/project-files/tower-defense/carte/Map3-cercles.zip` (aussi `Map3-vallees.zip` et `Map3-carrefour.zip`). La dézipper à la place de `LEVELS/Map3` dans une copie du client ET dans

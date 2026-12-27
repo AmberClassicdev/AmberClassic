@@ -19,6 +19,8 @@ internal sealed class TowerShop
         public TowerDefensePlayer Player { get; } = player;
         public TowerView? View;
         public int Purse = -1;
+        /// <summary>The marked place under the tower in hand: its bonus is told once, on arriving.</summary>
+        public PowerSpot? Spot;
         public double NextGreeting;
     }
 
@@ -73,9 +75,10 @@ internal sealed class TowerShop
                 foreach (var tip in CardPanel.Tip((uint)asked.Tower + 1, kind.Title, $"{kind.Cost} or", TowerTipText.Offer(kind))) Send(buyer, tip);
                 break;
             case "aim" when kind is not null && Ground(buyer, asked.Mouse) is { } at:
-                var (across, up, down) = Ring(buyer.View!.Value, at, kind.Mode == TowerMode.Global ? kind.Size : TowerRange(kind));
+                var (across, up, down) = Ring(buyer.View!.Value, at, kind.Mode == TowerMode.Global ? kind.Size : TowerRange(kind, _towers.SpotAt(at)));
                 var (foot, _, _) = Ring(buyer.View!.Value, at, kind.Size);
                 Send(buyer, CardPanel.ShopRing(Refusal(buyer, kind, at) is null, across, up, down, foot));
+                if (buyer.Spot != _towers.SpotAt(at) && (buyer.Spot = _towers.SpotAt(at)) is { } spot) Send(buyer, CardPanel.ShopPraise(TowerTipText.Spot(spot)));
                 break;
             case "put" when kind is not null && Ground(buyer, asked.Mouse) is { } at:
                 Put(buyer, kind, at);
@@ -84,7 +87,12 @@ internal sealed class TowerShop
         return true;
     }
 
-    private static double TowerRange(TowerKind kind) => new TowerBuild(kind).Stats()[TowerStat.Range];
+    private static double TowerRange(TowerKind kind, PowerSpot? spot)
+    {
+        var stats = new TowerBuild(kind).Stats();
+        spot?.Apply(stats);
+        return stats[TowerStat.Range];
+    }
 
     private Position2? Ground(Buyer buyer, (double Across, double Down, double Aspect)? mouse) =>
         buyer.View is { } view && mouse is { } at ? view.Ground(at.Across, at.Down, at.Aspect, _game.Engine.Height) : null;

@@ -13,6 +13,7 @@ internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
 {
     private const int WaveLine = 1;
     private const int WarningLine = 2;
+    private const int MutationLine = 3;
     /// <summary>How many waves ahead the first cloaked enemies are announced: a tower that reveals them is bought or built up in time.</summary>
     private const int WarningWaves = 3;
     private const double BoxSeconds = 6.0;
@@ -34,6 +35,16 @@ internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
         [TdEnemyKinds.BossBroodmother] = "TT_Spiderboss",
         [TdEnemyKinds.BossShade] = "Ghast",
         [TdEnemyKinds.BossTitan] = "Dragon",
+    };
+
+    /// <summary>The picture of each bet's card; 150/tools/towerdefense/champions/icons.py makes them ones the panel can draw.</summary>
+    private static readonly Dictionary<string, string> BetIcons = new(StringComparer.Ordinal)
+    {
+        ["swift"] = "Spells/Icons2D/Summoner_haste.dds",
+        ["regenerating"] = "Spells/Icons2D/Regeneration_Sigil.dds",
+        ["plated"] = "Spells/Icons2D/Armordillo_ScaledPlating.dds",
+        ["enchanted"] = "Spells/Icons2D/Averdrian_AstralBarrier.dds",
+        ["stubborn"] = "Spells/Icons2D/SummonerCleanse.dds",
     };
 
     private static readonly ConditionalWeakTable<TowerDefenseEnemy, object> PhaseTraits = [];
@@ -73,7 +84,8 @@ internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
         }
 
         _match = new TdMatch(mode, difficulty, game.Players.Count, game.Map.Lanes.Count, this,
-            int.TryParse(Setting("WAVE"), out int wave) ? wave : 1);
+            int.TryParse(Setting("WAVE"), out int wave) ? wave : 1,
+            TdFeatures.Has(TdFeatures.Mutations) ? new TdMutations(TdFeatures.Seed) : null);
         _firstCloaked = Enumerable.Range(1, difficulty.Waves).FirstOrDefault(each =>
             TdWaves.Groups(each, difficulty, 1).Any(group => TdEnemyKinds.Get(group.Kind).Is(TdTraits.Cloaked)));
         if (mode == TdMode.Duel)
@@ -194,10 +206,26 @@ internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
                 PhaseTraits.AddOrUpdate(boss, phase.Traits);
                 Log("td.boss-phase", ("kind", boss.Spawn.Kind), ("health", Math.Round(boss.Unit.Health / boss.Unit.MaxHealth, 2)), ("speed", phase.Speed), ("traits", phase.Traits.ToString()));
                 break;
+            case TdMutationOffered offer:
+                foreach (var player in _game.Players.Where(player => _match.FieldOf(player.Index) == offer.Field))
+                    _game.Ask(player, this, $"Vague {offer.Wave} : tenter le pari ?", [Card(offer.Mutation)], slot =>
+                    {
+                        bool take = slot == 0;
+                        Log("td.bet", ("player", player.Index), ("wave", offer.Wave), ("mutation", offer.Mutation.Id), ("take", take),
+                            ("done", _match.AnswerMutation(player.Index, take)));
+                        Obey();
+                    }, button: "Refuser");
+                break;
+            case TdMutationSettled settled:
+                foreach (var player in _game.Players.Where(player => _match.FieldOf(player.Index) == settled.Field))
+                    _game.Withdraw(player, this);
+                Log("td.mutation", ("field", settled.Field), ("wave", settled.Wave), ("mutation", settled.Mutation.Id), ("taken", settled.Taken));
+                break;
             case TdWaveStarted { Field: 0 } wave:
                 _game.RaiseWaveStarted(wave.Wave);
                 _menu?.Refresh();
-                Log("td.wave", ("wave", wave.Wave), ("gold", Math.Floor(Gold(0))), ("lives", _match.Lives(0)));
+                Log("td.wave", ("wave", wave.Wave), ("gold", Math.Floor(Gold(0))), ("lives", _match.Lives(0)),
+                    ("mutation", _match.MutationOf(0, wave.Wave)?.Id));
                 break;
             case TdLivesChanged lives:
                 // A duel's field is its lane; a coop's lives are common to every lane.
@@ -221,6 +249,9 @@ internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
         }
     }
 
+    private static PanelCard Card(TdMutation mutation) => new(1, BetIcons[mutation.Id], $"Ennemis {mutation.Name}",
+        $"{mutation.Effect}. Ils rapportent {(TdMutations.BountyFactor - 1) * 100:0} % d'or en plus.");
+
     private void Spawn(TdSpawnOrder order)
     {
         double from = 0;
@@ -231,8 +262,10 @@ internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
             from = Math.Max(0, from - 45 * (order.Enemy % 6));
         var enemy = _game.Spawn(new TowerDefenseSpawn(order.Kind.Id, Skins[order.Kind.Id], order.Lane, order.Health, order.Speed)
         {
-            Armor = order.Kind.Armor,
-            MagicResist = order.Kind.MagicResist,
+            Armor = order.Kind.Armor + (order.Mutation?.Armor ?? 0),
+            MagicResist = order.Kind.MagicResist + (order.Mutation?.MagicResist ?? 0),
+            ControlTaken = order.Mutation?.ControlTaken ?? 1,
+            Regeneration = order.Mutation?.Regeneration ?? 0,
             Lives = order.Kind.Lives,
             Bounty = order.Bounty,
             From = from,
@@ -253,6 +286,12 @@ internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
 
     private void Heal()
     {
+        foreach (var (_, enemy) in _enemies)
+        {
+            if (enemy.Spawn.Regeneration > 0 && enemy.Unit.Alive)
+                enemy.Unit.Health = Math.Min(enemy.Unit.MaxHealth, enemy.Unit.Health + enemy.Unit.MaxHealth * enemy.Spawn.Regeneration * HealSeconds);
+        }
+
         foreach (var (_, healer) in _enemies)
         {
             var kind = TdEnemyKinds.Get(healer.Spawn.Kind);
@@ -287,6 +326,13 @@ internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
         }
         _game.ShowLine(WarningLine, _match.Wave < _firstCloaked && _match.Wave >= _firstCloaked - WarningWaves
             ? $"Vague {_firstCloaked} : ennemis invisibles" : "", "Il faut une tour qui les revele.");
+        foreach (var player in _game.Players)
+        {
+            int field = _match.FieldOf(player.Index);
+            int wave = _match.MutationOf(field, _match.Wave) is null ? _match.Wave + 1 : _match.Wave;
+            var mutation = _match.State == TdMatchState.Playing ? _match.MutationOf(field, wave) : null;
+            _game.ShowLine(MutationLine, mutation is null ? "" : $"Vague {wave} : mutants {TdMutation.Plain(mutation.Name)}", TdMutation.Plain(mutation?.Effect ?? ""), only: player);
+        }
 
         if (_match.SecondsToNextWave is <= 10 && _warned != _match.Wave)
         {

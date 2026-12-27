@@ -6,7 +6,8 @@ namespace Amberline.Simulation.Maps.TowerDefense.Towers;
 /// <summary>
 /// What the towers put on the enemies: slows, burns, stuns, broken armour, weakness. The strongest of each sort counts, they do not add up.
 /// </summary>
-internal sealed class Afflictions(ITowerDefenseGame game, Action<Tower, TowerDefenseEnemy, double> burnDamage)
+/// <param name="shocked">A slow and a burn of two towers met on an enemy (<see cref="Reactions"/>): the burn's tower.</param>
+internal sealed class Afflictions(ITowerDefenseGame game, Action<Tower, TowerDefenseEnemy, double> burnDamage, Action<Tower, TowerDefenseEnemy> shocked)
 {
     /// <summary>How long broken armour and weakness stay after a hit.</summary>
     public const double WoundTime = 4.0;
@@ -20,8 +21,9 @@ internal sealed class Afflictions(ITowerDefenseGame game, Action<Tower, TowerDef
     private sealed class State
     {
         public (double Amount, double Until) Slow, Shred, Weaken;
+        public Tower? SlowFrom, StunFrom;
         public (double PerSecond, double Until, Tower? From) Burn;
-        public double NextBurn, StunRestUntil, ShownSlow, ShownShred;
+        public double NextBurn, StunUntil, StunRestUntil, ShockRestUntil, ShownSlow, ShownShred;
         public (double Armor, double SpellBlock) Resistances;
     }
 
@@ -34,7 +36,18 @@ internal sealed class Afflictions(ITowerDefenseGame game, Action<Tower, TowerDef
     public double Weakness(TowerDefenseEnemy enemy) =>
         _states.TryGetValue(enemy, out var state) && game.Now < state.Weaken.Until ? state.Weaken.Amount : 0.0;
 
-    public void Slow(TowerDefenseEnemy enemy, double amount, double seconds) => Of(enemy).Slow = Stronger(Of(enemy).Slow, Resisted(enemy, amount), seconds);
+    /// <summary>The tower whose stun holds the enemy now, if any.</summary>
+    public Tower? StunnedBy(TowerDefenseEnemy enemy) =>
+        _states.TryGetValue(enemy, out var state) && game.Now < state.StunUntil ? state.StunFrom : null;
+
+    public void Slow(Tower from, TowerDefenseEnemy enemy, double amount, double seconds)
+    {
+        var state = Of(enemy);
+        var (held, now) = (game.Now < state.Slow.Until ? state.Slow.Amount : 0.0, Resisted(enemy, amount));
+        if (now > held) state.SlowFrom = from.Root;
+        state.Slow = Stronger(state.Slow, now, seconds);
+    }
+
     public void Shred(TowerDefenseEnemy enemy, double amount, double seconds) => Of(enemy).Shred = Stronger(Of(enemy).Shred, amount, seconds);
     public void Weaken(TowerDefenseEnemy enemy, double amount, double seconds) => Of(enemy).Weaken = Stronger(Of(enemy).Weaken, amount, seconds);
 
@@ -52,6 +65,7 @@ internal sealed class Afflictions(ITowerDefenseGame game, Action<Tower, TowerDef
         var state = Of(enemy);
         if (game.Now < state.StunRestUntil || !enemy.Unit.Alive) return false;
         seconds = Resisted(enemy, seconds);
+        (state.StunFrom, state.StunUntil) = (from.Root, game.Now + seconds);
         state.StunRestUntil = game.Now + seconds * (1.0 + StunRest);
         game.Engine.Spells.Buffs.Add(enemy.Unit, "Stun", BuffType.Stun, seconds, from.Unit.NetId);
         return true;
@@ -64,6 +78,14 @@ internal sealed class Afflictions(ITowerDefenseGame game, Action<Tower, TowerDef
             if (!enemy.Unit.Alive) { _states.Remove(enemy); continue; }
             ShowSpeed(enemy, state, game.Now < state.Slow.Until ? state.Slow.Amount : 0.0);
             ShowResistances(enemy, state, game.Now < state.Shred.Until ? state.Shred.Amount : 0.0);
+            if (TdFeatures.Has(TdFeatures.Reactions) && state.Burn.From is { } burner && game.Now < state.Burn.Until
+                && Reactions.Shocks(game.Now < state.Slow.Until ? state.SlowFrom : null, burner.Root, game.Now, state.ShockRestUntil))
+            {
+                state.ShockRestUntil = game.Now + Reactions.ShockRest;
+                shocked(burner, enemy);
+                burnDamage(burner, enemy, state.Burn.PerSecond * Reactions.ShockSeconds);
+                if (!enemy.Unit.Alive) continue;
+            }
             if (state.Burn.From is not { } from || game.Now < state.NextBurn) continue;
             if (state.NextBurn > state.Burn.Until + 1e-6) { state.Burn = default; continue; }
             state.NextBurn += BurnBeat;
@@ -112,5 +134,6 @@ internal sealed class Afflictions(ITowerDefenseGame game, Action<Tower, TowerDef
         return amount == now.Amount ? (amount, Math.Max(until, now.Until)) : now;
     }
 
-    private static double Resisted(TowerDefenseEnemy enemy, double value) => IsBoss(enemy) ? value * BossResistance : value;
+    private static double Resisted(TowerDefenseEnemy enemy, double value) =>
+        value * enemy.Spawn.ControlTaken * (IsBoss(enemy) ? BossResistance : 1.0);
 }

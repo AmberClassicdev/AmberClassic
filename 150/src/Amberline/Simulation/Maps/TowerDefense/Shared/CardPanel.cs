@@ -85,6 +85,8 @@ public static class CardPanel
         $"ring|{(free ? 1 : 0)}|{Math.Round(across * 1000)}|{Math.Round(up * 1000)}|{Math.Round(down * 1000)}|{Math.Round(foot * 1000)}"));
     /// <summary>Why the tower was not built, beside the mouse; the movie keeps the tower in hand.</summary>
     public static string ShopSay(string text) => Line("shopsay|" + text);
+    /// <summary>What the place under the tower in hand gives it.</summary>
+    public static string ShopPraise(string text) => Line($"shopsay|{text}|1");
     /// <summary>The tower stands: the movie lets go of it.</summary>
     public static string ShopDone() => Line("shopdone");
 
