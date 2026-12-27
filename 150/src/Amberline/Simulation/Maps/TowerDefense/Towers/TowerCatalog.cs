@@ -130,8 +130,6 @@ public sealed record TowerFusion(TowerKind First, TowerKind Second, string Name,
 public static class TowerCatalog
 {
     public const int Branches = 3, Levels = 4;
-    /// <summary>How many kinds a player takes into a game.</summary>
-    public const int PerGame = 8;
 
     private static readonly Lazy<IReadOnlyList<TowerKind>> Loaded = new(() => Read(Open("towers.json")));
     private static readonly Lazy<IReadOnlyList<TowerFusion>> LoadedFusions = new(() => ReadFusions(Open("fusions.json"), All));

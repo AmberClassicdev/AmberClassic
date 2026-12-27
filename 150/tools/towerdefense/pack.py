@@ -275,8 +275,6 @@ def add_towers(pack, towers):
     for t in towers:
         place = GLOBAL_RING if t["mode"] == "global" else t["stats"]["range"]
         pack.spell("TDTowerBuild" + t["id"], t["icon"], t["title"], "%d or" % t["cost"], tower_text(t), place)
-        pack.spell("TDTowerOffer" + t["id"], t["icon"], t["title"], "%d or" % t["cost"], "Appuie pour prendre cette tour dans la partie.<br><br>" + tower_text(t))
-        pack.spell("TDTowerTaken" + t["id"], "Summoner_promote.dds", t["title"] + " : prise", "", "Appuie pour la rendre.")
         u = t["ultimate"]
         pack.spell("TDTowerUlti" + t["id"], u["icon"], u["name"], "Ultime", ultimate_text(t))
         pack.spell("TDTowerNoUlti" + t["id"], u["icon"], u["name"], "Pas encore disponible",
