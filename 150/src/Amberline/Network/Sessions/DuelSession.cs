@@ -589,13 +589,24 @@ public sealed partial class DuelSession
         lock (_seatChat) _panelLines.Add((recipient, text));
     }
 
+    /// <summary>
+    /// A chat line from nobody. The 1.0.0.150 client plays its chat sound for every line that has a sender (0x96c4c6) and reads one from
+    /// client 0xFFFFFFFF as its own message, in silence (0x96c127). It takes a packet that starts with 0xFF for a batch: this one goes in a batch of its own.
+    /// </summary>
+    internal static PlaintextPacket PanelLine(ReadOnlySpan<byte> text)
+    {
+        var line = ChatPackets.Envelope(uint.MaxValue, false, text);
+        return ProtocolEncoding.Packet(ChatPackets.Channel, [Patch150Batch.Opcode, 1, checked((byte)line.Plaintext.Length), .. line.Plaintext.Span],
+            encrypt: true, LeaguePacketReliability.Reliable);
+    }
+
     private void FlushSeatChat(List<SessionOutboundPacket> output)
     {
         lock (_seatChat)
         {
             foreach (var (recipient, text) in _panelLines)
                 if (recipient.ConnectionId is long panelConnection && recipient.Ready)
-                    output.Add(new SessionOutboundPacket(panelConnection, ChatPackets.Envelope(recipient.ClientId, false, text)));
+                    output.Add(new SessionOutboundPacket(panelConnection, PanelLine(text)));
             _panelLines.Clear();
             foreach (var (sender, text, team) in _seatChat)
                 foreach (var recipient in _participants)

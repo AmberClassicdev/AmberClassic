@@ -1,4 +1,7 @@
 using System.Diagnostics;
+using System.Text;
+using Amberline.Network.Protocol;
+using Amberline.Network.Sessions;
 using Amberline.Network.Transport;
 
 namespace Amberline.Tests;
@@ -24,6 +27,17 @@ public static class TdNetworkChecks
 
         loading.SetSilenceLimit(0);
         TestAssert.True(ReferenceEquals(loading, Dropped(server, 35)), "ENet's own limit drops it once put back");
+    }
+
+    [Check("td.network.a-panel-line-comes-from-nobody-in-a-batch-of-its-own")]
+    public static void PanelLineIsSilent()
+    {
+        var text = Encoding.UTF8.GetBytes("[TDA]tipcam|2710|1492|6103|0|-8290|5592");
+        var packet = DuelSession.PanelLine(text);
+        TestAssert.Equal(ChatPackets.Channel, packet.Channel, "the chat's channel");
+        TestAssert.True(Patch150Batch.Split(packet.Plaintext.Span) is [var line] &&
+            line.AsSpan().SequenceEqual(ChatPackets.Envelope(uint.MaxValue, false, text).Plaintext.Span), "one chat line, sent by nobody");
+        DuelSession.PanelLine(new byte[ChatPackets.MaxTextBytes].Select(_ => (byte)'a').ToArray());
     }
 
     private static LeagueEnetPeer Join(LeagueEnetHost server, LeagueEnetHost client)
