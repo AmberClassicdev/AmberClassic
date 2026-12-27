@@ -9,7 +9,7 @@ namespace Amberline.Simulation.Maps.TowerDefense.Towers;
 
 /// <summary>
 /// The player's side of the towers. The recall key hides or shows the bar of <see cref="TowerShop"/>, a click on one's own tower opens its menu, which
-/// borrows the unit's four spell slots in the client: they are empty again as soon as the menu closes. The server's own slots never change. The
+/// borrows the unit's four spell slots in the client: they are blank again as soon as the menu closes. The server's own slots never change. The
 /// menu's spells, icons and texts are added to our copy of the client by 150/tools/towerdefense/pack.py.
 /// </summary>
 internal sealed class TowerMenus
@@ -291,7 +291,7 @@ internal sealed class TowerMenus
         }
     }
 
-    /// <summary>Empties the slots: the unit has no spells of its own. A slot with no name at all brings the client down.</summary>
+    /// <summary>Gives the slots the seat's own spells back, which unite.py makes blank, unlearned: from any other spell, the next menu would be grey.</summary>
     private void Close(Menu menu)
     {
         if (menu.Screen == Screen.Closed) return;
@@ -300,9 +300,10 @@ internal sealed class TowerMenus
         var hero = menu.Player.Champion;
         hero.SpellSlotsLent = false;
         _game.Engine.Spells.SendChampionStats(hero);
+        var blank = _game.Engine.Spells.Data.Champion(PlayerUnit.Seat).SpellNames;
         for (byte slot = 0; slot < Buttons; slot++)
         {
-            _game.Engine.SendTo(hero, SpellPackets.ChangeSlotSpellName(hero.NetId, slot, PlayerUnit.NoSpell, isSummoner: false));
+            _game.Engine.SendTo(hero, SpellPackets.ChangeSlotSpellName(hero.NetId, slot, blank[slot], isSummoner: false));
             _game.Engine.SendTo(hero, SpellPackets.UpgradeSpellAnswer(hero.NetId, slot, 0, 0));
             _game.Engine.SendTo(hero, SpellPackets.SetCooldown(hero.NetId, slot, 0));
         }

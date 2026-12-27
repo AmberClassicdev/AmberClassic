@@ -17,6 +17,9 @@ SQUARE, CIRCLE = "BlueRange_Square.dds", "BlueRange_Circle.dds"
 PASSIVE = "LuxIlluminatingFraulein.dds"
 # Les deux sorts d'invocateur que le client affiche au chargement : leurs cases restent vides.
 SUMMONER = {"SummonerFlash": "Summoner_flash.dds", "SummonerDot": "SummonerIgnite.dds"}
+# Ses quatre sorts : le serveur les laisse dans les cases, sans rang (Hero/PlayerUnit.cs). Icône noire et texte vide.
+SPELLS = {"LuxLightBinding": "LuxCrashingBlitz2.dds", "LuxPrismaticWave": "LuxPrismaWrap.dds",
+          "LuxLightStrikeKugel": "LuxLightStrikeKugel.dds", "LuxMaliceCannon": "LuxFinaleFunkeln.dds"}
 NAME, TITLE = "Bâtisseur", "construit les tours"
 
 root = pathlib.Path(sys.argv[1], "DATA")
@@ -38,7 +41,7 @@ def picture(path, image):
 square = Image.open(skin / SQUARE).convert("RGBA")
 for part, source in (("Square", SQUARE), ("Circle", CIRCLE)):
     replace(seat / "Info" / f"{SEAT}_{part}_0.dds", lambda fresh: fresh.write_bytes((skin / source).read_bytes()))
-for icon in (seat / "Info" / PASSIVE, *(root / "Spells" / "Icons2D" / name for name in SUMMONER.values())):
+for icon in (seat / "Info" / PASSIVE, *(root / "Spells" / "Icons2D" / name for name in (SUMMONER | SPELLS).values())):
     picture(icon, Image.new("RGBA", (64, 64), (12, 14, 18, 255)))
 
 loading = Image.new("RGB", (308, 560), (16, 22, 34))
@@ -50,6 +53,10 @@ texts = {f"game_character_displayname_{SEAT}": NAME, f"game_character_displaynam
          f"game_character_description_{SEAT}": TITLE, f"game_character_passiveName_{SEAT}": "", f"game_character_passiveDescription_{SEAT}": ""}
 texts |= {f"game_character_{part}_{SEAT}": "" for part in ("lore", "tips", "opposing_tips", "friendlyTooltip", "enemyTooltip")}
 texts |= {f"game_spell_{part}_{spell}": "" for spell in SUMMONER for part in ("displayname", "description", "tooltip")}
+for spell in SPELLS:
+    texts |= {f"game_spell_displayname_{spell}": "Vide", f"game_spell_description_{spell}": "Rien ici.",
+              f"game_spell_tooltip_{spell}": "<titleLeft>Vide</titleLeft><titleRight></titleRight><mainText>Rien ici.</mainText>",
+              f"game_spell_levelup_{spell}": "<postScriptTitle> </postScriptTitle>"}
 for path in (root / "Menu").glob("fontconfig_*.txt"):
     lines = [line for line in path.read_bytes().decode("utf-8-sig").split("\n")
              if not ((found := re.match(r'tr "(\w+)"', line)) and found[1] in texts)]
