@@ -59,6 +59,7 @@ internal sealed class BbMissileFlight
     private readonly BbSpellHost _host;
     private readonly double _interval;
     private double _sinceUpdate;
+    private int _updatesLeft = int.MaxValue;
 
     public BbMissileFlight(BbSpellHost host, BbScript script, string spellName, Entity caster, int slot, int rank, double manaCost,
         SpellCastInfo castInfo, SpellData data, uint targetNetId = 0)
@@ -79,6 +80,10 @@ internal sealed class BbMissileFlight
         // (JayceShockBlastMis watches for the Acceleration Gate). The shipped scripts never set this global.
         if (_interval <= 0.0 && script.Global("MissileUpdateDistanceInterval150") is Amberline.Scripting.BuildingBlocks.BbValue.Number asked &&
             asked.Value > 1e-6) _interval = asked.Value;
+        // NOT RETAIL (150/scripts/Patches): the most update runs a missile gets, where Riot's server is measured to have run fewer than the line has
+        // room for (KogMawVoidOozeMissile). The shipped scripts never set this global.
+        if (script.Global("MissileUpdateLimit150") is Amberline.Scripting.BuildingBlocks.BbValue.Number { Value: > 0.0 } limit)
+            _updatesLeft = (int)limit.Value;
     }
 
     public BbScript Script { get; }
@@ -176,6 +181,8 @@ internal sealed class BbMissileFlight
             var here = new Position2(from.X + (to.X - from.X) * fraction, from.Z + (to.Z - from.Z) * fraction);
             before?.Invoke(flown);
             if (Destroyed) break;
+            if (_updatesLeft <= 0) continue;
+            _updatesLeft--;
             _host.Router.RunMissileUpdate(this, here, target);
         }
         if (!Destroyed) _sinceUpdate = Math.Max(0.0, _sinceUpdate + length - flown);
