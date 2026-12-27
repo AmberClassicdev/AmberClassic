@@ -89,7 +89,7 @@ public static class PeerHealthChecks150
     }
 
     /// <summary>A UDP relay that drops every n-th datagram on its way to the client, once the first ten are through.</summary>
-    private sealed class LossyLink : IDisposable
+    internal sealed class LossyLink : IDisposable
     {
         private readonly UdpClient _front = new(new IPEndPoint(IPAddress.Loopback, 0));
         private readonly UdpClient _back = new(new IPEndPoint(IPAddress.Loopback, 0));

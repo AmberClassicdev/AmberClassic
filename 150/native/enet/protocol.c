@@ -1737,6 +1737,11 @@ enet_protocol_send_outgoing_commands (ENetHost * host, ENetEvent * event, int ch
 
         sentLength = enet_socket_send (host -> socket, & currentPeer -> address, host -> buffers, host -> bufferCount);
 
+        /* NOT STOCK ENET (1.0.0.150): what a client that loses packets is sent goes out twice (amberline_enet_bridge.c). Before the
+           unreliable packets of the datagram are freed. */
+        if (sentLength >= 0 && host -> sentCallback != NULL)
+          host -> sentCallback (host, currentPeer);
+
         enet_protocol_remove_sent_unreliable_commands (currentPeer, & sentUnreliableCommands);
 
         if (sentLength < 0)
