@@ -75,11 +75,11 @@ public static class ProductionMatchChecks
         // Native world/UI-ready C6 completes each client's loading state.
         peerA.Send(6, new byte[] { 1 }, LeagueEnetPacketFlags.Reliable);
         peerB.Send(6, new byte[] { 1 }, LeagueEnetPacketFlags.Reliable);
-        peerA.Send(1, new byte[] { 0xC6 }, LeagueEnetPacketFlags.Reliable);
-        peerB.Send(1, new byte[] { 0xC8 }, LeagueEnetPacketFlags.Reliable);
+        peerA.Send(1, new byte[] { 0xBA }, LeagueEnetPacketFlags.Reliable);
+        peerB.Send(1, new byte[] { 0xBC }, LeagueEnetPacketFlags.Reliable);
         // The hero burst waits for the client's own world-ready frame, which follows its map load.
-        peerA.Send(1, new byte[] { 0xC7, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
-        peerB.Send(1, new byte[] { 0xC7, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
+        peerA.Send(1, new byte[] { 0xBB, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
+        peerB.Send(1, new byte[] { 0xBB, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
         clientA.Flush();
         clientB.Flush();
         PumpUntil(network, clientA, clientB, () =>
@@ -96,8 +96,8 @@ public static class ProductionMatchChecks
             runtime.Session.Participant(serverConnectionA)?.Spawned == true &&
             runtime.Session.Participant(serverConnectionB)?.Spawned == true,
             peerA, peerB, eventsA, eventsB);
-        peerA.Send(1, new byte[] { 0xC7, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
-        peerB.Send(1, new byte[] { 0xC7, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
+        peerA.Send(1, new byte[] { 0xBB, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
+        peerB.Send(1, new byte[] { 0xBB, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
         clientA.Flush();
         clientB.Flush();
         // The seats become ready on the pass after their burst; do it before the clock moves on.

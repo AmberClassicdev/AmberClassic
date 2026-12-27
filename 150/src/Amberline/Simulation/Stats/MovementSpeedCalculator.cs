@@ -53,6 +53,9 @@ public static class MovementSpeedCalculator
         // IncMoveSpeedFloorMod (1.0.0.132): the holder moves at least this fast, slowed or not. Reconstruction: the floor's place among the stages
         // (after the slows, before the hero soft caps) is not in the shipped files; its one shipped holder is Viktor's storm, a non-hero.
         speed = Math.Max(floor, Math.Max(0.0, speed));
+        // Riot's 1.0.0.151 replays: a champion whose percentages reach -100 % (Hecarim's Flee, far from him) replicates a speed of 0, not the soft
+        // floor's 110; just above it the floor applies (119, 116).
+        if (speed <= 0.0) return 0.0;
         return applyHeroSoftCaps ? HeroStatCalculator.ApplyMovementSoftCaps(speed) : speed;
     }
 }

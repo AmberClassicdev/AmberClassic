@@ -161,14 +161,15 @@ public static partial class ChampionLiveRegressionChecks
             bytes.IndexOf(BitConverter.GetBytes(SpellSystem.ProtocolHash("RecallImproved"))) >= 0);
         if (!hashed) failures.Add("(c) no cast answer names RecallImproved");
         if (!ContainsCastTimes(caster, (float)improvedCast, 0f, improvedTotal)) failures.Add($"(c) no cast answer carries {improvedCast} / {improvedTotal}");
-        runtime.Tick(improvedCast);
+        // 1.0.0.150: a hero's cast frame counts from its cast packet, one step after the press (SpellSystem.WindupLead).
+        runtime.Tick(improvedCast + 1.0 / 30.0);
         runtime.Delivery.Flush();
         var effect = runtime.Spells.RecallEffectId(hero);
         if (effect == 0 || EffectCreatesNamed(caster, effect, "TeleportHomeImproved") != 1) failures.Add("(d) the channel did not begin with TeleportHomeImproved");
         for (var step = 0; step < 69; step++) runtime.Tick(0.1);
         if (runtime.Spells.RecallRemaining(hero) <= 0.0 || RecallDistance(hero.Position, spawn) < 1000.0)
             failures.Add($"(d) not channelling {improvedCast + 6.9:F1} s after the press");
-        runtime.Tick(0.1);
+        runtime.Tick(0.1 + 1.0 / 30.0);
         if (runtime.Spells.RecallRemaining(hero) != 0.0 || RecallDistance(hero.Position, spawn) > 25.0)
             failures.Add($"(d) not home {improvedTotal:F1} s after the press (remaining {runtime.Spells.RecallRemaining(hero):F2})");
 

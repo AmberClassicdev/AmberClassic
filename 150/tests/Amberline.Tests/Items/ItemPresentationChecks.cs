@@ -259,7 +259,7 @@ public static partial class ChampionLiveRegressionChecks
                 TooltipContains(item, runtime.Cipher, other.NetId, 64, 54.0, 60.0, 6.0)),
             orderClient == clientA ? beforeLeaving : null, orderClient == clientB ? beforeLeaving : null);
 
-        orderPeer.Send(1, new byte[] { 0x95, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
+        orderPeer.Send(1, new byte[] { 0x8C, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
         orderClient.Flush();
         PumpNative(network, [clientA, clientB], () => participant.ConnectionId is null);
 
@@ -273,8 +273,8 @@ public static partial class ChampionLiveRegressionChecks
             () => participant.ConnectionId is long connectionId && connectionId != orderConnection,
             null, null, baseline);
 
-        reconnectPeer.Send(1, new byte[] { 0xC6 }, LeagueEnetPacketFlags.Reliable);
-        reconnectPeer.Send(1, new byte[] { 0xC7, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
+        reconnectPeer.Send(1, new byte[] { 0xBA }, LeagueEnetPacketFlags.Reliable);
+        reconnectPeer.Send(1, new byte[] { 0xBB, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
         clientC.Flush();
         PumpNative(network, [clientA, clientB, clientC],
             () => participant.Loaded, null, null, baseline);
@@ -284,7 +284,7 @@ public static partial class ChampionLiveRegressionChecks
             "reconnect baseline does not publish item tooltips before inventory restoration");
 
         var ready = new List<LeagueEnetEvent>();
-        reconnectPeer.Send(1, new byte[] { 0xC7, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
+        reconnectPeer.Send(1, new byte[] { 0xBB, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
         clientC.Flush();
         PumpNative(network, [clientA, clientB, clientC],
             () => participant.Ready && ready.Any(item =>

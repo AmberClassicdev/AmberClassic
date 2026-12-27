@@ -215,8 +215,8 @@ public static class AirTutorialChecks
 
     /// <summary>
     /// Batch 686b (owner, 4 November 2026): a tutorial whose player never connects (a game client that failed before joining) ends three
-    /// minutes after its launch, released like a tutorial its player left; a player who connected and left is released at once, and no
-    /// other game is touched however long its seat stays empty.
+    /// minutes after its launch, released like a tutorial its player left; a player who connected and left is released at once.
+    /// 1.0.0.150 line: a game with several humans, or a matchmade one, ends at the same limit when nobody ever connected, and only then.
     /// </summary>
     [Check("server.air-tutorial-ends-when-its-player-never-joins")]
     public static void TutorialEndsWhenItsPlayerNeverJoins()
@@ -232,8 +232,8 @@ public static class AirTutorialChecks
         var left = LeaverGame(GameMaps.Tutorial);
         TestAssert.False(Left(left, LeaverRemote("Waiting for players", connected: true), TimeSpan.FromSeconds(20)), "connected");
         TestAssert.True(Left(left, LeaverRemote("Waiting for players", connected: false), TimeSpan.FromSeconds(30)), "connected then left ends at once");
-        // 1.0.0.150 line: restated to games with more than one human or from a queue; a custom game with one human now ends too
-        // (server.air150-solo-custom-game-ends-when-its-player-never-joins).
+        // 1.0.0.150 line: the same limit for games with more than one human or from a queue (a custom game with one human:
+        // server.air150-solo-custom-game-ends-when-its-player-never-joins).
         var coop = LeaverGame(GameMaps.Normal);
         coop.QueueId = PlatformGames.Queues.First(queue => queue.Type == "BOT").Id;
         foreach (var (other, remote) in new[]
@@ -243,9 +243,17 @@ public static class AirTutorialChecks
             (coop, LeaverRemote("Waiting for players", connected: false)),
         })
         {
-            TestAssert.False(Left(other, remote, limit), "a game with two humans, or a matchmade one, is untouched");
-            TestAssert.False(Left(other, remote with { State = "Playing" }, TimeSpan.FromHours(1)), "however long");
+            foreach (var state in new[] { "Starting", "Waiting for players" })
+            {
+                TestAssert.False(Left(other, remote with { State = state }, limit - TimeSpan.FromSeconds(1)), $"{state}: nobody joined at 2:59 stays");
+                TestAssert.True(Left(other, remote with { State = state }, limit), $"{state}: nobody joined at 3:00 ends");
+            }
+            TestAssert.False(Left(other, remote with { State = "Playing" }, TimeSpan.FromHours(1)), "a game being played is untouched");
         }
+        var joined = LeaverGame(GameMaps.Normal, humans: 2);
+        TestAssert.False(Left(joined, LeaverRemote("Waiting for players", connected: true, other: false), limit), "one of two humans joined");
+        TestAssert.False(Left(joined, LeaverRemote("Waiting for players", connected: false, other: false), TimeSpan.FromMinutes(10)),
+            "and left: the game is kept for its players");
     }
 
     /// <summary>

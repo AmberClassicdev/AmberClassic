@@ -1269,6 +1269,9 @@ internal sealed class BbBuffRuntime
                 case BbBuffAddType.BUFF_RENEW_EXISTING:
                     // The live instance keeps its slot, start time, visuals and variables (batch 896); its duration is refreshed. The first application
                     // keeps the count (the cap is the live count); the later ones raise it.
+                    // 1.0.0.150: its tooltip values too, which its hooks wrote and OnBuffActivate does not write again (Twisted Fate's gold count,
+                    // Patches/SecondSight.lua, renewed every 4 s). A client that holds them is sent nothing.
+                    if (index == 0 && present is not null) KeepTooltipValues(present.Payload, payload);
                     state = present is null
                         ? services.Add(request.Target, request.Name, type, request.Duration, request.Caster.NetId, payload,
                             request.CanMitigateDuration)
@@ -1425,6 +1428,13 @@ internal sealed class BbBuffRuntime
             instance.StatsNextAt = _host.Spells.CurrentTime + StatsUpdateInterval;
         }
         return state;
+    }
+
+    private static void KeepTooltipValues(BuffPayload live, BuffPayload renewal)
+    {
+        if (live.Has(BuffPayloadField.TooltipValue1) && !renewal.Has(BuffPayloadField.TooltipValue1)) renewal.TooltipValue1 = live.TooltipValue1;
+        if (live.Has(BuffPayloadField.TooltipValue2) && !renewal.Has(BuffPayloadField.TooltipValue2)) renewal.TooltipValue2 = live.TooltipValue2;
+        if (live.Has(BuffPayloadField.TooltipValue3) && !renewal.Has(BuffPayloadField.TooltipValue3)) renewal.TooltipValue3 = live.TooltipValue3;
     }
 
     private static BbTable Copy(BbTable source)
@@ -2361,7 +2371,7 @@ internal sealed class BbBuffRuntime
         finally
         {
             if (handover is not null) _handovers.Remove(handover);
-            if (ending is not null) _endingRenderStates.Remove(ending);
+            if (ending is not null) EndEndingRenderState(ending);
         }
         if (handover is not null) CompleteHandOver(handover);
         if (ending is not null) SendHeldPushes(ending);
@@ -2547,13 +2557,8 @@ internal sealed class BbBuffRuntime
     /// </summary>
     public BbBuffInstance[] WithHook(Entity unit, string hook)
     {
-        if (unit.Buffs.Count == 0) return [];
-        List<BbBuffInstance>? held = null;
-        foreach (var item in _instances.Values)
-            if (ReferenceEquals(item.Owner, unit) && item.Script.Event(hook) is not null && unit.Buffs.Contains(item.State))
-                (held ??= new()).Add(item);
-        if (held is null) return [];
-        var found = held.ToArray();
+        var found = _instances.Values.Where(item => ReferenceEquals(item.Owner, unit) && item.Script.Event(hook) is not null &&
+                                                    unit.Buffs.Contains(item.State)).ToArray();
         if (found.Length > 1) Array.Sort(found, (first, second) => unit.Buffs.IndexOf(first.State).CompareTo(unit.Buffs.IndexOf(second.State)));
         return found;
     }
@@ -2644,8 +2649,25 @@ internal sealed class BbBuffRuntime
         if (payload.Ghosted) statuses.Add(BbSetStatus.SetGhosted);
         var ending = new EndingRenderState(instance.Owner, statuses);
         _endingRenderStates.Add(ending);
+        EndingHidden.AddOrUpdate(instance.Owner, ending);
         return ending;
     }
+
+    // Shared by the runtimes of every script module: the hook that kills the unit is one module's, the hooks that see the death are another's.
+    private static readonly ConditionalWeakTable<Entity, object> EndingHidden = new();
+
+    private void EndEndingRenderState(EndingRenderState ending)
+    {
+        _endingRenderStates.Remove(ending);
+        if (EndingHidden.TryGetValue(ending.Unit, out var last) && ReferenceEquals(last, ending)) EndingHidden.Remove(ending.Unit);
+    }
+
+    /// <summary>
+    /// 1.0.0.150: the unit was killed by the <c>OnBuffDeactivate</c> of the buff that hid it, so it died hidden though the buff is gone (Riot never lifts
+    /// the bit on a corpse, see <see cref="KeepHiddenCorpseHidden"/>). Alistar's <c>CharOnNearbyDeath</c> leaves out a unit whose GetNoRender is true:
+    /// the 12 markers of a Ziggs E (ExpirationTimer) each took 2 s off his Triumphant Roar.
+    /// </summary>
+    internal static bool DiedHidden(Entity unit) => !unit.Alive && EndingHidden.TryGetValue(unit, out _);
 
     /// <summary>
     /// 1.0.0.150: a unit that is hidden (NoRender) when it dies stays hidden as a corpse, with its ForceRenderParticles and Ghosted bits. Its buffs

@@ -294,13 +294,13 @@ public static class SurrenderChecks
             client.Flush();
             Wait(() => seats[0].ConnectionId is not null);
             TestAssert.False(packets.Any(packet => packet[0] is 0xD3 or 0xCF), "no early HUD packets during authentication");
-            peer.Send(1, new byte[] { 0xC6 }, LeagueEnetPacketFlags.Reliable);
-            peer.Send(1, new byte[] { 0xC7, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
+            peer.Send(1, new byte[] { 0xBA }, LeagueEnetPacketFlags.Reliable);
+            peer.Send(1, new byte[] { 0xBB, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
             client.Flush();
             Wait(() => seats[0].Loaded);
             Wait(() => seats[0].Spawned);
             TestAssert.False(packets.Any(packet => packet[0] is 0xD3 or 0xCF), "the vote/result UI waits for the pass after the burst");
-            peer.Send(1, new byte[] { 0xC7, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
+            peer.Send(1, new byte[] { 0xBB, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
             client.Flush();
             var opcode = ending == "active" ? (byte)0xD3 : (byte)0xCF;
             Wait(() => packets.Any(packet => packet[0] == opcode));

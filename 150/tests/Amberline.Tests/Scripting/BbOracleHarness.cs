@@ -240,7 +240,7 @@ internal sealed class OracleHost : IBbHost, IBbNativeHandler
     // IBbSpellHost
     public object? GetSlotSpellInfo(BbSlotSpellInfo function, object? owner, object? slot, double? spellbook, double? slotType) =>
         Call(function.ToString(), owner, slot, spellbook, slotType);
-    public void SetSlotSpellCooldownTime(object? owner, object? slot, double? spellbook, double? slotType, object? cooldown) =>
+    public void SetSlotSpellCooldownTime(object? owner, object? slot, double? spellbook, double? slotType, object? cooldown, bool computed) =>
         Call("SetSlotSpellCooldownTime", owner, slot, spellbook, slotType, cooldown);
     public void SetSpellCastRange(double? range) => Call("SetSpellCastRange", range);
     public void SetCanCastWhileDisabled(bool canCast) => Call("SetCanCastWhileDisabled", canCast);

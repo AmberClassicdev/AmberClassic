@@ -106,11 +106,11 @@ internal sealed partial class BbNativeHandlers
             if (Spells.Effects.IsReferenceReady(unit)) Spells.Effects.SendFinishCast(unit);
         }
         while (unit.ActiveSpellNames.Count <= slot) unit.ActiveSpellNames.Add(string.Empty);
-        // An item script's rename of its owner's champion extra slot, or a champion script's rename of another champion's, lasts for its child
-        // cast only (BbSpellHost.ItemSlotRestores, OwnerChampion).
-        if (_host.ItemSlotRestores is { } restores && unit.UnitType == UnitType.Hero && slot >= SpellSystem.ExtraSpellSlotStart &&
+        // An item script's rename of its owner's champion extra slot, or a champion script's rename of another champion's, lasts for the
+        // hook that makes it (BbSpellHost.ItemSlotRestores, OwnerChampion).
+        if (unit.UnitType == UnitType.Hero && slot >= SpellSystem.ExtraSpellSlotStart &&
             (_host.OwnerChampion is null || !string.Equals(unit.ChampionName, _host.OwnerChampion, StringComparison.OrdinalIgnoreCase)))
-            restores.TryAdd((unit, slot), unit.ActiveSpellNames[slot]);
+            _host.KeepItemSlot(unit, slot);
         unit.ActiveSpellNames[slot] = name;
         if (unit.UnitType == UnitType.Hero && slot < unit.SpellCooldowns.Count) unit.SpellCooldowns[slot] = startCooldown;
         if (Spells.Effects.IsReferenceReady(unit)) Spells.Effects.SendSpellData(unit, name, slot);
@@ -246,7 +246,9 @@ internal sealed partial class BbNativeHandlers
             // 1.0.0.150 copy (owner's bots, 20 December 2026: Lulu's Whimsy on Elise in her spider form raised this error and left her unchanged): a
             // model-only layer may go on a layer that carries spells. The book stays the held layer's (the model-only push does not touch it), and
             // the held layer shows again when the model pops (RemoveLayer). A layer that carries spells still goes on nothing.
-            if (wantSpells)
+            // A unit that is no hero has no book to give back (ReinitSpellbook): Heimerdinger's turret takes HeimerTBlue with its spells on HeimerTRed at each
+            // UPGRADE!!! and pops it ten seconds later, as Riot's server sent it (0x94 then 0x64, 28 times in a 1.0.0.151 replay).
+            if (wantSpells && unit.UnitType == UnitType.Hero)
                 throw new BbRuntimeException($"BBPushCharacterData: the unit already holds the pushed layer {active.SkinName} (id {active.Id}) and one of the two " +
                                              "carries spells; a layer that re-initialises the spellbook stays alone");
             unit.BuriedCharacterLayers.Add(active);

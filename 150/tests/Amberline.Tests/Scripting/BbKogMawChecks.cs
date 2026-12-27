@@ -145,6 +145,8 @@ public static class BbKogMawChecks
         match.Advance(1.5);
         var near = HitsOn(match, "Foe");
         TestAssert.Equal(1, near.Count, "near branch: the missile hits the foe on its line once");
+        TestAssert.Equal(9, match.Log.Effects.Count(line => line.Contains("KogMawVoidOoze_green.troy", StringComparison.OrdinalIgnoreCase)),
+            "nine pools a cast, as Riot's server laid them");
         TestAssert.Near(Mitigated(60.0, 30.0), near[0].Dealt, 0.05, "60 magic at rank one after 30 resistance");
         TestAssert.True(Buff(match.Foe, "KogMawVoidOozeSlow") is not null, "and the trail slows");
         match.Advance(2.0);

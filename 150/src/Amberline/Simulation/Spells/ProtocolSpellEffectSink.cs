@@ -70,11 +70,19 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         // A cast replaces the client's current SpellCaster and force-stops the attack's, which plays the cast frame of a swing
         // the server dropped. Tell the client first. Whatever swing is left is no longer the current SpellCaster, so a later drop
         // of it sends nothing and no stop can find the spell's own missile.
-        if (caster.ClientSwingDropped) SendStopAttack(caster);
+        // Patch 150: the spell a BuffOnPreAttack hook casts in the swing's place (BBSkipNextAutoAttack) comes with a 0x11 stop, swing dropped or
+        // not. Riot's 1.0.0.150/151 replays: right before the answer for Garen's Decisive Strike (154 of 154), Leona's Shield of Daybreak
+        // (173 of 173), Renekton's Ruthless Predator (174 of 174) and Xin Zhao's Three Talon Strike (938 of 939), right before Twisted Fate's
+        // cards too (259 of 259, 121 of them 0x11 and 138 0x03: what picks the 0x03 is not known), and in the same step after the answer of an
+        // instacast, Trundle's Chomp (158 of 163).
+        var replacesSwing = caster.SkipNextAutoAttack && caster.UnitType == UnitType.Hero;
+        var instacast = IsInstacast(info);
+        if (replacesSwing && !instacast) SendReplacedSwingStop(caster);
+        else if (caster.ClientSwingDropped) SendStopAttack(caster);
         // Batch 899: an instacast replaces nothing. The client hands it to TryCastInstaSpell while the current SpellCaster
         // is an auto attack, and that routine creates and stops no SpellCaster (batch 575), so the swing stays the
         // client's current SpellCaster and a drop of it after this cast still has to be told (Playful/Trickster's own BBCancelAutoAttack).
-        if (!IsInstacast(info)) caster.ClientSwingMissileNetId = 0;
+        if (!instacast) caster.ClientSwingMissileNetId = 0;
         // Batch 400 (owner finding, 27 October 2026: Fiddlesticks cannot move while Dark Wind's crows bounce). A missile-only child (batch 393)
         // reaches its caster's own client as the 0x41 alone, which builds no SpellCaster (the 0x41 handler runs
         // the cast routine, and that builds none). Only a SpellCaster's Stop asks IsCancelBlocked
@@ -87,10 +95,15 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
         {
             typed.EnqueueCast(new SpellCastReplicationMessage(
                 caster.NetId, info, checked((int)casterPositionSyncId), missileOnlyForCaster));
-            return;
         }
-        Enqueue(SpellPackets.CastSpellAnswer(caster.NetId, info,
+        else Enqueue(SpellPackets.CastSpellAnswer(caster.NetId, info,
             checked((int)casterPositionSyncId)));
+        if (replacesSwing && instacast) SendReplacedSwingStop(caster);
+    }
+
+    private void SendReplacedSwingStop(Entity caster)
+    {
+        if (CombatPackets.StopAttack(caster, replaced: true) is { } packet) Enqueue(packet);
     }
 
     /// <summary>The champion slots (Q, W, E, R) whose last cast answer <see cref="SendEndChargeCast"/> can send again.</summary>
@@ -423,8 +436,17 @@ public sealed class ProtocolSpellEffectSink : ISpellEffectSink
     public void SendCooldown(Entity unit, int slot, double seconds, bool summoner = false) =>
         Enqueue(SpellPackets.SetCooldown(unit.NetId, checked((byte)slot), Float(seconds), summoner));
 
-    public void SendScriptCooldown(Entity unit, int slot, double seconds) =>
-        Enqueue(SpellPackets.SetCooldown(unit.NetId, checked((byte)slot), Float(seconds), readyVoice: slot == 3));
+    // The ready-voice bit (Patch150Wire.SetCooldown) in 74 of Riot's 1.0.0.151 replays: never on a time the script writes as a literal (the 0,
+    // 0.5 and 1 s lockouts of a second cast: Ahri, Irelia, Jarvan IV, Riven, Talon, Twisted Fate, Wukong, 400 packets), and on a computed one
+    // for every champion but these, whose replays never have it (Nidalee 1178 packets, Xin Zhao 803, Elise 751, Kha'Zix 252, Jayce 235...).
+    private static readonly HashSet<string> NoReadyVoice = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Annie", "Draven", "Elise", "Jayce", "Karma", "Khazix", "Leblanc", "Maokai", "Mordekaiser", "Nidalee", "Shaco", "XinZhao", "Yorick",
+    };
+
+    public void SendScriptCooldown(Entity unit, int slot, double seconds, bool computed) =>
+        Enqueue(SpellPackets.SetCooldown(unit.NetId, checked((byte)slot), Float(seconds),
+            readyVoice: slot == 3 && computed && !NoReadyVoice.Contains(unit.ChampionName ?? "")));
 
     // Temporary life can expire in the same step as ordinary respawn. Both
     // must retain lifecycle order (both are lifecycle packets; Flush keeps their queue order).
