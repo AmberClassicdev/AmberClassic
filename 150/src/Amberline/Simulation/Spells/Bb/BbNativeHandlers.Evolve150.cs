@@ -57,12 +57,7 @@ internal sealed partial class BbNativeHandlers
         var first = (int)Sum(call, "Slot1");
         var second = call.Has("Slot2") || call.Has("Slot2Var") ? (int)Sum(call, "Slot2") : first;
         var crit = call.Has("CritSlot") || call.Has("CritSlotVar") ? (int)Sum(call, "CritSlot") : 4;
-        unit.AttackSlots150 = new AttackSlotChoice150(first == second ? [first] : [first, second], crit);
-        if (call.Value("MissileSpellName") is string name)
-        {
-            var spell = Spells.Data.Spell(name);
-            unit.MissileSpeed = BbChampionModule.CastType(spell) is 1 or 2 or 3 ? spell.MissileSpeed : 0.0;
-        }
-        else unit.MissileSpeed = AttackMissileSpeed(unit);
+        unit.AttackSlots150 = new AttackSlotChoice150(first == second ? [first] : [first, second], crit, call.Value("MissileSpellName") as string);
+        unit.MissileSpeed = AttackMissileSpeed(unit);
     }
 }
