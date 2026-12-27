@@ -739,10 +739,14 @@ public sealed partial class UtilityBrain : IBrain
     private readonly bool[] _upgradeRefused = new bool[4];
 
     /// <param name="seed">Its temper's seed (Sundial: one draw of the game's generator at the brain's making); any fixed value.</param>
-    public UtilityBrain(uint seed = 0, BotTuning? tuning = null)
+    /// <param name="style">The match's draw for its <see cref="Style"/> (default: its seed), and the class of its champion.</param>
+    public UtilityBrain(uint seed = 0, BotTuning? tuning = null, uint? style = null, ChampionClass? kind = null)
     {
         _seed = seed;
         Tuning = tuning ?? BotTuning.Normal;
+        StyleSeed = style ?? seed;
+        Style = BotStyle.For(Tuning, StyleSeed, kind);
+        if (Style is not null) Tuning = Style.Lean(Tuning);
     }
 
     /// <summary>The fight policy's numbers (BotTuning's profile for this seat).</summary>
@@ -818,6 +822,9 @@ public sealed partial class UtilityBrain : IBrain
         // Amber Classic (bots-report review, 18 December 2026: Sion cast his E 654 times in 22 minutes, game 590): Enrage is a toggle
         // (SpellToggleSlot, its buff named after the script) that costs health on each attack.
         ["Enrage"] = "Enrage",
+        // Owner, 23 December 2026 (spell check of every robot): Blood Scent is a toggle too (BloodScent.luaobj adds or removes
+        // BloodScent_internal); cast as a self buff it went off about as often as on.
+        ["BloodScent"] = "BloodScent_internal",
     };
 
     /// <summary>
@@ -857,6 +864,20 @@ public sealed partial class UtilityBrain : IBrain
                 return;
             }
         }
+        // Locus of Power roots Xerath until it ends or he presses it again: pressed again once no enemy champion is within 1600 for 1 s.
+        if (Tuning.CastSense && !Tuning.Gen1)
+            foreach (var locus in o.Self.Spells)
+            {
+                if (locus.Name != LocusLeave || !locus.Ready) continue;
+                if (o.Enemies.Any(e => !e.Dead && e.Kind == UnitKind.Hero && Distance(e.Position, me.Position) < 1600.0)) _toggleWanted[LocusLeave] = o.Time;
+                if (o.Time - (_toggleWanted.TryGetValue(LocusLeave, out var seen) ? seen : -100.0) >= 1.0 &&
+                    o.Time - (_toggledAt.TryGetValue(LocusLeave, out var off) ? off : -100.0) >= 1.0)
+                {
+                    _toggledAt[LocusLeave] = o.Time;
+                    acts.Add(BrainAction.Cast(locus.Slot, me.Position, me.Id));
+                    return;
+                }
+            }
         var mana = me.MaxMana > 0.0 ? me.Mana / me.MaxMana : 1.0;
         var hp = me.HealthFraction;
         int Units(double radius) => o.Minions.Count(m => !m.Dead && m.Team != me.Team && Distance(m.Position, me.Position) < radius) +
@@ -864,7 +885,7 @@ public sealed partial class UtilityBrain : IBrain
         bool Hero(double radius) => o.Enemies.Any(e => !e.Dead && e.Targetable && Distance(e.Position, me.Position) < radius);
         foreach (var s in o.Self.Spells)
         {
-            if (s.Rank == 0 || !ToggleSpells.TryGetValue(s.Name, out var buff)) continue;
+            if (s.Rank == 0 || !Toggles(s.Name, out var buff)) continue;
             var on = o.Self.Buffs.Contains(buff) || s.Name.EndsWith("Toggle", StringComparison.Ordinal);
             var want = s.Name switch
             {
@@ -878,6 +899,8 @@ public sealed partial class UtilityBrain : IBrain
                     Distance(f.Position, me.Position) <= me.AttackRange + me.Radius + f.Radius + 200.0,
                 "VorpalSpikes" => Hero(900.0) || Units(me.AttackRange + 200.0) >= 1,
                 "MaokaiDrain3" or "MaokaiDrain3Toggle" => mana >= 0.15 && Hero(475.0) && (_option is Option.Allin or Option.Trade || hp < 0.6),
+                // No cost: on once learned, and left on.
+                "BloodScent" => true,
                 "Enrage" => hp >= 0.35 && (Hero(me.AttackRange + 300.0) || Units(me.AttackRange + 150.0) >= 1),
                 _ => false,
             };
@@ -891,6 +914,19 @@ public sealed partial class UtilityBrain : IBrain
             return;
         }
     }
+
+    /// <summary>A turret's shot as it reads it (BotTuning.Gen1: no armor pierced).</summary>
+    private double TurretShot(UnitView turret, double armor) => MinimalBrain.TurretShot(turret, armor, !Tuning.Gen1);
+
+    /// <summary>The spell is a toggle to it (BotTuning.Gen1: Blood Scent is not).</summary>
+    private bool Toggles(string spell, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? buff)
+    {
+        if (ToggleSpells.TryGetValue(spell, out buff) && !(Tuning.Gen1 && spell.Equals("BloodScent", StringComparison.OrdinalIgnoreCase))) return true;
+        buff = null;
+        return false;
+    }
+
+    private const string LocusLeave = "XerathLocusOfPowerToggle";
 
     private double _swainOnSince = -1.0;
 
@@ -1576,7 +1612,7 @@ public sealed partial class UtilityBrain : IBrain
     /// <summary>Its build as the game stands (boots after the first core item, resistances by the enemy team and its deaths).</summary>
     private IReadOnlyList<int> BuildNow(Observation o, IBrainShop shop) =>
         _build is null ? [] : BrainBuilds.Adapt(_build.Where(item => !_sold.Contains(item) && !(o.Time >= 1500.0 && BrainBuilds.IsStarter(item, shop))).ToList(),
-            o.Self.Class, o.EnemyChampions, o.Self.Deaths, shop, o.Self.Items);
+            o.Self.Class, o.EnemyChampions, o.Self.Deaths, shop, o.Self.Items, o.Self.Champion);
 
     private void Shop(Observation o, List<BrainAction> acts)
     {
@@ -1614,7 +1650,7 @@ public sealed partial class UtilityBrain : IBrain
         // The build first; then the visit's potions while the game is young and a slot is free.
         if (o.Shop is { } shop)
         {
-            _build ??= SupportBuild(o, JunglerBuild(o, BrainBuilds.Build(o.Self.Class, shop), shop), shop);
+            _build ??= SupportBuild(o, JunglerBuild(o, BrainBuilds.Build(o.Self.Class, shop, o.Self.Champion), shop), shop);
             var next = BrainBuilds.Next(BuildNow(o, shop), owned, o.Self.Gold, shop);
             if (next != 0 && !(_itemRefused.TryGetValue(next, out var when) && o.Time - when < 30.0))
             {
@@ -1730,14 +1766,14 @@ public sealed partial class UtilityBrain : IBrain
             healAt = 0.55;
         // The lane phase over, a bot too hurt for the team's sieges and fights (0.4, as the team's mind counts it) goes home at once rather than
         // hang about its lane until it is under 30%.
-        else if (Minded(o) && !o.Mind!.Laning && o.Map != CrystalScar) healAt = 0.4;
+        else if (Minded(o) && !o.Mind!.Laning && o.Map != CrystalScar) healAt = Tuning.HomeHealth;
         // An objective trip waits for no mana trip; a lost turret defence commits to the ordinary trip home.
         // Sundial RiftPolicy::sustain: a shopping trip with 1300 gold and a purchase to make, 35 s after the last trip (not on an
         // objective trip, nor holding Baron's buff).
         var purchase = false;
-        if (o.Shop is { } shop && o.Self.Gold >= 1300.0 && !o.Self.Buffs.Contains("ExaltedWithBaronNashor"))
+        if (o.Shop is { } shop && o.Self.Gold >= Tuning.HomeGold && !o.Self.Buffs.Contains("ExaltedWithBaronNashor"))
         {
-            _build ??= BrainBuilds.Build(o.Self.Class, shop);
+            _build ??= BrainBuilds.Build(o.Self.Class, shop, o.Self.Champion);
             purchase = BrainBuilds.Next(BuildNow(o, shop), o.Self.Items, o.Self.Gold, shop) != 0;
         }
         // Amber Classic (owner, 18 December 2026: "a bot out of mana should go back sometimes; without mana some champions are useless"):
@@ -2826,6 +2862,7 @@ public sealed partial class UtilityBrain : IBrain
         RageScore(o, ref bestAllin, ref bestTrade);
         _scores[(int)Option.Allin] = bestAllin;
         _scores[(int)Option.Trade] = bestTrade;
+        Taste(o);
 
         var bestPush = 0.0;
         var pushDistance = double.MaxValue;
@@ -3008,7 +3045,7 @@ public sealed partial class UtilityBrain : IBrain
     /// spells, its allies near the hero and one shot of that turret take the hero's health; no other enemy hero is within 1100 of it; and
     /// one basic attack of the hero, when it is in the hero's reach, does not kill it first. Its own health does not matter: the turret covers it, and the kill is its gold.
     /// </summary>
-    private static UnitView? TurnOn(Observation o)
+    private UnitView? TurnOn(Observation o)
     {
         var me = o.Self.Unit;
         if (me.Dead || o.Self.Channeling) return null;
@@ -3024,7 +3061,7 @@ public sealed partial class UtilityBrain : IBrain
             if (o.Enemies.Any(x => !x.Dead && x.Id != e.Id && Distance(x.Position, me.Position) < 1100.0)) continue;
             if (Distance(e.Position, me.Position) <= e.AttackRange + e.Radius + me.Radius + 100.0 &&
                 e.AttackDamage * 100.0 / (100.0 + Math.Max(0.0, me.Armor)) >= me.Health) continue;
-            var shot = turret.AttackDamage * 100.0 / (100.0 + Math.Max(0.0, e.Armor));
+            var shot = TurretShot(turret, e.Armor);
             if (Burst(o, e, autos: 1.0) + shot >= e.Health) return e;
         }
         return null;
@@ -3240,7 +3277,7 @@ public sealed partial class UtilityBrain : IBrain
             if (Distance(m.Position, e.Position) < 700.0) taken += MinionHitsASecond * m.AttackDamage * armour * window;
         }
         if (TurretCovering(o, standAt, 0.0) is { Team: var team } turret && team != me.Team && !turret.Guardian)
-            taken += turret.AttackDamage * armour * window / 0.83;
+            taken += o.Gen1 ? turret.AttackDamage * armour * window / 0.83 : MinimalBrain.TurretShot(turret, me.Armor) * window / 0.83;
         var bait = false;
         if (d > strike && e.Path.Count > 0 && Distance(e.Path[^1], me.Position) > d + 150.0)
         {
@@ -3563,6 +3600,11 @@ public sealed partial class UtilityBrain : IBrain
                 if (detonated) return true;
                 continue;
             }
+            if (Resonate(o, s, slot, escaping, acts) is bool resonated)
+            {
+                if (resonated) return true;
+                continue;
+            }
             if (ChargedShot(o, s, slot, focusTarget, acts) is bool released)
             {
                 if (released) return true;
@@ -3608,7 +3650,7 @@ public sealed partial class UtilityBrain : IBrain
                 if (fierce) return true;
                 continue;
             }
-            if (!s.Ready || s.Rank == 0 || s.Targeting < 0 || Passives.Contains(s.Name) || ToggleSpells.ContainsKey(s.Name) || s.Name == TurretSpell ||
+            if (!s.Ready || s.Rank == 0 || s.Targeting < 0 || Passives.Contains(s.Name) || Toggles(s.Name, out _) || s.Name == TurretSpell ||
                 s.Name == CougarSpell || LastStands.Contains(s.Name) || s.Name == "KarmaChakra" ||
                 // Amber Classic (owner, 18 December 2026): Sivir's Spell Shield only against a spell about to hit her (SpellShieldUp).
                 s.Name == "SpellShield" || !RecastNow(o, s, escaping) ||
@@ -3872,8 +3914,33 @@ public sealed partial class UtilityBrain : IBrain
     /// Amber Classic (owner, 18 December 2026, the spells-of-that-kind check): a slot a first cast turns into its second cast (the scripts'
     /// BBSetSpell) holds an undo, not a new spell; cast at once it throws the first away. Rammus's DefensiveBallCurlCancel ends his
     /// Defensive Ball Curl: never, it runs out. LeBlanc's leblancslidereturn takes her back to where Distortion began: only on her way
-    /// out (retreating, or under 35% health). Xerath's XerathLocusOfPowerToggle leaves Locus of Power: only with no enemy hero within 1600.
+    /// out (retreating, or under 35% health). Xerath's XerathLocusOfPowerToggle leaves Locus of Power: Toggle's business.
     /// </summary>
+    /// <summary>
+    /// Lee Sin's Resonating Strike flies to what his Sonic Wave marked (BlindMonkQOne, BlindMonkQOneChaos), not while retreating, out of a
+    /// turret, and with no more champions of the other side within 800 than of his within 1000, one over. A marked champion comes first and
+    /// wants over 50% health. A marked monster or minion counts too: in the 150 replays 991 of 1,530 marks were on those, and 75% of them
+    /// were followed (owner, 23 December 2026: every robot understands its spells). Null: not this spell; else whether it was cast.
+    /// </summary>
+    private bool? Resonate(Observation o, SpellView s, int slot, bool escaping, List<BrainAction> acts)
+    {
+        if (Tuning.Gen1 || !s.Name.Equals("BlindMonkQTwo", StringComparison.OrdinalIgnoreCase)) return null;
+        var me = o.Self.Unit;
+        if (!s.Ready || s.Rank == 0 || o.Time - _slotTried[slot] < 0.5 || o.Time - _slotRefused[slot] < 2.0) return false;
+        static bool Marked(UnitView u) => !u.Dead && (u.Buffs.Contains("BlindMonkQOne") || u.Buffs.Contains("BlindMonkQOneChaos"));
+        bool Into(UnitView u) => !UnderEnemyTurret(o, u.Position, 0.0) &&
+            o.Enemies.Count(e => !e.Dead && e.Kind == UnitKind.Hero && Distance(e.Position, u.Position) < 800.0) <=
+            1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, u.Position) < 1000.0);
+        var hero = o.Enemies.FirstOrDefault(e => e.Kind == UnitKind.Hero && Marked(e));
+        var go = hero is not null ? me.HealthFraction >= 0.5 && Into(hero)
+            : !escaping && o.Monsters.Concat(o.Minions.Where(m => m.Team != me.Team)).Any(u => Marked(u) && Into(u));
+        if (!go) return false;
+        acts.Add(BrainAction.Cast(slot, me.Position, me.Id));
+        _slotTried[slot] = o.Time;
+        Task = $"cast-{slot}";
+        return true;
+    }
+
     private bool RecastNow(Observation o, SpellView s, bool escaping)
     {
         var me = o.Self.Unit;
@@ -3881,13 +3948,16 @@ public sealed partial class UtilityBrain : IBrain
         {
             "defensiveballcurlcancel" => false,
             "leblancslidereturn" => escaping || me.HealthFraction < 0.35,
-            // Lee Sin's Resonating Strike flies to the champion his Sonic Wave marked: only onto one alone (no more of its side within 800
-            // than his) that he can finish or fight (over 50% health), out of a turret.
-            "blindmonkqtwo" => o.Enemies.FirstOrDefault(e => !e.Dead && e.Kind == UnitKind.Hero && e.Buffs.Contains("BlindMonkSonicWave")) is { } marked &&
+            "blindmonkqtwo" when Tuning.Gen1 => o.Enemies.FirstOrDefault(e => !e.Dead && e.Kind == UnitKind.Hero && e.Buffs.Contains("BlindMonkSonicWave")) is { } marked &&
                 me.HealthFraction >= 0.5 && !UnderEnemyTurret(o, marked.Position, 0.0) &&
                 o.Enemies.Count(e => !e.Dead && e.Kind == UnitKind.Hero && Distance(e.Position, marked.Position) < 800.0) <=
                 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, marked.Position) < 1000.0),
-            "xerathlocusofpowertoggle" => !o.Enemies.Any(e => !e.Dead && e.Kind == UnitKind.Hero && Distance(e.Position, me.Position) < 1600.0),
+            "xerathlocusofpowertoggle" when Tuning.Gen1 => !o.Enemies.Any(e => !e.Dead && e.Kind == UnitKind.Hero && Distance(e.Position, me.Position) < 1600.0),
+            // Toggle presses Locus of Power, Resonate the Strike.
+            "xerathlocusofpowertoggle" or "blindmonkqtwo" => false,
+            // Owner, 23 December 2026 (spell check of every robot): the second press cuts the spin short. The robots pressed it after
+            // about a second, Judgment half the time and Cyclone most of the time; Riot's players did 26 times in 484 and once in 54.
+            "garenbladestormleave" or "monkeykingspintowinleave" => !Tuning.CastSense || Tuning.Gen1,
             _ => true,
         };
     }
@@ -4209,10 +4279,10 @@ public sealed partial class UtilityBrain : IBrain
         foreach (var s in o.Self.Spells)
         {
             if (s.Slot == Ultimate || !Usable(s)) continue;
-            if (ToggleSpells.ContainsKey(s.Name))
+            if (Toggles(s.Name, out var toggled))
             {
                 // Defile: on with a champion near (it is free now), never switched off in this life.
-                if (!o.Self.Buffs.Contains(ToggleSpells[s.Name]) && heroes.Any(e => Distance(e.Position, me.Position) < Math.Max(s.Radius, 425.0) + 75.0))
+                if (!o.Self.Buffs.Contains(toggled) && heroes.Any(e => Distance(e.Position, me.Position) < Math.Max(s.Radius, 425.0) + 75.0))
                 {
                     acts.Add(BrainAction.Cast(s.Slot, me.Position, me.Id));
                     _slotTried[s.Slot] = o.Time;
@@ -4494,6 +4564,8 @@ public sealed partial class UtilityBrain : IBrain
             case SelfAoe:
                 if (Tuning.CastSense && s.Name.Equals("DianaVortex", StringComparison.OrdinalIgnoreCase))
                     return MoonfallCatches(o) ? BrainAction.Cast(s.Slot, me.Position, me.Id) : null;
+                if (Tuning.CastSense && !Tuning.Gen1 && SelfHitReach.TryGetValue(s.Name, out var hit))
+                    return Reaches(o, target, hit) ? BrainAction.Cast(s.Slot, me.Position, me.Id) : null;
                 var area = SelfAoeReach.TryGetValue(s.Name, out var reach150) ? reach150 : Math.Max(s.Radius, s.Range);
                 return !enemies ? (d <= me.AttackRange + 300.0 ? BrainAction.Cast(s.Slot, me.Position, me.Id) : null)
                     : d <= area + target.Radius ? BrainAction.Cast(s.Slot, me.Position, me.Id) : null;
@@ -5452,7 +5524,7 @@ public sealed partial class UtilityBrain : IBrain
         var dragon = o.DragonCamp >= 0 ? o.DragonCamp : rift && o.Camps.Any(c => c.Index == 6) ? 6 : -1;
         var baron = o.BaronCamp >= 0 ? o.BaronCamp : rift && o.Camps.Any(c => c.Index == 12) ? 12 : -1;
         var objectiveTrip = _camp != 0 || (o.Jungler && o.Monsters.Any(m => StartedBuff(o, m)));
-        if (me.Dead || hp < (objectiveTrip ? 0.3 : 0.45) || _rest != Rest.Lane || o.Self.Buffs.Contains("ExaltedWithBaronNashor") ||
+        if (me.Dead || hp < (objectiveTrip || Called(baron) || Called(dragon) ? 0.3 : 0.45) || _rest != Rest.Lane || o.Self.Buffs.Contains("ExaltedWithBaronNashor") ||
             (dragon < 0 && baron < 0 && !o.Jungler))
         {
             _camp = 0;
@@ -5525,6 +5597,7 @@ public sealed partial class UtilityBrain : IBrain
             // Amber Classic (owner, 18 December 2026: "Renekton calls Dragon, the Dragon was dead"): a Dragon or Baron known to be down
             // (its kill is announced to both teams) is no trip until 30 s before it comes back.
             if (site.DownUntil > o.Time + 30.0) continue;
+            if (Called(objective)) { selected = site; break; }
             var m = Monster(objective);
             if (inPit && (m is null || !Fight(m))) continue;
             var engaged = m is not null && FightingBoss(o, m);
@@ -5630,7 +5703,7 @@ public sealed partial class UtilityBrain : IBrain
                 Say(o, "go-" + _camp, _camp == baron ? "Baron, on se regroupe !" : "Je vais au Dragon, venez",
                     _camp == baron ? "Baron, group up!" : "Going Dragon, come", 90.0);
         }
-        if (unsafeTrip || (!inPit && o.Time - _campSince > TripLimit))
+        if (!Called(_camp) && (unsafeTrip || (!inPit && o.Time - _campSince > TripLimit)))
         {
             _retryUntil[_camp] = o.Time + PitRetry;
             _camp = 0;
@@ -5708,7 +5781,7 @@ public sealed partial class UtilityBrain : IBrain
             // of us" and left): a boss already below 70% that its side is fighting is finished unless an enemy hero contests it (above) or
             // its own health drops under 30%.
             var halfway = FightingBoss(o, boss) && boss.Health < 0.7 * boss.MaxHealth && hp >= 0.3;
-            if (!halfway && !CanFinish(o, boss, baron))
+            if (!halfway && !Mustered(o, boss) && !CanFinish(o, boss, baron))
             {
                 // Finish the approach while teammates converge; never wait at attack reach.
                 if (!inPit && Distance(me.Position, boss.Position) > me.AttackRange + me.Radius + boss.Radius) return true;

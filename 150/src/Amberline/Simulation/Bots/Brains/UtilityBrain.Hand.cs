@@ -170,7 +170,7 @@ public sealed partial class UtilityBrain
             _clicked = _final = _direct = false;
         }
         _history.Add((o.Time, o.Enemies.Select(Snapshot).ToList()));
-        if (_history.Count > 8) _history.RemoveAt(0);
+        if (_history.Count > (Tuning.Slower > 0.0 ? 12 : 8)) _history.RemoveAt(0);
         var seen = o.Enemies;
         o.Enemies = Perceived(o);
         _wanted.Clear();
@@ -248,6 +248,14 @@ public sealed partial class UtilityBrain
         // the hand's idle gaps (up to 3 s) left it standing in the open between two clicks, every few hundred units of a jungle path.
         if (_intent is { Kind: BrainActionKind.Move } on && me.Path.Count == 0 && !me.Immobile && Distance(me.Position, on.Point) > 200.0)
             _nextClick = Math.Min(_nextClick, Math.Max(o.Time, _lastClick + StandingGap));
+        // The hand was still on its way to an enemy that left its sight or fell: clicked now, it would strike what it cannot see, and at the very moment that
+        // one came back.
+        if (!Tuning.Gen1 && _intent is { Kind: BrainActionKind.Attack } gone && !Listed(o, gone.Target) &&
+            !_wanted.Exists(w => w.Kind == BrainActionKind.Attack && w.Target == gone.Target))
+        {
+            _intent = null;
+            _clicked = false;
+        }
         if (cast)
             // The hand that just pressed a key does not click on the same instant (a move now would end the cast).
             _nextClick = Math.Max(_nextClick, o.Time + (2 + (int)(Next() % 3)) * HandTick);
@@ -267,6 +275,7 @@ public sealed partial class UtilityBrain
         _reaction = (5 + (int)(Next() % 4)) * HandTick;
         _commit = (7 + (int)(Next() % 6)) * HandTick;
         _scatter = 15.0 + 30.0 * Uniform();
+        if (Tuning.Rework && Tuning.Slower > 0.0) _reaction += Tuning.Slower * Uniform();
     }
 
     private static UnitView Snapshot(UnitView unit)
@@ -296,6 +305,12 @@ public sealed partial class UtilityBrain
             view.Targetable = now.Targetable;
             perceived.Add(view);
         }
+        if (Tuning.Rework)
+        {
+            foreach (var view in perceived) view.SeenAt = old.Time;
+            Glance(o, perceived);
+            LearnFoes(o, perceived);
+        }
         return perceived;
     }
 
@@ -322,6 +337,9 @@ public sealed partial class UtilityBrain
         double na = Math.Sqrt(ax * ax + az * az), nb = Math.Sqrt(bx * bx + bz * bz);
         return na > 150.0 && nb > 150.0 && ax * bx + az * bz < -0.5 * na * nb;
     }
+
+    private static bool Listed(Observation o, uint id) =>
+        o.Enemies.Exists(u => u.Id == id) || o.Minions.Exists(u => u.Id == id) || o.Monsters.Exists(u => u.Id == id) || o.Structures.Exists(u => u.Id == id);
 
     /// <summary>One click toward what it wants: after a gap of its hand, as far ahead as a player clicks.</summary>
     private void Click(Observation o, List<BrainAction> acts)

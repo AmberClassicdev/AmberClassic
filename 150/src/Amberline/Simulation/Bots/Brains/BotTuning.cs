@@ -66,6 +66,47 @@ public sealed record BotTuning
     /// time to enemy heroes, click intervals and lengths, commitment before turning back, a gap between two keys). False: acts go out at once.
     /// </summary>
     public bool Human { get; init; } = true;
+    /// <summary>
+    /// 1.0.0.150 (owner, 23 December 2026: "only the information a human player would really have"): a shot in the fog is not known, nor an enemy's
+    /// exact gold, nor where a walk of his ends (<c>BrainSeats.Observe</c>).
+    /// </summary>
+    public bool FairEyes { get; init; }
+    /// <summary>
+    /// 1.0.0.150 (owner, 23 December 2026: the bots' rework): styles (<see cref="BotStyle"/>), a person's attention (UtilityBrain.Person.cs) and one
+    /// team aim at a time, held (TeamMind.Aim.cs). Off in every built-in profile: it plays no better than the bots before it. For a tuning file.
+    /// </summary>
+    public bool Rework { get; init; }
+    /// <summary>With <see cref="Rework"/>, a bot's style: empty, one drawn each match; one of <see cref="BotStyle.All"/> by name; "none". And how far it leans (0 to 2).</summary>
+    public string Style { get; init; } = "";
+    public double StyleStrength { get; init; } = 1.0;
+    /// <summary>Seconds between two looks at the minimap, and at most what a new call from the team takes to be followed.</summary>
+    public double Glance { get; init; } = 1.0;
+    public double Hesitate { get; init; } = 0.6;
+    /// <summary>Seconds a bot's reaction takes beyond a quick player's 0.2 (drawn up to this much for each bot).</summary>
+    public double Slower { get; init; }
+    /// <summary>How much an opponent who has killed it, and its own last kills and deaths, change its judgement (0: not at all).</summary>
+    public double Adapt { get; init; } = 1.0;
+    /// <summary>
+    /// With <see cref="Rework"/>, the team holds the aim it has chosen (TeamMind.Aim.cs). Off, it weighs all of them again each second: with it the reworked bots won
+    /// 94 games of 252 against the bots before them, without it 79 of 170 (24 December 2026; the gap is not proven).
+    /// </summary>
+    public bool HoldsAim { get; init; }
+    /// <summary>
+    /// Seconds something else has to look better, second after second, before the team turns from its aim to it; 0: it does not turn while the aim can be had.
+    /// Held so, the reworked bots killed more, died less and still lost 81 games of 125 (24 December 2026): they stood at an outer turret, or went for Dragon,
+    /// while the other team, which weighed all of it again, took an inhibitor.
+    /// </summary>
+    [Tunable(1.0, 8.0)] public double AimPatience { get; init; } = 3.0;
+    /// <summary>The team leaves its aim when the fight there looks worse than this for a few seconds, in heroes' worth.</summary>
+    [Tunable(-1.2, 0.0)] public double AimGiveUp { get; init; } = -0.4;
+    /// <summary>
+    /// NOT RETAIL (owner, 24 December 2026): what was learned from the bots' own games about the team's decisions (<see cref="TeamAdvice"/>):
+    /// "gen-5", which the server carries, or a file; empty: none.
+    /// </summary>
+    public string Advice { get; init; } = "";
+    /// <summary>For games played to learn from, never for a match with people: the share of the team's decisions that a draw takes in place of its rules
+    /// (TeamMind.Choices.cs), so that what each is worth can be told from who was winning.</summary>
+    public double Lots { get; init; }
     /// <summary>NOT RETAIL (Amber Classic): the bots' team chat calls, "en" (default, owner 17 December 2026), "fr" or "off".</summary>
     public string Chat { get; init; } = "en";
     /// <summary>
@@ -115,8 +156,71 @@ public sealed record BotTuning
     /// about four turrets. With this the 16 games last 27.5 minutes instead of 32.2.
     /// </summary>
     public bool Widens { get; init; } = true;
+    /// <summary>
+    /// 1.0.0.150 (23 December 2026): on the Rift a team with Baron goes for structures it would otherwise leave (TeamMind.Emboldened). Off: it spent the buff on
+    /// the way from one siege it could not hold to the next.
+    /// </summary>
+    public bool Emboldens { get; init; }
+    /// <summary>
+    /// 1.0.0.150 (24 December 2026): plays as the bots of the 0.1.35 release and before, with <see cref="Emboldens"/>: their spells without the check of
+    /// 23 December, turrets that pierce no armor in their eyes. On for every level and map but the hard bots of Summoner's Rift
+    /// (<see cref="Before"/>), and what the later ones are measured against.
+    /// </summary>
+    public bool Gen1 { get; init; }
+    /// <summary>
+    /// 1.0.0.150 (24 December 2026): a crowd of minions, which the team's judgement of a fight counts like a turret (TeamMind.Swarm), pierces no armor, as
+    /// in the game; only turrets do. Off: it pierces the turrets' share. Being measured.
+    /// </summary>
+    public bool WholeSwarm { get; init; }
+    /// <summary>
+    /// 1.0.0.150 (24 December 2026): on the Rift after the lane phase a team that has set out for Dragon or Baron ends it (TeamMind.Boss): one look at an enemy,
+    /// one of its own who had to go or a turret about as good no longer turns it back. In 256 games 57 of 711 calls for Baron ended with him dead, half of
+    /// them with nobody there yet. Off: as before. Being measured.
+    /// </summary>
+    public bool Finishes { get; init; }
+    /// <summary>
+    /// 1.0.0.150 (24 December 2026): on the Rift after the lane phase no more go to Dragon than it takes (TeamMind.Party): the nearest who kill it in time and
+    /// hold it against those who may come; the others stay with their waves. Off: all who can be there go, four or five of them. Being measured.
+    /// </summary>
+    public bool SmallParty { get; init; }
+    /// <summary>
+    /// 1.0.0.150 (27 December 2026): on the Rift after the lane phase, with nothing to take or hold, the whole team goes out along the group's lane at once,
+    /// nobody kept for the side waves nor waited for, when its men up, and a share of one more for the time until the first of theirs is back (one for a minute),
+    /// come to this. In 1,198 games played to learn from, 58 of 100 fights won outright were won in a team's own third of the map, and 6 of 100 of those cost the enemy a structure
+    /// within a minute. 7: never. Being measured.
+    /// </summary>
+    [Tunable(1.0, 7.0)] public double SallyLead { get; init; } = 7.0;
+    /// <summary>
+    /// 1.0.0.150 (27 December 2026): the team's lines that stood in the code, as they were, for self-play to move together. With what was learned
+    /// (<see cref="Advice"/>): the odds short of the rules' at which it may still take an option, and how much its word weighs between two options.
+    /// </summary>
+    [Tunable(0.0, 1.0)] public double AdviceBolder { get; init; } = 0.4;
+    [Tunable(0.0, 25.0)] public double AdviceWeight { get; init; } = 10.0;
+    /// <summary>A siege: seconds of walk from which one is still sent to it, the part of a structure's worth its fight may be expected to lose by, the odds four
+    /// want without a wave, how long after ours one of theirs may come and still be of the same fight, and how long a plan stands that no longer looks good.</summary>
+    [Tunable(10.0, 45.0)] public double PressWalk { get; init; } = 20.0;
+    [Tunable(0.0, 1.0)] public double PressStake { get; init; } = 0.45;
+    [Tunable(0.0, 1.2)] public double PressOpen { get; init; } = 0.5;
+    [Tunable(0.0, 20.0)] public double PressSoon { get; init; } = 8.0;
+    [Tunable(2.0, 25.0)] public double PressGrace { get; init; } = 10.0;
+    /// <summary>A defence on the Rift: the odds from which those sent are enough.</summary>
+    [Tunable(-0.2, 0.8)] public double GuardOdds { get; init; } = 0.25;
+    /// <summary>The group on the Rift: how far along its lane it goes before it stands together, how far one of it goes for a side wave with none, one or more of theirs out of
+    /// sight (this much farther or less far than 0.75, 0.6 and 0.48), and what a wave may be expected to cost each of those who take it, in heroes' worth.</summary>
+    [Tunable(0.25, 0.7)] public double GroupApart { get; init; } = 0.45;
+    [Tunable(-0.2, 0.2)] public double SideDepth { get; init; }
+    [Tunable(0.0, 0.6)] public double WaveRisk { get; init; } = 0.22;
+    /// <summary>The gold with which it goes home to spend it, where nothing keeps it, and, the lane phase over, the health under which it goes home to heal.</summary>
+    [Tunable(600.0, 3000.0)] public double HomeGold { get; init; } = 1300.0;
+    [Tunable(0.2, 0.6)] public double HomeHealth { get; init; } = 0.4;
     /// <summary>1.0.0.150 (23 December 2026): the same for a team of three on the Twisted Treeline, where it has its own numbers (TeamMind.Treeline.cs).</summary>
     public bool TreelineWins { get; init; } = true;
+    /// <summary>
+    /// 1.0.0.150 (23 December 2026): there, a team keeps to the structure it has begun, as on the Rift (TeamMind's Grace and Soon). It gave up half its attacks
+    /// within six seconds, and more than eight in ten took nothing off the structure. Off in every built-in profile. With hard bots on the old map the same 32 games went from 47.0 minutes
+    /// to 39.3 on average, and it won 18 and lost 14 against the bots without it. On the new map the games were shorter too, but it won 10 and lost 21.
+    /// </summary>
+    public bool TreelineHolds { get; init; }
     /// <summary>
     /// 1.0.0.150 (22 December 2026): the team's lines on a fight (<see cref="Brains.TeamMind"/>), in heroes' worth it expects to win by. It goes
     /// in at <see cref="TeamEngage"/> and stays in down to <see cref="TeamKeep"/>; it leaves at <see cref="TeamLeave"/> and keeps leaving up to
@@ -199,10 +303,24 @@ public sealed record BotTuning
     /// <summary>What a built-in profile changes in one mode ("hard@aram"), on top of the profile.</summary>
     private static readonly Dictionary<string, Func<BotTuning, BotTuning>> ModeChanges = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["hard@treeline"] = Bolder,
-        ["hard@oldtreeline"] = Bolder,
-        ["hard@dominion"] = Firmer,
+        ["hard@rift"] = Learned,
+        ["hard@treeline"] = t => Before(Bolder(t)),
+        ["hard@oldtreeline"] = t => Before(Bolder(t)),
+        ["hard@dominion"] = t => Before(Firmer(t)),
     };
+
+    /// <summary>
+    /// 1.0.0.150 (owner, 27 December 2026): the hard bots of Summoner's Rift are the fifth generation: a person's eyes and reaction, and what was learned
+    /// from the bots' own games about the team's decisions. Of 218 games against the hard bots before them they won 146, lost 43 and had not ended 29
+    /// at 45 minutes.
+    /// </summary>
+    private static BotTuning Learned(BotTuning tuning) =>
+        tuning with { FairEyes = true, DodgeReaction = Math.Max(0.2, tuning.DodgeReaction), Advice = tuning.Advice.Length > 0 ? tuning.Advice : "gen-5" };
+
+    /// <summary>
+    /// The other levels and the other maps, where the new bots were not measured, play as the bots before them.
+    /// </summary>
+    private static BotTuning Before(BotTuning tuning) => tuning with { Gen1 = true, Emboldens = true };
 
     /// <summary>
     /// 1.0.0.150 (23 December 2026): three a side on the Twisted Treeline. One of its bots died 0.08 times a minute, a player in Riot's games there 0.12 to
@@ -253,6 +371,7 @@ public sealed record BotTuning
             {
                 var tuning = this[name];
                 if (ModeChanges.TryGetValue($"{tuning.Name}@{mode}", out var change)) tuning = change(tuning);
+                else if (tuning.Name is "easy" or "normal" or "hard") tuning = Before(tuning);
                 return _modes.TryGetValue($"{tuning.Name}@{mode}", out var own) ? Merge(tuning, own, $"{tuning.Name}@{mode}") : tuning;
             }
         }

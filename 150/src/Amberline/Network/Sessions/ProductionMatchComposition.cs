@@ -1063,6 +1063,7 @@ internal static class ProductionMatchComposition
                     var providers = VisibilityRules.BuildTeamProviders(world, team, delivery.Balls, holder.TeamSightAdditions);
                     return sightNow.Of(team, providers, point => holder.ItemVision.RevealsStealthAt(team, point));
                 },
+                SeesPoint = (team, point) => VisibilityRules.ProvidersReveal(environment, TeamVision(team), point),
                 // NOT SUNDIAL (Amber Classic, owner, 18 December 2026): what past games taught the bots about their attacks.
                 Memory = new Amberline.Simulation.Bots.Brains.BotMemory(Amberline.Simulation.Bots.Brains.BotMemory.Find(logFolder)),
                 Height = point => navigation.HeightAt(point),
@@ -1097,6 +1098,8 @@ internal static class ProductionMatchComposition
             chat.Heard = brainSeats.Hear;
             session.MapPinged = brainSeats.Pinged;
             var botSeats = session.Participants.Where(seat => seat.IsBot).ToList();
+            // The bots' styles are drawn anew each match (their player ids are the same every time); a seeded match draws the same ones again.
+            var matchDraw = rng is SeededRandomSource ? 0x5EEDu : unchecked((uint)Random.Shared.Next());
             foreach (var team in botSeats.GroupBy(seat => seat.Team))
             {
                 var members = team.ToList();
@@ -1124,7 +1127,8 @@ internal static class ProductionMatchComposition
                 for (var k = 0; k < members.Count; k++)
                 {
                     Amberline.Simulation.Bots.Brains.IBrain brain = brainKind == "utility"
-                        ? new Amberline.Simulation.Bots.Brains.UtilityBrain(unchecked((uint)members[k].PlayerId), tuning[members[k].BotProfile, Amberline.Simulation.Bots.Brains.BotTuning.ModeOf(mapId, aram)])
+                        ? new Amberline.Simulation.Bots.Brains.UtilityBrain(unchecked((uint)members[k].PlayerId), tuning[members[k].BotProfile, Amberline.Simulation.Bots.Brains.BotTuning.ModeOf(mapId, aram)],
+                            unchecked((uint)members[k].PlayerId * 2654435761u ^ matchDraw), Amberline.Simulation.Bots.Brains.BrainBuilds.ClassOf(members[k].ChampionName))
                         : new Amberline.Simulation.Bots.Brains.MinimalBrain();
                     // The jungler keeps the mid lane's route for its walks home and for its lane play after twenty minutes.
                     // The Twisted Treeline has no mid lane: its jungler keeps the top lane's route (0).
