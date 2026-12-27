@@ -370,7 +370,12 @@ def learning():
         return []
     r, folder = state['round'], at('boucle', f'round-{state["round"]:03d}', 'games')
     lines = [f'Meilleurs robots : {state["name"]}. Tour {r} : {len(os.listdir(folder)) if os.path.isdir(folder) else 0} parties jouées pour apprendre.']
-    for h in state['history'][-5:]:
+    score = lambda c: f'{c["won"]} gagnées, {c["lost"]} perdues, {c["open"]} sans vainqueur' if c else 'en cours'
+    for t in state.get('trials', [])[-5:]:
+        said = {'won': f'gagné, devenu {t["gen"]}', 'lost': 'écarté'}.get(t['state'], 'en duel')
+        lines.append(f'  Essai {t["number"]} : {said}. Contre {t["against"]} : {score(t["duel"])}.')
+    tried = {t['round'] for t in state.get('trials', [])}
+    for h in [h for h in state['history'] if h['round'] not in tried][-5:]:
         lines.append(f'  Tour {h["round"]} : {h["games"]} parties, ' + (f'{h["name"]} gardée.' if h['kept'] else 'pas de nouvelle génération.'))
     return lines
 

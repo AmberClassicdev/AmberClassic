@@ -51,17 +51,32 @@ public sealed class Generations
             foreach (var build in g["constructions"]?.AsArray() ?? new JsonArray()) _builds[build!.GetValue<string>()] = number;
         }
         foreach (var (profile, words) in file["essais"]?.AsObject() ?? new JsonObject()) _trials[profile] = words!.GetValue<string>();
-        // One that the learning of this machine has found since: its settings, and what was learned.
-        if (PartiesRobots.Package.At(work) && Learning.Read(work) is { } learned && Regex.Match(learned.Best, @"^Gen (\d+)$") is { Success: true } m && int.Parse(m.Groups[1].Value) is var last
-            && All.All(g => g.Number != last) && File.Exists(learned.Advice))
+        if (!PartiesRobots.Package.At(work)) return;
+        // Those that the learning of this machine has found since, each with all its settings and what was learned.
+        var folder = Path.Combine(work, "boucle");
+        foreach (var kept in Directory.Exists(folder) ? Directory.GetFiles(folder, "gen-*-profile.json") : [])
         {
-            var plain = Path.Combine(work, "boucle", "bots-choisis.json");
-            var changes = File.Exists(plain) ? JsonNode.Parse(File.ReadAllText(plain))!.AsObject() : new JsonObject { ["base"] = "hard", ["FairEyes"] = true, ["DodgeReaction"] = 0.2 };
-            // Its own settings, from the learning that tries them all at once, lie over those of the start.
-            foreach (var (name, value) in learned.Settings) changes[name] = value?.DeepClone();
-            changes["Advice"] = learned.Advice;
-            All.Add(new Generation(last, learned.Best, "Apprise sur ce PC, à partir des parties jouées.", new JsonObject { [LevelNames[0]] = changes }));
+            var (number, advice) = (Regex.Match(Path.GetFileName(kept), @"^gen-(\d+)-profile\.json$") is { Success: true } m ? int.Parse(m.Groups[1].Value) : -1, "");
+            if (number < 0 || All.Any(g => g.Number == number)) continue;
+            advice = Path.Combine(folder, $"gen-{number}.json");
+            // Half written: it is there the next time.
+            try { Learned(number, JsonNode.Parse(File.ReadAllText(kept))!.AsObject(), advice); } catch (JsonException) { }
         }
+        // One found by the learning of before, which kept no such file: the settings of the start.
+        if (Learning.Read(work) is { } learned && Regex.Match(learned.Best, @"^Gen (\d+)$") is { Success: true } best && int.Parse(best.Groups[1].Value) is var last && All.All(g => g.Number != last))
+        {
+            var plain = Path.Combine(folder, "bots-choisis.json");
+            var changes = File.Exists(plain) ? JsonNode.Parse(File.ReadAllText(plain))!.AsObject() : new JsonObject { ["base"] = "hard", ["FairEyes"] = true, ["DodgeReaction"] = 0.2 };
+            foreach (var (name, value) in learned.Settings) changes[name] = value?.DeepClone();
+            Learned(last, changes, learned.Advice);
+        }
+    }
+
+    private void Learned(int number, JsonObject changes, string advice)
+    {
+        if (!File.Exists(advice)) return;
+        changes["Advice"] = advice;
+        All.Add(new Generation(number, $"Gen {number}", "Apprise sur ce PC, à partir des parties jouées.", new JsonObject { [LevelNames[0]] = changes }));
     }
 
     /// <summary>The generation of a build of the loop's queue, by its folder's name.</summary>

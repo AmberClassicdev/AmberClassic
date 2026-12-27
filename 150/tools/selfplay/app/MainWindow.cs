@@ -754,15 +754,24 @@ public sealed class MainWindow : Window
         if (learned is null) return;
         var now = running && Loop.Program(_set.Work) == "apprentissage";
         var before = Loop.Queue(_set.Work).Any(q => !q.Done);
-        Fill(_learn, $"{now}|{before}|{running}|{learned.Best}|{learned.Round}|{learned.Games}|{learned.Past.Count}", () =>
+        Fill(_learn, $"{now}|{before}|{running}|{learned.Best}|{learned.Round}|{learned.Games}|{learned.Past.Count}|{learned.Aim}|{string.Join(";", learned.Trials)}", () =>
         {
             var parts = new List<Control>
             {
                 Ui.Text($"Tour {learned.Round}, {(now ? "en cours" : before ? "après les séries prévues" : "en pause")}", Brushes.White, 15, true),
-                Ui.Text($"Meilleurs robots pour l'instant : {learned.Best}." + (learned.Games > 0 ? $" {learned.Games} parties jouées pour apprendre dans ce tour." : "")),
+                Ui.Text($"Meilleurs robots pour l'instant : {learned.Best}."),
             };
-            parts.AddRange(learned.Past.Reverse().Take(5).Select(r => (Control)Ui.Text($"Tour {r.Number} : {r.Games} parties, {(r.Kept ? $"{r.Name} gardée" : "pas de nouvelle génération")}.", Ui.Soft, 13)));
-            parts.Add(Ui.Text("À chaque tour, les robots jouent, apprennent de leurs parties, puis affrontent les meilleurs. Ils ne deviennent une nouvelle génération que s'ils gagnent.", Ui.Soft, 13));
+            var trial = learned.Trials.LastOrDefault(t => t.Playing);
+            if (trial is { State: "duel" }) parts.Add(Ui.Text($"Essai {trial.Number}, candidat à la {trial.For}, contre {trial.Against} : {trial.Duel}."));
+            else if (trial is not null) parts.Add(Ui.Text($"Essai {trial.Number}, candidat à la {trial.For} : duel gagné contre {trial.Against} ({trial.Duel}). Dernier contrôle contre les robots de départ : {trial.Control}."));
+            else if (learned.Aim > 0) parts.Add(Ui.Text($"Prochain essai : {Math.Min(learned.Games, learned.Aim)} parties jouées sur {learned.Aim}."));
+            else if (learned.Games > 0) parts.Add(Ui.Text($"{learned.Games} parties jouées pour apprendre dans ce tour."));
+            var past = learned.Trials.Where(t => !t.Playing).Select(t => (t.Round, Words: $"Essai {t.Number} : {(t.State == "won" ? $"gagné, devenu {t.Generation}" : "écarté")}. Contre {t.Against} : {t.Duel}."
+                    + (t.State != "won" && t.Control is not null ? $" Battu par les robots de départ : {t.Control}." : "")))
+                // The rounds from before there were trials.
+                .Concat(learned.Past.Where(r => learned.Trials.All(t => t.Round != r.Number)).Select(r => (Round: r.Number, Words: $"Tour {r.Number} : {r.Games} parties, {(r.Kept ? $"{r.Name} gardée" : "pas de nouvelle génération")}.")));
+            parts.AddRange(past.OrderByDescending(p => p.Round).Take(6).Select(p => (Control)Ui.Text(p.Words, Ui.Soft, 13)));
+            parts.Add(Ui.Text($"Toutes les {(learned.Aim > 0 ? learned.Aim : 150)} parties, une version d'essai affronte les meilleurs robots. Elle ne devient une nouvelle génération que si elle gagne ce duel, puis tient contre les robots de départ.", Ui.Soft, 13));
             return parts;
         });
     }

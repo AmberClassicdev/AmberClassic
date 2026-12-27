@@ -40,8 +40,35 @@ public static class Package
 
 public sealed record Round(int Number, int Games, bool Kept, string Name);
 
+/// <summary>Games won, lost and not over.</summary>
+public sealed record Count(int Won, int Lost, int Open)
+{
+    public override string ToString() => $"{Won} gagnées, {Lost} perdues, {Open} sans vainqueur";
+}
+
+/// <summary>A trial version of the learning (state.json, "trials"): it becomes a generation only if it wins its duel, then holds against the bots of the start.</summary>
+public sealed record Trial(int Number, int Round, string Against, string For, string State, Count? Duel, Count? Control, string? Generation)
+{
+    public bool Playing => State is "duel" or "control";
+
+    public static Trial Read(JsonNode t, string folder)
+    {
+        var (round, state) = (t["round"]!.GetValue<int>(), t["state"]!.GetValue<string>());
+        static Count? Told(JsonNode? c) => c is null ? null : new Count(c["won"]!.GetValue<int>(), c["lost"]!.GetValue<int>(), c["open"]!.GetValue<int>());
+        // While it is played, off its journal: a line a game.
+        Count Live(string name)
+        {
+            var games = new Journal(Path.Combine(folder, $"round-{round:000}", name + ".jsonl")).Read().Where(g => !g.Crashed).ToList();
+            return new Count(games.Count(g => g.AWon == true), games.Count(g => g.AWon == false), games.Count(g => g.AWon is null));
+        }
+        return new Trial(t["number"]!.GetValue<int>(), round, t["against"]!.GetValue<string>(), t["for"]!.GetValue<string>(), state,
+            Told(t["duel"]) ?? (state == "duel" ? Live("duel") : null), Told(t["control"]) ?? (state == "control" ? Live("control") : null), t["gen"]?.GetValue<string>());
+    }
+}
+
 /// <summary>Where the learning stands (judge/cycle.py's state.json and its games).</summary>
-public sealed record Learning(string Best, string Advice, JsonObject Settings, int Round, int Games, IReadOnlyList<Round> Past)
+/// <param name="Aim">Games before the next trial version; 0: the state does not tell.</param>
+public sealed record Learning(string Best, string Advice, JsonObject Settings, int Round, int Games, int Aim, IReadOnlyList<Trial> Trials, IReadOnlyList<Round> Past)
 {
     public int Total => Games + Past.Sum(r => r.Games);
 
@@ -54,7 +81,8 @@ public sealed record Learning(string Best, string Advice, JsonObject Settings, i
             var round = state["round"]!.GetValue<int>();
             var games = Path.Combine(folder, $"round-{round:000}", "games");
             return new Learning(state["name"]!.GetValue<string>(), Path.Combine(folder, Path.GetFileName(state["best"]!.GetValue<string>())), state["profile"]?.AsObject() ?? new JsonObject(), round,
-                Directory.Exists(games) ? Directory.EnumerateFiles(games, "*.json.gz").Count() : 0,
+                Directory.Exists(games) ? Directory.EnumerateFiles(games, "*.json.gz").Count() : 0, state["aim"]?.GetValue<int>() ?? 0,
+                (state["trials"]?.AsArray() ?? new JsonArray()).Select(t => Trial.Read(t!, folder)).ToList(),
                 state["history"]!.AsArray().Select(h => new Round(h!["round"]!.GetValue<int>(), h["games"]!.GetValue<int>(), h["kept"]!.GetValue<bool>(), h["name"]!.GetValue<string>())).ToList());
         }
         // Written again while it is read, or not there: nothing is shown this time.

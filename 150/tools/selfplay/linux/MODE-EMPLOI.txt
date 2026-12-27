@@ -32,7 +32,7 @@ Ce qui est joué en fond, dans l'ordre
 1. 256 parties : la Gen 5 contre la Gen 1 (les robots en ligne).
 2. 128 parties : les robots avec la correction Dragon et Baron contre les mêmes sans.
 3. 128 parties : le candidat à la Gen 6 (version prudente de la Gen 5) contre la Gen 5.
-4. L'apprentissage, à partir de la Gen 5, tour après tour et sans fin.
+4. L'apprentissage, à partir de la Gen 5, sans fin. Toutes les 150 parties, une version d'essai affronte les meilleurs robots (400 parties au plus). Si elle gagne, puis tient contre les robots de départ, elle devient la génération suivante. L'accueil montre l'essai en cours et les essais finis.
 
 Supprimer
 Arrête les parties, ferme le logiciel, puis supprime les dossiers « parties-robots » et .local/share/parties-robots-jeu, et le fichier .local/share/applications/parties-robots.desktop.
