@@ -252,9 +252,8 @@ internal sealed class TowerMenus
 
     private void Describe(Menu menu, Tower tower)
     {
-        var aim = tower.Aim switch { TowerAim.Last => "le dernier", TowerAim.Strongest => "le plus résistant", TowerAim.Nearest => "le plus proche", _ => "le premier" };
         _game.ShowLine(LineKey + menu.Player.Index, string.Create(CultureInfo.GetCultureInfo("fr-FR"),
-            $"{tower.Title}{(tower.Fusion is null ? " " + string.Join("-", tower.Build.Levels) : "")} | {tower.Damage:0}{(tower.Twin is { } twin ? $" et {twin.Damage:0}" : "")} dégâts | {tower.Speed(_game.Now):0.0#}/s | vise {aim} | {tower.Kills} tués | vente {tower.SellPrice}"), only: menu.Player);
+            $"{tower.Title}{(tower.Fusion is null ? " " + string.Join("-", tower.Build.Levels) : "")} | {tower.Damage:0}{(tower.Twin is { } twin ? $" et {twin.Damage:0}" : "")} dégâts | {tower.Speed(_game.Now):0.0#}/s | vise {TowerTipText.Aim(tower.Aim)} | {tower.Kills} tués | vente {tower.SellPrice}"), only: menu.Player);
     }
 
     private void Show(Menu menu)

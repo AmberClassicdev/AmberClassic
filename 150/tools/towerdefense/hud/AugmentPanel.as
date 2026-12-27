@@ -3,6 +3,9 @@
    // cards), "show", "close". A click sends "!td pick <slot>".
    // The bar at the top: "bar|wave|lives|next|seconds|button" (seconds -1: no countdown), "bar" alone takes it away. It counts down by
    // itself, and its button sends "!wave".
+   // The tip beside the mouse: "tip|title|right", "tiptext|text" (several, one after the other; "^" starts a new line), "tipshow"; "tip"
+   // alone takes it away. After "tipon" the movie sends where the mouse is, "!td at <x> <y> <aspect>" in thousandths of the screen, when it comes to
+   // rest and, while a tip is shown, as it moves; "!td at" alone when it is on nothing of the map. The server finds the tower.
    static var tdRoot;
    static var tdCards = [];
    static var tdTitle = "";
@@ -11,6 +14,14 @@
    static var tdBar;
    static var tdBarEnd = -1;
    static var tdBarNext = "";
+   static var tdTip;
+   static var tdTipNew = null;
+   static var tdTipOn = false;
+   static var tdMouseX = -1;
+   static var tdMouseY = -1;
+   static var tdMouseMoved = 0;
+   static var tdMouseSent = "";
+   static var tdMouseSentAt = 0;
    static var tdTiers = [10465470,13150830,12025824];
    static function tdInit()
    {
@@ -20,8 +31,144 @@
       {
          Riot.Hud.Main.tdPlace();
          Riot.Hud.Main.tdBarTick();
+         Riot.Hud.Main.tdMouseTick();
       };
       Riot.Hud.Main.tdBarMake();
+      Riot.Hud.Main.tdTip = _root.createEmptyMovieClip("tdTip",_root.getNextHighestDepth());
+      Riot.Hud.Main.tdTip._visible = false;
+   }
+   // The mouse is on the map: not on the cards, the bar at the top, the panels at the bottom or the minimap.
+   static function tdOnMap(r, x, y)
+   {
+      if(Riot.Hud.Main.tdOpen || x < r.x || y < r.y || x > r.x + r.width)
+      {
+         return false;
+      }
+      var up = r.y + r.height - y;
+      if(up < r.height * 0.13 || (up < r.height * 0.3 && r.x + r.width - x < r.height * 0.3))
+      {
+         return false;
+      }
+      return !(Riot.Hud.Main.tdBar._visible && y < r.y + 54 && Math.abs(x - r.x - r.width / 2) < 210);
+   }
+   static function tdMouseTick()
+   {
+      var now = getTimer();
+      var r = Stage.visibleRect;
+      var x = _root._xmouse;
+      var y = _root._ymouse;
+      if(Math.abs(x - Riot.Hud.Main.tdMouseX) + Math.abs(y - Riot.Hud.Main.tdMouseY) > 1)
+      {
+         Riot.Hud.Main.tdMouseX = x;
+         Riot.Hud.Main.tdMouseY = y;
+         Riot.Hud.Main.tdMouseMoved = now;
+      }
+      var on = Riot.Hud.Main.tdOnMap(r,x,y);
+      if(Riot.Hud.Main.tdTip._visible)
+      {
+         if(on)
+         {
+            Riot.Hud.Main.tdTipPlace(r,x,y);
+         }
+         else
+         {
+            Riot.Hud.Main.tdTip._visible = false;
+         }
+      }
+      // A line sent while the player types could disturb the chat.
+      if(!Riot.Hud.Main.tdTipOn || Riot.Hud.Main.hud.chatBox.txInputChat.visible)
+      {
+         return undefined;
+      }
+      var line = "!td at";
+      if(on)
+      {
+         if(now - (Riot.Hud.Main.tdTip._visible ? Riot.Hud.Main.tdMouseSentAt : Riot.Hud.Main.tdMouseMoved) < 120)
+         {
+            return undefined;
+         }
+         line += " " + Math.round((x - r.x) * 1000 / r.width) + " " + Math.round((y - r.y) * 1000 / r.height) + " " + Math.round(r.width * 1000 / r.height);
+      }
+      if(line == Riot.Hud.Main.tdMouseSent)
+      {
+         return undefined;
+      }
+      Riot.Hud.Main.tdMouseSent = line;
+      Riot.Hud.Main.tdMouseSentAt = now;
+      fscommand("Press_SendAll",line);
+   }
+   // Below and to the right of the mouse, on the other side where the screen ends, and above the panels at the bottom, which cover it.
+   static function tdTipPlace(r, x, y)
+   {
+      var tip = Riot.Hud.Main.tdTip;
+      // The client's own texts grow with the screen; this one was drawn for 800 lines.
+      var scale = Math.max(1,r.height / 800);
+      var wide = tip.wide * scale;
+      var high = tip.high * scale;
+      tip._xscale = tip._yscale = scale * 100;
+      var left = x + 18;
+      if(left + wide > r.x + r.width - 4)
+      {
+         left = x - 10 - wide;
+      }
+      var top = y + 18;
+      if(top + high > r.y + r.height * 0.83)
+      {
+         top = Math.max(r.y + 4,r.y + r.height * 0.83 - high);
+      }
+      tip._x = Math.round(left);
+      tip._y = Math.round(top);
+   }
+   static function tdTipHeard(part)
+   {
+      var tip = Riot.Hud.Main.tdTip;
+      var made = Riot.Hud.Main.tdTipNew;
+      if(part[0] == "tipon")
+      {
+         Riot.Hud.Main.tdTipOn = true;
+      }
+      else if(part[0] == "tip")
+      {
+         if(part.length < 3)
+         {
+            Riot.Hud.Main.tdTipNew = null;
+            tip._visible = false;
+         }
+         else
+         {
+            Riot.Hud.Main.tdTipNew = {title:part[1],right:part[2],text:""};
+         }
+      }
+      else if(made == null)
+      {
+         return undefined;
+      }
+      else if(part[0] == "tiptext")
+      {
+         made.text += part[1];
+      }
+      else if(part[0] == "tipshow")
+      {
+         for(var old in tip)
+         {
+            if(tip[old] instanceof TextField)
+            {
+               tip[old].removeTextField();
+            }
+         }
+         tip.clear();
+         tip.wide = 290;
+         Riot.Hud.Main.tdText(tip,made.title,10,7,190,24,15,13150830,"left");
+         Riot.Hud.Main.tdText(tip,made.right,200,10,80,20,12,14211288,"right");
+         var body = Riot.Hud.Main.tdText(tip,made.text.split("^").join("\n"),10,32,270,500,12,14211288,"left");
+         tip.high = body.textHeight + 46;
+         body._height = body.textHeight + 6;
+         Riot.Hud.Main.tdBox(tip,0,0,tip.wide,tip.high,460551,92,6968125,1);
+         Riot.Hud.Main.tdTipNew = null;
+         var r = Stage.visibleRect;
+         tip._visible = Riot.Hud.Main.tdOnMap(r,_root._xmouse,_root._ymouse);
+         Riot.Hud.Main.tdTipPlace(r,_root._xmouse,_root._ymouse);
+      }
    }
    static function tdBarMake()
    {
@@ -143,6 +290,10 @@
       if(part[0] == "bar")
       {
          Riot.Hud.Main.tdBarHeard(part);
+      }
+      else if(part[0].substring(0,3) == "tip")
+      {
+         Riot.Hud.Main.tdTipHeard(part);
       }
       else if(part[0] == "open")
       {

@@ -91,4 +91,47 @@ public static class TdTowerChecks
         using var file = new MemoryStream(Encoding.UTF8.GetBytes("{\"fusions\":[[\"Ashe\",\"Annie\",\"X\",{\"nothing\":1}]]}"));
         TestAssert.Throws<InvalidDataException>(() => TowerCatalog.ReadFusions(file, TowerCatalog.All));
     }
+
+    /// <summary>The camera and the places of the towers as the real client showed them, 1280 by 800.</summary>
+    [Check("td.towers.the-mouse-finds-the-body-under-it")]
+    public static void MouseFindsBody()
+    {
+        var packet = new byte[34];
+        packet[0] = 0x30;
+        float[] camera = [2710f, 1492.27f, 6103.45f, 0f, -0.829f, 0.5592f];
+        for (var index = 0; index < 6; index++) BitConverter.GetBytes(camera[index]).CopyTo(packet, 5 + 4 * index);
+        var view = TowerView.Read(packet)!.Value;
+        double Miss(double x, double y, double footX, double footZ, double height) =>
+            view.Miss(x / 1280.0, y / 800.0, 1.6, new Amberline.Core.Position2(footX, footZ), 50.0, height);
+        TestAssert.True(Miss(275, 558, 2050, 6750, 130) < 65 && Miss(255, 530, 2050, 6750, 130) < 65, "Ashe, feet and body");
+        TestAssert.True(Miss(362, 200, 2050, 7600, 130) < 65, "Tristana");
+        TestAssert.True(Miss(890, 235, 3300, 7600, 260) < 105 && Miss(915, 115, 3300, 7600, 260) < 105, "the turret, foot and top");
+        TestAssert.True(Miss(330, 560, 2050, 6750, 130) > 65 && Miss(420, 240, 2050, 7600, 130) > 65 && Miss(800, 200, 3300, 7600, 260) > 105, "the ground beside them");
+        TestAssert.True(TowerView.Read(packet.AsSpan(0, 33)) is null, "a short packet");
+        BitConverter.GetBytes(0.829f).CopyTo(packet, 21);
+        TestAssert.True(TowerView.Read(packet) is null, "a camera that looks up");
+    }
+
+    [Check("td.towers.a-tip-fits-the-chat-lines-that-carry-it")]
+    public static void TipFits()
+    {
+        string[] texts = [.. TowerCatalog.All.SelectMany(kind => kind.Branches.SelectMany(branch => branch.Levels.Select(level => level.Name).Append(branch.Name))
+            .Append(kind.Title).Append(kind.Text).Append(kind.Ultimate.Name)), .. TowerCatalog.Fusions.Select(fusion => fusion.Name)];
+        TestAssert.True(texts.All(text => text.IndexOfAny(['|', '^']) < 0), "no text holds a separator");
+        foreach (var fusion in TowerCatalog.Fusions)
+        {
+            string[] body = [fusion.First.Text, "", fusion.Second.Text, .. fusion.First.Branches.Select(branch => branch.Name)];
+            var lines = Amberline.Simulation.Maps.TowerDefense.CardPanel.Tip(fusion.Name, "Joueur 5", body).ToArray();
+            TestAssert.True(lines.All(line => Encoding.UTF8.GetByteCount(line) <= 128), fusion.Name);
+            TestAssert.Equal(string.Join('^', body), string.Concat(lines[1..^1].Select(line => line["[TDA]tiptext|".Length..])), fusion.Name);
+        }
+    }
+
+    [Check("td.towers.the-movie-says-where-the-mouse-is")]
+    public static void MouseLines()
+    {
+        TestAssert.True(Amberline.Simulation.Maps.TowerDefense.CardPanel.Mouse("!td at 500 125 1600") == (0.5, 0.125, 1.6), "on the map");
+        foreach (var line in new[] { "!td at", "!td at 500 125", "!td at 1001 125 1600", "!td at -5 125 1600", "!td at a b c", "!td pick 1" })
+            TestAssert.True(Amberline.Simulation.Maps.TowerDefense.CardPanel.Mouse(line) is null, line);
+    }
 }
