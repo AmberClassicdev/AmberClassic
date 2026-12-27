@@ -70,7 +70,7 @@ internal sealed class TowerShop
                     Send(buyer, CardPanel.ShopTower(index, "Spells/Icons2D/TDTowerBuild" + TowerCatalog.All[index].Id + ".dds", TowerCatalog.All[index].Cost));
                 break;
             case "about" when kind is not null:
-                foreach (var tip in CardPanel.Tip(kind.Title, $"{kind.Cost} or", TowerTipText.Offer(kind))) Send(buyer, tip);
+                foreach (var tip in CardPanel.Tip((uint)asked.Tower + 1, kind.Title, $"{kind.Cost} or", TowerTipText.Offer(kind))) Send(buyer, tip);
                 break;
             case "aim" when kind is not null && Ground(buyer, asked.Mouse) is { } at:
                 var (across, up, down) = Ring(buyer.View!.Value, at, kind.Mode == TowerMode.Global ? kind.Size : TowerRange(kind));

@@ -23,6 +23,8 @@ internal sealed class TowerMenus
     /// still cooling down): ranks and cooldowns go first, the spells this long after.
     /// </summary>
     private const double NamesDelay = 0.25;
+    /// <summary>The first time in a game the client is slower and the two still fall in one frame: grey buttons with empty tips.</summary>
+    private const double FirstNamesDelay = 1.0;
     /// <summary>The floating text over the champion: the client's plain message.</summary>
     private const byte MessageText = 9;
 
@@ -37,6 +39,7 @@ internal sealed class TowerMenus
         public double NextLine;
         /// <summary>When the opened menu's spells may go to the client; 0 once they are there.</summary>
         public double NamesAt;
+        public bool OpenedBefore;
         /// <summary>The slots the client shows cooling down.</summary>
         public bool[] Cooling = new bool[Buttons];
         /// <summary>The towers behind the two fusion buttons.</summary>
@@ -128,7 +131,8 @@ internal sealed class TowerMenus
                 _game.Engine.SendTo(hero, SpellPackets.SetCooldown(hero.NetId, slot, 0));
                 menu.Cooling[slot] = false;
             }
-            menu.NamesAt = _game.Now + NamesDelay;
+            menu.NamesAt = _game.Now + (menu.OpenedBefore ? NamesDelay : FirstNamesDelay);
+            menu.OpenedBefore = true;
         }
         Show(menu);
     }
@@ -216,7 +220,8 @@ internal sealed class TowerMenus
 
     private void Describe(Menu menu, Tower tower)
     {
-        _game.ShowLine(LineKey + menu.Player.Index, string.Create(CultureInfo.GetCultureInfo("fr-FR"),
+        // The client cuts the line at a comma: the numbers take a point.
+        _game.ShowLine(LineKey + menu.Player.Index, string.Create(CultureInfo.InvariantCulture,
             $"{tower.Title}{(tower.Fusion is null ? " " + string.Join("-", tower.Build.Levels) : "")} | {tower.Damage:0}{(tower.Twin is { } twin ? $" et {twin.Damage:0}" : "")} dégâts | {tower.Speed(_game.Now):0.0#}/s | vise {TowerTipText.Aim(tower.Aim)} | {tower.Kills} tués | vente {tower.SellPrice}"), only: menu.Player);
     }
 

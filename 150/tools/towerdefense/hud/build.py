@@ -17,6 +17,9 @@ with tempfile.TemporaryDirectory() as tmp:
     text[main] = text[main].rstrip()[:-1] + (here / "AugmentPanel.as").read_text("utf-8") + "}\n"
     head = "   static function Add_Message(value)\n   {\n"
     text[parser] = once(text[parser], head, head + "      if(Riot.Hud.Main.tdHeard(value))\n      {\n         return undefined;\n      }\n")
+    for call, typing in (("Open", "true"), ("Close", "false")):
+        head = "   static function Text_Entry_%s(value)\n   {\n" % call
+        text[parser] = once(text[parser], head, head + "      Riot.Hud.Main.tdTyping = %s;\n" % typing)
     for name, body in text.items():
         target = tmp / "mine/scripts" / name
         target.parent.mkdir(parents=True, exist_ok=True)
