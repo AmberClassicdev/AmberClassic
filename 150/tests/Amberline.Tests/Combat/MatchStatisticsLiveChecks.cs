@@ -159,11 +159,9 @@ public static partial class ChampionLiveRegressionChecks
 
         enemy.Inventory = [new InventorySlot(3096), null, null, null, null, null];
         // Batch 149 step 5: the income is the window buff the copy opens, not the inventory row (no shipped item
-        // record carries FlatGoldPer10Mod) — Items/3096.luaobj's OnBuffActivate adds PhilosophersStone and
-        // Spells/PhilosophersStone.luaobj's BuffOnUpdateStats is the whole income (BBIncStat IncFlatGoldPer10Mod,
-        // Delta 5). The copy binds on the next spell update (BbItemModule.SyncInventory), so the inventory set has
-        // to see one update before the window pays.
-        runtime.Tick(0.01);
+        // record carries FlatGoldPer10Mod): the PhilosophersStone buff's BuffOnUpdateStats is the whole income
+        // (BBIncStat IncFlatGoldPer10Mod, Delta 5). It opens two seconds after the purchase (Patches/3096.lua).
+        for (var step = 0; step < 30; step++) runtime.Tick(0.1);
         gold = enemy.Gold;
         combat.CombatTick(1.0, regenerate: false);
         TestAssert.Near(gold, enemy.Gold, 1e-9, "a GP10 item pays nothing before 90 seconds");

@@ -154,10 +154,7 @@ public static class HeroStatCalculator
                 : pair.Value;
 
         // IncPermanent*Mod of a BuildingBlocks script: the character's permanent flat/percent modifiers are the same
-        // accumulators the items feed, so they join the item totals before the percentage step. Items/3124.luaobj's
-        // OnBuffActivate / OnDeactivate pair (PercentAttackSpeedMod ±0.04, FlatMagicDamageMod ±7 per copy) reaches
-        // this as a PermanentMod now (batch 147); the hand-written per-copy loop that stood in for it is gone, or
-        // the purchase bonus would be counted twice.
+        // accumulators the items feed, so they join the item totals before the percentage step.
         foreach (var pair in input.PermanentMods)
             modifiers[pair.Key] = modifiers.TryGetValue(pair.Key, out var existing)
                 ? existing + pair.Value
