@@ -89,6 +89,34 @@ public static partial class ChampionLiveRegressionChecks
         }
     }
 
+    /// <summary>
+    /// Shurelya's Reverie writes ShurelyasSpell into its owner's extra slot once and casts it at every ally in 700. The slot was put back after the
+    /// first ally: the cast at the second one failed ("has no extra spell 8") or cast the champion's own ExtraSpell8, and the hook was lost.
+    /// </summary>
+    [Check("items-live-shurelya-hastes-every-ally")]
+    public static void ShurelyaHastesEveryAlly()
+    {
+        foreach (var champion in new[] { "Annie", "Graves" })
+        {
+            using var match = new Match(champion, Team.Order, ally: true, secondAlly: true);
+            var hero = match.Hero(0);
+            hero.Inventory = [new InventorySlot(3069), null, null, null, null, null];
+            match.Runtime.HeroStats.Refresh(hero);
+            var slot = Amberline.Simulation.Spells.SpellSystem.ExtraSpellSlotStart + 7;
+            var speeds = new[] { 0, 2, 3 }.Select(seat => match.Hero(seat).Speed).ToArray();
+            TestAssert.True(match.TryCast(0, 4, hero), $"{champion}: Shurelya's Reverie");
+            foreach (var seat in new[] { 0, 2, 3 })
+                TestAssert.Equal(1, match.Hero(seat).Buffs.Count(buff => buff.Name == "Haste"), $"{champion}: seat {seat} is hasted");
+            TestAssert.False(match.Hero(1).Buffs.Any(buff => buff.Name == "Haste"), $"{champion}: not the enemy");
+            for (var index = 0; index < 3; index++)
+                TestAssert.True(match.Hero(new[] { 0, 2, 3 }[index]).Speed > speeds[index] * 1.2, $"{champion}: ally {index} is faster");
+            TestAssert.True(hero.ItemCooldowns[0] > 55, $"{champion}: the item cools down");
+            TestAssert.False(hero.ActiveSpellNames.ElementAtOrDefault(slot) == "ShurelyasSpell", $"{champion}: the champion's extra slot is back");
+            match.Runtime.Tick(1 / 30.0);
+            TestAssert.Equal(3, new[] { 0, 2, 3 }.Count(seat => match.Hero(seat).Buffs.Any(buff => buff.Name == "Haste")));
+        }
+    }
+
     [Check("items-live-aoe-active-saturated-recipients")]
     public static void AoeItemActivesSkipOnlySaturatedRecipients()
     {

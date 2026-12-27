@@ -554,17 +554,17 @@ public static partial class P1NetworkChecks
             TestAssert.True(ReferenceEquals(previousHero, seat.Hero));
             TestAssert.Equal(worldCount, runtime.World.Entities.Count);
             TestAssert.False(runtime.Session.Disconnect(previousId), "old transport cannot detach its replacement");
-            validPeer.Send(1, new byte[] { 0xC6 }, LeagueEnetPacketFlags.Reliable);
-            otherPeer.Send(1, new byte[] { 0xC6 }, LeagueEnetPacketFlags.Reliable);
-            validPeer.Send(1, new byte[] { 0xC7, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
-            otherPeer.Send(1, new byte[] { 0xC7, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
+            validPeer.Send(1, new byte[] { 0xBA }, LeagueEnetPacketFlags.Reliable);
+            otherPeer.Send(1, new byte[] { 0xBA }, LeagueEnetPacketFlags.Reliable);
+            validPeer.Send(1, new byte[] { 0xBB, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
+            otherPeer.Send(1, new byte[] { 0xBB, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
             validReplacement.Flush(); otherClient.Flush();
             WaitNative(network, [otherClient, validReplacement],
                 () => runtime.Session.Participants.All(player => player.Loaded));
             WaitNative(network, [otherClient, validReplacement],
                 () => runtime.Session.Participants.All(player => player.Spawned));
-            validPeer.Send(1, new byte[] { 0xC7, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
-            otherPeer.Send(1, new byte[] { 0xC7, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
+            validPeer.Send(1, new byte[] { 0xBB, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
+            otherPeer.Send(1, new byte[] { 0xBB, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
             validReplacement.Flush(); otherClient.Flush();
             WaitNative(network, [otherClient, validReplacement], () => runtime.Session.Started);
             TestAssert.Equal(2, network.ConnectionIds.Count);
@@ -749,7 +749,7 @@ public static partial class P1NetworkChecks
         }
         else
         {
-            peerA.Send(1, new byte[] { 0x95, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
+            peerA.Send(1, new byte[] { 0x8C, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
             clientA.Flush();
             WaitNative(network, [clientA, clientB], () => orderParticipant.ConnectionId is null);
             TestAssert.Equal(1, network.ConnectionIds.Count);
@@ -778,14 +778,14 @@ public static partial class P1NetworkChecks
                 connectionId != orderConnection;
         }, reconnectEvents);
 
-        validReconnectPeer.Send(1, new byte[] { 0xC6 }, LeagueEnetPacketFlags.Reliable);
-        validReconnectPeer.Send(1, new byte[] { 0xC7, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
+        validReconnectPeer.Send(1, new byte[] { 0xBA }, LeagueEnetPacketFlags.Reliable);
+        validReconnectPeer.Send(1, new byte[] { 0xBB, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
         validClient.Flush();
         WaitNative(network, [clientB, validClient],
             () => orderParticipant.Loaded, reconnectEvents);
         WaitNative(network, [clientB, validClient],
             () => orderParticipant.Spawned, reconnectEvents);
-        validReconnectPeer.Send(1, new byte[] { 0xC7, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
+        validReconnectPeer.Send(1, new byte[] { 0xBB, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
         validClient.Flush();
         WaitNative(network, [clientB, validClient],
             () =>

@@ -114,7 +114,7 @@ public interface IBbResourceHost
 public interface IBbSpellHost
 {
     object? GetSlotSpellInfo(BbSlotSpellInfo function, object? owner, object? slot, double? spellbook, double? slotType);
-    void SetSlotSpellCooldownTime(object? owner, object? slot, double? spellbook, double? slotType, object? cooldown);
+    void SetSlotSpellCooldownTime(object? owner, object? slot, double? spellbook, double? slotType, object? cooldown, bool computed);
     void SetSpellCastRange(double? range);
     void SetCanCastWhileDisabled(bool canCast);
     object? GetCastInfo(BbCastInfo info, object? unit);

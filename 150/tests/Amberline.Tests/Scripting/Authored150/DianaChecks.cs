@@ -123,6 +123,20 @@ public static class Authored150DianaChecks
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 
+    /// <summary>The third orb puts the shield back: Riot's 1.0.0.150/151 server showed Diana_W_shield_refreshed in place of Diana_W_shield, and did
+    /// not send the first one again (322 casts of 323).</summary>
+    [Check("scripting.authored150-diana-pale-cascade-refreshed-shield-shows-its-own-effect-alone")]
+    public static void PaleCascadeRefreshedShield()
+    {
+        using var match = Arena();
+        match.Foe.Position = new Position2(7150, 7000);
+        TestAssert.True(match.Cast(1, match.Hero), "Pale Cascade casts");
+        match.Advance(3.5);
+        TestAssert.Equal(1, match.Log.Effects.Count(line => line.Contains("diana_w_shield_refreshed.troy", StringComparison.OrdinalIgnoreCase)), "the third orb refreshes the shield");
+        TestAssert.Equal(1, match.Log.Effects.Count(line => line.Contains("diana_w_shield.troy", StringComparison.OrdinalIgnoreCase)), "the first effect is sent once");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
     /// <summary>Riot's 1.0.0.150/151 replays (150/replays): no orb bursts sooner than 0.55 s after the cast (three 75-unit updates, as the shipped
     /// Fox-Fire orb counts), and the unit Diana attacks is reached within one turn of the orbs (212 of 235 casts). An orb reaches 165
     /// (DianaOrbs' CastRadiusSecondary 315 less the orbit's 150; not measured).</summary>

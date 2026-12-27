@@ -67,7 +67,8 @@ public static class BbScriptedCritChecks
         var hits = HitsOn(match, "Foe");
         TestAssert.Equal(1, hits.Count, "one hit, the basic attack");
         TestAssert.Near(53.6, hits[0].Raw, 0.05, "above fifteen percent the swing is the base attack damage");
-        TestAssert.Equal("4", string.Join(",", DamageResults(wire, match.Foe)), "an ordinary hit (0x68 result type 4)");
+        // 0x0C: an ordinary hit (4) dealt by an attack (0x08), as Riot's servers sent basic attacks.
+        TestAssert.Equal("12", string.Join(",", DamageResults(wire, match.Foe)), "an attack's ordinary hit (0x68 result type 12)");
     }
 
     /// <summary>

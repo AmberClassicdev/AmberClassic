@@ -113,9 +113,17 @@ public sealed partial class MatchGameplayHooks
     /// (<see cref="ModifyBasicAttackDamage(Entity, Entity, double, bool?, BasicAttackOutcome)"/>), so a pet's swing is handed to them here.
     /// False when the target is gone or no script drives the match.
     /// </summary>
+    /// <remarks>
+    /// The hooks read the swing before the class ratio (<c>dr_UnitToHero</c> 0.6), which <see cref="CombatRules"/> has already multiplied in, as for
+    /// Shaco's clone (RunBasicAttackHooks). Riot's 1.0.0.151 replays, hits credited to Yorick on champions: 141 of 360 are exactly 0.35 x his attack
+    /// damage (the ghoul's whole attack damage), none is 0.6 of that; with Katarina revived at level 18 (115 attack damage) the revenant's hits are
+    /// 0.75 x hers, none is 0.6 of that. Their hits on turrets are not in the replays: the ratio stays there, as for the clone.
+    /// </remarks>
     private bool ScriptPetHit(Entity pet, Entity target, double amount)
     {
         if (Sinks is null || !target.Alive) return false;
+        if (target.UnitType == UnitType.Hero && CombatRules.AttackRatio(pet, target, _data.LevelConstants.DamageRatios) is > 0.0 and var classRatio)
+            amount /= classRatio;
         Sinks.ModifyBasicAttackDamage(pet, target, amount, false, BasicAttackOutcome.Normal);
         return true;
     }
