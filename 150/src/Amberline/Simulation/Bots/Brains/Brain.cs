@@ -27,6 +27,9 @@ public sealed class UnitView
     /// <summary>What an allied brain seat is doing (<see cref="IBrain.Task"/>); for the trace only, empty for everyone else.</summary>
     public string Task = "";
     public uint Id;
+    /// <summary>1.0.0.150 (owner, 23 December 2026): when a bot saw this enemy so, and whether it has weighed what he did to it before (UtilityBrain.Person.cs).</summary>
+    public double SeenAt;
+    public bool Judged;
     public UnitKind Kind = UnitKind.Minion;
     public Team Team = Team.Order;
     public bool Visible = true;
@@ -183,6 +186,16 @@ public sealed class SpellView
     public SpellEffect Effect;
     /// <summary>Amber Classic: what the 1.0.0.132 scripts say the spell does (<see cref="SpellKnowledge"/>); empty where nothing was read.</summary>
     public SpellFacts Facts;
+
+    /// <summary>What another view read from the spell's record: everything but the slot, its rank, cost, cooldown and whether it is ready.</summary>
+    internal void TakeRecord(SpellView other)
+    {
+        (Name, Targeting, Flags, Range, DisplayRange, Radius) = (other.Name, other.Targeting, other.Flags, other.Range, other.DisplayRange, other.Radius);
+        (LineWidth, ConeAngle, ConeDistance, MissileSpeed) = (other.LineWidth, other.ConeAngle, other.ConeDistance, other.MissileSpeed);
+        (CastType, CastTime, Rank1Cooldown) = (other.CastType, other.CastTime, other.Rank1Cooldown);
+        (Amount, Coefficient, Amount2, RankDamage) = (other.Amount, other.Coefficient, other.Amount2, other.RankDamage);
+        (Effect, Facts) = (other.Effect, other.Facts);
+    }
 }
 
 public sealed class SummonerView
@@ -297,6 +310,10 @@ public readonly record struct BrainActionResult(BrainAction Action, bool Accepte
 
 public sealed class Observation
 {
+    /// <summary>1.0.0.150 (owner, 23 December 2026): for the referee alone (<see cref="FairPlay"/>), never for a brain: the unit behind an id, and the enemy
+    /// shots shown here from a place the team did not see.</summary>
+    internal Func<uint, Entity?> Source = _ => null;
+    internal int ShotsUnseen;
     /// <summary>Game seconds since the start.</summary>
     public double Time;
     /// <summary>Amber Classic (Crystal Scar): every capture point's guardian (any team), for Garrison.</summary>
@@ -338,6 +355,9 @@ public sealed class Observation
     public int EnemiesDead;
     /// <summary>The shop's prices and recipes, as its client knows them; null: no build purchases.</summary>
     public IBrainShop? Shop;
+
+    /// <summary>BotTuning.Gen1, for what is reckoned from the observation alone.</summary>
+    internal bool Gen1;
     /// <summary>The previous decision's acts.</summary>
     public List<BrainActionResult> Results = new();
     /// <summary>The jungle monsters its team sees, alive; <see cref="UnitView.Lane"/> holds the camp's number.</summary>

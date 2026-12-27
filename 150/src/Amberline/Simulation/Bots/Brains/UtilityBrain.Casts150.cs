@@ -110,6 +110,32 @@ public sealed partial class UtilityBrain
 
     /// <summary>DianaVortex.lua reaches 450 centre to centre (its area test adds only the square root of the target's radius). The robot asks for 400:
     /// it sees a champion a reaction late, and one walking covers some 50 in that time. A walking champion is also read this far ahead.</summary>
+    /// <summary>
+    /// Owner, 23 December 2026 (spell check of every robot): how far from the caster's centre these spells touch a unit's centre, read in
+    /// the server's script (the area's Range), else the data's cast radius. The general rule added the target's radius on top, or, for a
+    /// spell whose data names no enemy side, cast it at basic-attack range + 300.
+    /// </summary>
+    private static readonly Dictionary<string, double> SelfHitReach = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["AkaliShadowSwipe"] = 325, ["Pulverize"] = 375, ["Tantrum"] = 350, ["CurseoftheSadMummy"] = 600, ["StaticField"] = 600,
+        ["GalioIdolOfDurand"] = 550, ["KatarinaW"] = 400, ["KatarinaR"] = 550, ["NautilusSplashZone"] = 400, ["VolibearE"] = 425,
+        ["SkarnerVirulentSlash"] = 350, ["SoulShackles"] = 600, ["Landslide"] = 400, ["MockingShout"] = 800, ["Starcall"] = 610,
+        ["VladimirTidesofBlood"] = 620, ["VladimirSanguinePool"] = 350, ["SonaHymnofValor"] = 650, ["RivenMartyr"] = 300,
+        ["MonkeyKingSpinToWin"] = 315, ["GarenBladestorm"] = 325,
+    };
+
+    /// <summary>
+    /// Whether such a spell cast now touches what it is meant for: for a champion target, any visible enemy champion, both where it stands
+    /// and where its path has it a quarter second on; else the minion or monster itself.
+    /// </summary>
+    private static bool Reaches(Observation o, UnitView target, double reach)
+    {
+        var me = o.Self.Unit;
+        if (target.Kind != UnitKind.Hero) return Distance(target.Position, me.Position) <= reach;
+        return o.Enemies.Any(e => !e.Dead && e.Targetable && e.Kind == UnitKind.Hero && Distance(e.Position, me.Position) <= reach &&
+            Distance(Predict(e, MoonfallLead), me.Position) <= reach);
+    }
+
     private const double MoonfallReach = 400.0, MoonfallLead = 0.25;
 
     private static bool MoonfallCatches(Observation o)

@@ -588,7 +588,7 @@ public sealed partial class UtilityBrain
         // grow by a fifth, up to three times (TurretDamageManager).
         var bare = Minded(o) && !o.Minions.Any(m => m.Team == me.Team && !m.Dead && Distance(m.Position, turret.Position) < turret.AttackRange + 50.0);
         var seconds = turret.Health * (100.0 + Math.Max(bare ? 200.0 : 0.0, turret.Armor)) / 100.0 / dps;
-        var taken = seconds / 0.83 * turret.AttackDamage * 100.0 / (100.0 + Math.Max(0.0, me.Armor)) / Math.Max(1, attackers) * (Minded(o) ? 1.35 : 1.0);
+        var taken = seconds / 0.83 * TurretShot(turret, me.Armor) / Math.Max(1, attackers) * (Minded(o) ? 1.35 : 1.0);
         return taken <= 0.6 * me.Health;
     }
 
@@ -708,7 +708,7 @@ public sealed partial class UtilityBrain
         var guards = o.Enemies.Count(x => !x.Dead && x.Id != e.Id && Distance(x.Position, e.Position) < 1200.0);
         if (guards > divers - 1) return false;
         var seconds = Math.Max(0.0, gap) / Math.Max(100.0, me.MoveSpeed) + 1.5;
-        var taken = seconds / 0.83 * structure.AttackDamage * 100.0 / (100.0 + Math.Max(0.0, me.Armor)) / divers;
+        var taken = seconds / 0.83 * TurretShot(structure, me.Armor) / divers;
         return me.Health - taken >= 0.25 * me.MaxHealth;
     }
 

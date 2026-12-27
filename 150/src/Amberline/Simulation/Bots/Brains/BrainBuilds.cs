@@ -15,6 +15,9 @@ public interface IBrainShop
 
     /// <summary>The client's own recommended items for its champion and mode, final items it sells, cheapest first; empty for none.</summary>
     IReadOnlyList<int> Recommended { get; }
+
+    /// <summary>The builds of the bots online (BotTuning.Gen1): the 0.1.31 release's. What the shop would refuse is asked for by neither, as online since 25 December 2026.</summary>
+    bool Gen1 { get => false; set { } }
 }
 
 /// <summary>
@@ -95,12 +98,29 @@ public static class BrainBuilds
     /// The build: the client's recommended items for the champion when it ships them (the 1.0.0.132 shop's own), else the first
     /// six of its class's candidates the shop sells.
     /// </summary>
-    public static IReadOnlyList<int> Build(ChampionClass c, IBrainShop shop) =>
+    public static IReadOnlyList<int> Build(ChampionClass c, IBrainShop shop, string? champion = null)
+    {
+        // An assassin's short list is not filled with a front liner's item (Talon's ended with a Spirit Visage).
+        var assassin = !shop.Gen1 && champion is not null && Assassins.Contains(champion);
+        // The places a short list leaves are filled with the list's own kind of damage, not the class's: Evelynn's list is attack
+        // damage and was completed with Rabadon's Deathcap, Shaco's Twisted Treeline list is ability power and got a Black Cleaver.
+        int ability = shop.Recommended.Count(AbilityItems.Contains), attack = shop.Recommended.Count(AttackItems.Contains);
+        if (shop.Gen1) { }
+        else if (c == ChampionClass.Mage && attack >= 2 && ability == 0) c = ChampionClass.Fighter;
+        else if (c == ChampionClass.Fighter && ability >= 3 && attack == 0) c = ChampionClass.Mage;
+        return
         // A short recommendation (the Crystal Scar's lists name four or five finished items) is filled up from its class's candidates.
         // One pair of boots: a class candidate's boots only when the list names none (Akali's Mercury's Treads and the mage list's
         // Sorcerer's Shoes took two of the six places, one of them dropped later, a bag of five).
-        Cap(shop.Recommended.Concat(Candidates(c).Where(item => shop.Cost(item) is not null &&
+        Cap(shop.Recommended.Concat(Candidates(c).Where(item => shop.Cost(item) is not null && !(assassin && FrontLinerItems.Contains(item)) &&
             !(IsBoots(item, shop) && shop.Recommended.Any(named => IsBoots(named, shop))))).Distinct(), shop);
+    }
+
+    // The finished items (and Doran's and Prospector's starters) that say which damage a list is for.
+    private static readonly HashSet<int> AbilityItems = [3089, 3157, 3135, 3116, 3003, 3001, 3100, 3146, 3027, 3128, 3136, 3165, 3090, 3188,
+        1056, 1063];
+    private static readonly HashSet<int> AttackItems = [3071, 3072, 3031, 3142, 3134, 3181, 3156, 3004, 3035, 3044, 3022, 3078, 3026, 3046,
+        3104, 3122, 3154, 1055, 1062];
 
     /// <summary>
     /// A starting item: a Doran's item, or a basic item (no recipe, not boots) of 500 gold or less, such as the Regrowth Pendant, the
@@ -116,13 +136,17 @@ public static class BrainBuilds
     public static List<int> Cap(IEnumerable<int> items, IBrainShop shop)
     {
         var list = new List<int>();
-        var finished = 0;
+        // An item another one of the list is built from takes no place of its own: it goes into that item (a Heart of Gold into a
+        // Randuin's Omen left five items and the gold unspent).
+        int Finished()
+        {
+            var parts = shop.Gen1 ? [] : list.SelectMany(item => AllComponents(item, shop)).ToHashSet();
+            return list.Count(item => !IsStarter(item, shop) && !parts.Contains(item));
+        }
         foreach (var item in items.Distinct())
         {
-            var starter = IsStarter(item, shop);
-            if (!starter && finished >= 6) continue;
-            if (!starter) finished++;
             list.Add(item);
+            if (!IsStarter(item, shop) && Finished() > 6) list.RemoveAt(list.Count - 1);
         }
         return list;
     }
@@ -154,6 +178,19 @@ public static class BrainBuilds
         ["Galio"] = [3028, 3111, 3105, 3001, 3102, 3157],
         ["Blitzcrank"] = [3132, 3096, 3111, 3105, 3069, 3110],
         ["Nasus"] = [1054, 3078, 3111, 3110, 3069, 3109, 3026],
+        // Owner, 23 December 2026 (the clear cases, from Riot's replays): the client's list is the attack damage Evelynn of before her
+        // rework. Her four players of 1.0.0.151 bought Sorcerer's Shoes, then Lich Bane, Deathfire Grasp or Rabadon's Deathcap; the
+        // Abyssal Scepter is in the client's own Twisted Treeline list for her, the Void Staff fills the sixth place.
+        ["Evelynn"] = [3020, 3100, 3128, 3089, 3001, 3135],
+    };
+
+    /// <summary>
+    /// Owner, 23 December 2026 (the clear cases): the boots Riot's players bought on Summoner's Rift where the client's list names others
+    /// (replays 1.0.0.144 to 1.0.0.151): Ashe 9 games of 10, Ezreal 14 of 15, Miss Fortune 7 of 7, Vayne 7 of 7, Diana 8 of 9, Olaf 5 of 5.
+    /// </summary>
+    public static readonly Dictionary<string, int> RiotBoots = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Ashe"] = 3006, ["Ezreal"] = 3006, ["MissFortune"] = 3006, ["Vayne"] = 3006, ["Diana"] = 3020, ["Olaf"] = 3047,
     };
 
     private const int VoidStaff = 3135, LastWhisper = 3035, ExecutionersCalling = 3123, QuicksilverSash = 3140;
@@ -162,6 +199,18 @@ public static class BrainBuilds
     private static readonly HashSet<string> LightHealers = new(StringComparer.OrdinalIgnoreCase)
         { "Irelia", "Olaf", "Yorick", "Alistar", "Taric", "Sona", "Nidalee", "FiddleSticks", "Fiddlesticks", "Nunu", "Sion", "Kayle", "Janna" };
     private static readonly HashSet<string> Suppressors = new(StringComparer.OrdinalIgnoreCase) { "Malzahar", "Warwick", "Skarner", "Urgot" };
+
+    /// <summary>
+    /// The fighters whose players bought no front liner's item in the Summoner's Rift replays (1.0.0.144 to 1.0.0.151): Kha'Zix 0 games
+    /// of 5, Shaco 0 of 4, Tryndamere 0 of 1. Talon and Master Yi are here by their role (one Talon game, with a Thornmail; no Master
+    /// Yi game).
+    /// </summary>
+    private static readonly HashSet<string> Assassins = new(StringComparer.OrdinalIgnoreCase)
+        { "Khazix", "Shaco", "Talon", "MasterYi", "Tryndamere" };
+    private const int MawOfMalmortius = 3156;
+    private static readonly HashSet<int> FrontLinerItems = [3065, 3143, 3102, 3083];
+    /// <summary>The most items the enemy team adds to a build.</summary>
+    private const int Answers = 2;
 
     /// <summary>Boots of Speed or an upgrade of them.</summary>
     public static bool IsBoots(int item, IBrainShop shop) => item == BootsOfSpeed || shop.Components(item).Contains(BootsOfSpeed);
@@ -178,8 +227,13 @@ public static class BrainBuilds
     /// Enemies are counted by class: mages and supports magic, the rest physical; "mostly" is two thirds.
     /// </summary>
     public static IReadOnlyList<int> Adapt(IReadOnlyList<int> build, ChampionClass c, IReadOnlyList<string> enemies, int deaths, IBrainShop shop,
-        IReadOnlyList<int>? owned = null)
+        IReadOnlyList<int>? owned = null, string? champion = null)
     {
+        // Owner, 23 December 2026 ("they must adapt, not ruin their build"): the champion's own items first, the answer to the enemy
+        // after them and limited. An assassin is classed Fighter but takes no front liner's item: its answer is its boots, and after
+        // four deaths Guardian Angel against physical damage or the Maw of Malmortius against magic.
+        var assassin = !shop.Gen1 && c == ChampionClass.Fighter && champion is not null && Assassins.Contains(champion);
+        var added = 0;
         var list = build.ToList();
         bool Sold(int item) => shop.Cost(item) is not null;
         // Owner, 17 December 2026: a component of the first core item, then the boots, then the rest of that item. Its boots follow
@@ -201,7 +255,8 @@ public static class BrainBuilds
         var mostlyMagic = enemies.Count > 0 && magic * 3 >= enemies.Count * 2;
         void Put(int item, int index)
         {
-            if (!Sold(item) || list.Contains(item)) return;
+            if (added >= Answers && !shop.Gen1 || !Sold(item) || list.Contains(item)) return;
+            added++;
             list.Insert(Math.Clamp(index, 0, list.Count), item);
         }
         int After(Func<int, bool> what) { var i = list.FindIndex(item => what(item)); return i < 0 ? list.Count : i + 1; }
@@ -210,11 +265,24 @@ public static class BrainBuilds
             var boots = list.FindIndex(item => IsBoots(item, shop));
             var wanted = mostlyPhysical ? NinjaTabi : MercurysTreads;
             if (boots >= 0 && Sold(wanted) && !list.Contains(wanted)) list[boots] = wanted;
+            if (assassin)
+            {
+                if (deaths >= 4)
+                {
+                    var answer = mostlyPhysical ? GuardianAngel : MawOfMalmortius;
+                    // Its own list may name the item late (Kha'Zix's Maw): it moves up, it is not an added item.
+                    if (list.Remove(answer)) added--;
+                    Put(answer, After(item => !IsBoots(item, shop) && !Starters.Contains(item)) + 1);
+                }
+            }
+            else
+            {
             var resist = mostlyPhysical
                 ? (c == ChampionClass.Fighter && !Sold(RanduinsOmen) ? Thornmail : Sold(RanduinsOmen) ? RanduinsOmen : SunfireCape)
                 : (c == ChampionClass.Fighter && Sold(SpiritVisage) ? SpiritVisage : BansheesVeil);
             var at = c == ChampionClass.Fighter && deaths < 3 ? After(item => IsBoots(item, shop)) : After(item => !IsBoots(item, shop) && !Starters.Contains(item));
             Put(resist, at);
+            }
         }
         else if (c is ChampionClass.Mage or ChampionClass.Marksman && deaths >= 4)
         {
@@ -304,6 +372,8 @@ public sealed class CatalogShop(Data.ItemCatalog catalog, Core.Entity hero, Data
 {
     private static readonly Dictionary<string, IReadOnlyList<int>> Cache = new(StringComparer.OrdinalIgnoreCase);
 
+    public bool Gen1 { get; set; }
+
     public IReadOnlyList<int> Recommended
     {
         get
@@ -311,13 +381,18 @@ public sealed class CatalogShop(Data.ItemCatalog catalog, Core.Entity hero, Data
             if (paths is null) return [];
             // 1.0.0.150: the new Twisted Treeline has its own lists (RecItemsCLASSICMap10), none of them the Summoner's Rift list.
             var suffix = mode == "CLASSIC" && mapId == Core.GameMaps.TwistedTreeline2012 ? "Map10" : "";
-            var key = $"{hero.ChampionName}/{mode}{suffix}";
+            var key = $"{hero.ChampionName}/{mode}{suffix}{(Gen1 ? "/gen1" : "")}";
             lock (Cache)
             {
                 if (!Cache.TryGetValue(key, out var list))
-                    Cache[key] = list = mode == "CLASSIC" && suffix.Length == 0 && BrainBuilds.Season2.TryGetValue(hero.ChampionName, out var season2)
+                {
+                    Cache[key] = list = mode == "CLASSIC" && suffix.Length == 0 && BrainBuilds.Season2.TryGetValue(hero.ChampionName, out var season2) && !(Gen1 && hero.ChampionName == "Evelynn")
                         ? season2.Where(item => catalog.Get(item) is { InStore: true } data && data.HasShippedStoreFlag).ToList()
                         : RecommendedItems.Read(paths, catalog, hero.ChampionName, mode + suffix);
+                    if (!Gen1 && mode == "CLASSIC" && suffix.Length == 0 && BrainBuilds.RiotBoots.TryGetValue(hero.ChampionName, out var riotBoots) &&
+                        list.Any(item => BrainBuilds.IsBoots(item, this)))
+                        Cache[key] = list = list.Select(item => BrainBuilds.IsBoots(item, this) ? riotBoots : item).ToList();
+                }
                 // The client's lists name items their map does not sell (Riven's Wriggle's Lantern in ARAM).
                 return rules is null ? list : list.Where(rules.AllowsPurchase).ToList();
             }

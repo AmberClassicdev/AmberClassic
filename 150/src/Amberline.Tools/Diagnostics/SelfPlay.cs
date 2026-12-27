@@ -58,6 +58,9 @@ public sealed record SelfPlayGame(bool AIsOrder, string Outcome, bool? AWon, dou
 {
     public bool Crashed => Outcome == "crash";
 
+    /// <summary>How both sides played (<see cref="SelfPlayLook"/>); null when the match left no report.</summary>
+    public SelfPlayLook? Look { get; init; }
+
     /// <summary>
     /// A's result: a win is worth 0.75 to 1 by how far ahead it ended, a game the cap cut short at most half a point for the side ahead in
     /// gold and structures. A side that leads and never ends is so always behind one that ends.
@@ -104,10 +107,12 @@ public sealed record SelfPlayGame(bool AIsOrder, string Outcome, bool? AWon, dou
 public sealed class SelfPlay
 {
     private const string Usage =
-        "usage: match duel --mode <mode> --a <profile> --b <profile> [--pairs N (exactly N; default: until it is clear, at most 60)] [--edge 0.2]\n" +
+        "usage: match simulate [--mode rift] [--a hard] [--b hard] [--pairs 8] (bots against bots: who wins, how long, how varied, how well together, and that nobody cheats)\n" +
+        "       match duel --mode <mode> --a <profile> --b <profile> [--pairs N (exactly N; default: until it is clear, at most --most 60)] [--edge 0.2]\n" +
         "       match tune --mode <mode> [--base hard] [--settings TeamEngage,TeamKeep,...] [--explore 24] [--confirm 60] [--edge 0.2] [--reach 0.2]\n" +
         "                  [--rounds 12] [--control 40 (pairs)] [--write <bots-tuning.json>]\n" +
-        "       both: [--bot-tuning <file with the profiles>] [--journal <file.jsonl>] [--jobs <games at once, default: cores>] [--minutes <cap>] [--series 1]\n" +
+        "       both: [--bot-tuning <file with the profiles>] [--journal <file.jsonl>] [--jobs <games at once, default: cores>] [--minutes <cap>] [--series 1] [--keep <folder: every game in numbers, to learn from>]\n" +
+        "             [--fork-at 600 --fork N] (the same games up to that second, then other rolls: how much was settled by then)\n" +
         "modes: rift, treeline, oldtreeline, aram, dominion";
 
     private readonly SelfPlayMode _mode;
@@ -158,17 +163,22 @@ public sealed class SelfPlay
         var profiles = new JsonObject { ["profiles"] = new JsonObject { ["a"] = Plain(a, "a"), ["b"] = Plain(b, "b") } }.ToJsonString();
         var (order, chaos) = aIsOrder ? ("a", "b") : ("b", "a");
         // The teams' settings name the game, not which version is called A: a game two searches share is played once.
-        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('|', _build, _mode.Name, _minutes.ToString(CultureInfo.InvariantCulture), draw.Seed,
-            string.Join(',', draw.Roster), Plain(aIsOrder ? a : b, "").ToJsonString(), Plain(aIsOrder ? b : a, "").ToJsonString()))))[..24];
+        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('|', _build, "spells", _mode.Name, _minutes.ToString(CultureInfo.InvariantCulture), draw.Seed,
+            string.Join(',', draw.Roster), Plain(aIsOrder ? a : b, "").ToJsonString(), Plain(aIsOrder ? b : a, "").ToJsonString()) +
+            (Fork > 0 ? $"|fork {Fork} at {ForkAt.ToString(CultureInfo.InvariantCulture)}" : ""))))[..24];
         if (_known.TryGetValue(key, out var known)) return known.AIsOrder == aIsOrder ? known : Turned(known);
         var folder = Directory.CreateTempSubdirectory("selfplay-").FullName;
         try
         {
             File.WriteAllText(Path.Combine(folder, "tuning.json"), profiles);
-            var start = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-            foreach (var word in new[] { typeof(SelfPlay).Assembly.Location, "match", "--seed", $"{draw.Seed}", "--minutes", _minutes.ToString(CultureInfo.InvariantCulture),
+            // The tool runs under dotnet, or as a program of its own (published with its runtime, on a machine that has none).
+            var host = Environment.ProcessPath is { } path && !Path.GetFileNameWithoutExtension(path).Equals("dotnet", StringComparison.OrdinalIgnoreCase) ? path : null;
+            var start = new ProcessStartInfo(host ?? Environment.ProcessPath ?? "dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+            if (host is null) start.ArgumentList.Add(typeof(SelfPlay).Assembly.Location);
+            foreach (var word in new[] { "match", "--platform-spells", "--seed", $"{draw.Seed}", "--minutes", _minutes.ToString(CultureInfo.InvariantCulture),
                 "--map-id", $"{_mode.Map}", "--brain", "utility", "--order-profile", order, "--chaos-profile", chaos, "--bot-tuning", Path.Combine(folder, "tuning.json"),
                 "--out", folder }) start.ArgumentList.Add(word);
+            if (Fork > 0) foreach (var word in new[] { "--fork-at", ForkAt.ToString(CultureInfo.InvariantCulture), "--fork", $"{Fork}" }) start.ArgumentList.Add(word);
             if (_mode.GameMode is { } gameMode) { start.ArgumentList.Add("--game-mode"); start.ArgumentList.Add(gameMode); }
             start.ArgumentList.Add("--roster");
             foreach (var name in draw.Roster) start.ArgumentList.Add(name);
@@ -187,6 +197,8 @@ public sealed class SelfPlay
             var file = Path.Combine(folder, "match-result.json");
             var game = !limit.IsCancellationRequested && File.Exists(file) ? SelfPlayGame.Read(file, aIsOrder)
                 : new SelfPlayGame(aIsOrder, "crash", null, 0, 0, 0, 0, 0, 0, 0);
+            if (!game.Crashed) game = game with { Look = SelfPlayLook.Read(Path.Combine(folder, "bots-report.json"), aIsOrder) };
+            if (!game.Crashed && Keep is not null) KeepGame(Path.Combine(folder, "bots-report.json"), key, draw, game, a.Name, b.Name);
             if (!game.Crashed) CheckSeats(Path.Combine(folder, "bots-report.json"), order, chaos);
             if (game.Crashed)
             {
@@ -205,6 +217,32 @@ public sealed class SelfPlay
             return game;
         }
         finally { try { Directory.Delete(folder, true); } catch (IOException) { } }
+    }
+
+    /// <summary>The folder where every game is kept for learning (<c>--keep</c>): one small compressed file a game; null keeps none.</summary>
+    private string? Keep { get; init; }
+
+    /// <summary>Every game of the run as it would have gone with other rolls from that second on (<see cref="HeadlessMatchOptions.Fork"/>); 0: as it is.</summary>
+    private int Fork { get; init; }
+    private double ForkAt { get; init; }
+
+    private static readonly JsonSerializerOptions Bare = new() { WriteIndented = false };
+
+    private void KeepGame(string report, string key, SelfPlayDraw draw, SelfPlayGame game, string a, string b)
+    {
+        var root = JsonNode.Parse(File.ReadAllText(report))!;
+        if (root["Trace"] is not { } trace) return;
+        Directory.CreateDirectory(Keep!);
+        var kept = new JsonObject
+        {
+            ["format"] = trace["Format"]?.DeepClone(), ["build"] = _build, ["mode"] = _mode.Name, ["seed"] = draw.Seed, ["roster"] = string.Join(' ', draw.Roster), ["minutes"] = game.Minutes,
+            ["winner"] = game.AWon is null ? null : game.AWon == game.AIsOrder ? "Order" : "Chaos", ["aIsOrder"] = game.AIsOrder, ["a"] = a, ["b"] = b,
+            ["fork"] = Fork, ["forkAt"] = Fork > 0 ? ForkAt : null,
+            ["plans"] = root["Plans"]?.DeepClone(), ["trace"] = trace.DeepClone(),
+            ["choices"] = root["Choices"]?.DeepClone(),
+        };
+        using var file = new System.IO.Compression.GZipStream(File.Create(Path.Combine(Keep!, key + ".json.gz")), System.IO.Compression.CompressionLevel.Optimal);
+        file.Write(Encoding.UTF8.GetBytes(kept.ToJsonString(Bare)));
     }
 
     /// <summary>What the match's own log says of its crash; the end of its error output when it died before writing one.</summary>
@@ -226,7 +264,8 @@ public sealed class SelfPlay
 
     private static JsonObject Plain(BotTuning t, string name) => JsonSerializer.SerializeToNode(t with { Name = name })!.AsObject();
 
-    private static SelfPlayGame Turned(SelfPlayGame g) => new(!g.AIsOrder, g.Outcome, g.AWon is { } won ? !won : null, g.Minutes, g.KillsB, g.KillsA, g.StructuresB, g.StructuresA, g.GoldB, g.GoldA);
+    private static SelfPlayGame Turned(SelfPlayGame g) => new(!g.AIsOrder, g.Outcome, g.AWon is { } won ? !won : null, g.Minutes, g.KillsB, g.KillsA, g.StructuresB, g.StructuresA, g.GoldB, g.GoldA)
+        { Look = g.Look is { } look ? look with { A = look.B, B = look.A } : null };
 
     // ---- Pairs ----
 
@@ -239,6 +278,8 @@ public sealed class SelfPlay
         using var stop = new CancellationTokenSource();
         using var seats = new SemaphoreSlim(_jobs);
         var waiting = new Queue<Task<(SelfPlayGame, SelfPlayGame)>>();
+        // The games asked for that are not over yet, played or waiting for a seat.
+        var open = new List<Task>();
         async Task<SelfPlayGame> Seat(SelfPlayDraw draw, BotTuning a, BotTuning b, bool aIsOrder)
         {
             await seats.WaitAsync(stop.Token);
@@ -248,7 +289,11 @@ public sealed class SelfPlay
         async Task<(SelfPlayGame, SelfPlayGame)> Pair(SelfPlayDraw draw, BotTuning a, BotTuning b)
         {
             var first = Seat(draw, a, b, true);
+            open.Add(first);
+            // Settings against themselves: the sides changed, it is the same game, second by second.
+            if (Plain(a, "").ToJsonString() == Plain(b, "").ToJsonString()) return (await first, Turned(await first));
             var second = Seat(draw, a, b, false);
+            open.Add(second);
             return (await first, await second);
         }
         using var next = meetings.GetEnumerator();
@@ -256,11 +301,15 @@ public sealed class SelfPlay
         {
             for (var (index, more) = (from, true); ;)
             {
-                // A pair more than the seats need: nobody waits while the oldest pair ends.
-                while (more && waiting.Count < _jobs / 2 + 1 && (more = next.MoveNext()))
+                // Counted by the games still open, not by the pairs: a pair of equal settings is one game, and a pair that is over while an
+                // older one still plays keeps no seat busy. Two games more than the seats, so that no seat waits for the next draw.
+                open.RemoveAll(game => game.IsCompleted);
+                while (more && open.Count < _jobs + 2 && (more = next.MoveNext()))
                     waiting.Enqueue(Pair(SelfPlayDraw.Of(set, _series, index++, _mode.Side), next.Current.A, next.Current.B));
                 if (waiting.Count == 0) yield break;
-                yield return waiting.Dequeue().GetAwaiter().GetResult();
+                // The oldest pair is told as soon as it is over; until then every game that ends makes room for another.
+                if (!waiting.Peek().IsCompleted) Task.WaitAny(more ? [waiting.Peek(), .. open] : [waiting.Peek()]);
+                if (waiting.Peek().IsCompleted) yield return waiting.Dequeue().GetAwaiter().GetResult();
             }
         }
         finally
@@ -318,6 +367,7 @@ public sealed class SelfPlay
         Say(string.Create(CultureInfo.InvariantCulture, $"{scores.Count} pairs: A won {decided.Count(g => g.AWon == true)}, lost {decided.Count(g => g.AWon == false)}, not over at {_minutes:0} min {games.Count - decided.Count}; ") +
             (decided.Count > 0 ? string.Create(CultureInfo.InvariantCulture, $"{decided.Average(g => g.Minutes):0.0} min on average when over; ") : "") + $"kills {games.Sum(g => g.KillsA)}-{games.Sum(g => g.KillsB)}; mean score {F(SelfPlayStatistics.Mean(scores))}" +
             (edge is null ? $" (95 %: {F(low)} to {F(high)})" : "") + (_crashes > 0 ? $"; {_crashes} games crashed, their pairs left out" : ""));
+        foreach (var line in SelfPlayLook.Tell(games)) Say(line);
         return edge is not null ? verdict : low > 0.0 ? Verdict.Better : high < 0.0 ? Verdict.NotBetter : Verdict.Open;
     }
 
@@ -330,19 +380,20 @@ public sealed class SelfPlay
                 given[args[i].StartsWith("--", StringComparison.Ordinal) && i + 1 < args.Length ? args[i][2..] : throw new ArgumentException($"'{args[i]}' has no value")] = args[i + 1];
             string? Text(string name) => given.Remove(name, out var v) ? v : null;
             double Number(string name, double otherwise) => Text(name) is { } v ? double.Parse(v, CultureInfo.InvariantCulture) : otherwise;
-            var mode = SelfPlayMode.Of(Text("mode") ?? throw new ArgumentException("--mode is missing"));
+            var mode = SelfPlayMode.Of(Text("mode") ?? (args[0] == "simulate" ? "rift" : throw new ArgumentException("--mode is missing")));
             var tuning = BotTuning.Load(Text("bot-tuning"));
             if (tuning.Error is { } error) throw new ArgumentException(error);
             BotTuning Profile(string name) => tuning.Names.Contains(name, StringComparer.OrdinalIgnoreCase) ? tuning[name, mode.Name] : throw new ArgumentException($"no profile '{name}'");
-            var play = new SelfPlay(mode, Number("minutes", mode.Minutes), (int)Number("series", 1), Math.Max(1, (int)Number("jobs", Environment.ProcessorCount)), Text("journal"));
+            var play = new SelfPlay(mode, Number("minutes", mode.Minutes), (int)Number("series", 1), Math.Max(1, (int)Number("jobs", Environment.ProcessorCount)), Text("journal")) { Fork = (int)Number("fork", 0), ForkAt = Number("fork-at", 600), Keep = Text("keep") };
             void Done() { if (given.Count > 0) throw new ArgumentException($"unknown option --{given.Keys.First()}"); }
-            if (args[0] == "duel")
+            if (args[0] is "duel" or "simulate")
             {
-                var (a, b) = (Profile(Text("a") ?? "hard"), Profile(Text("b") ?? throw new ArgumentException("--b is missing")));
-                var (pairs, edge) = (Text("pairs") is { } fixedPairs ? int.Parse(fixedPairs, CultureInfo.InvariantCulture) : (int?)null, Number("edge", 0.2));
+                var (a, b) = (Profile(Text("a") ?? "hard"), Profile(Text("b") ?? (args[0] == "simulate" ? "hard" : throw new ArgumentException("--b is missing"))));
+                var (pairs, edge) = (Text("pairs") is { } fixedPairs ? int.Parse(fixedPairs, CultureInfo.InvariantCulture) : args[0] == "simulate" ? 8 : (int?)null, Number("edge", 0.2));
+                var most = Math.Max(1, (int)Number("most", 60));
                 Done();
                 Say($"{mode.Name}, build {play._build}: A = {a.Name}, B = {b.Name}, unlike in {Unlike(a, b)}");
-                var verdict = play.Series("duel", a, b, pairs ?? 60, pairs is null ? edge : null);
+                var verdict = play.Series("duel", a, b, pairs ?? most, pairs is null ? edge : null);
                 Say(verdict switch { Verdict.Better => "A is better", Verdict.NotBetter => "A is worse", _ => "no clear difference" });
                 return 0;
             }

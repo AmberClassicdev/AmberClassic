@@ -580,9 +580,14 @@ public sealed class BrainSeats
     /// <summary>NOT SUNDIAL (Amber Classic): every brain seat's diagnostics now, for the operator's game-by-game review.</summary>
     public BrainReport Report(bool final) => new(Map, Math.Round(_combat.CurrentTime, 1), final, TuningSource,
         _seats.Values.Select(seat => seat.Stats.Row(seat.Participant, seat.LaneId, seat.Jungler,
-            seat.Brain is UtilityBrain u ? u.Tuning.Name : seat.Brain.GetType().Name) with { Learned = LearnedOf(seat) }).ToList(),
+            seat.Brain is UtilityBrain u ? u.Tuning.Name : seat.Brain.GetType().Name) with { Learned = LearnedOf(seat), Style = (seat.Brain as UtilityBrain)?.Style?.Name }).ToList(),
         People.Where(person => person.Hero is not null).Select(person => new BrainPersonRow(person.Name, person.ChampionName, person.Team.ToString(),
-            person.Hero!.LaneMinionsKilled, person.Hero.NeutralMinionsKilled)).ToList()) { Positions = _positions.ToList(), Camps = CampRows() };
+            person.Hero!.LaneMinionsKilled, person.Hero.NeutralMinionsKilled)).ToList())
+        {
+            Positions = _positions.ToList(), Camps = CampRows(), Fair = Referee ? _fair.Rows() : null, Trace = Referee && final ? _trace.Taken(ItemGold) : null,
+            Choices = Referee && final ? new TeamChoiceRows(TeamMind.OptionColumns, _minds.Values.SelectMany(mind => mind.ChoicesSoFar(_combat.CurrentTime)).OrderBy(choice => choice.Time).ToList()) : null,
+            Plans = _minds.Values.SelectMany(mind => mind.PlansSoFar(_combat.CurrentTime)).OrderBy(plan => plan.From).ToList(),
+        };
 
     // 1.0.0.150 (owner, 21 December 2026: "the Twisted Treeline junglers struggle, the ARAM bots don't take the heals"): how long each camp
     // (the health relics are camps too) stood waiting and how often it was taken, sampled with the positions.
@@ -675,6 +680,17 @@ public sealed class BrainSeats
         _campBackNow.Clear();
     }
 
+    /// <summary>1.0.0.150 (owner, 23 December 2026: "no cheating on sight"): whether a team sees a point, for the shots in flight; null: every shot is known.</summary>
+    public Func<Team, Position2, bool>? SeesPoint { get; init; }
+
+    /// <summary>An enemy shot at <paramref name="at"/> as this bot may know it: from the fog it is not shown (<see cref="BotTuning.FairEyes"/>), or shown and counted.</summary>
+    private bool Shows(Observation o, Team team, Position2 at, bool fair)
+    {
+        if (SeesPoint is null || (!fair && !Referee) || SeesPoint(team, at)) return true;
+        if (!fair) o.ShotsUnseen++;
+        return !fair;
+    }
+
     private bool Sees(SessionParticipant seat, Entity unit)
     {
         if (SightNow is null) return _sees(seat, unit);
@@ -693,6 +709,13 @@ public sealed class BrainSeats
         TrackPositions(now);
         FlushReplies(now, all: false);
         ForgetSight();
+        if (Referee)
+        {
+            if (!_hearsDeaths) { _hearsDeaths = true; _combat.UnitDied += (unit, killer) => _trace.Died(_combat.CurrentTime, unit, killer); }
+            _fair.Look(now, _world, _seats.Values.Select(seat => seat.Participant), Sees);
+            _trace.Look(now, _world, (team, unit) => _seats.Values.FirstOrDefault(seat => seat.Participant.Team == team) is { } viewer && Sees(viewer.Participant, unit),
+                hero => _minds.TryGetValue(hero.Team, out var mind) ? mind.OrdersOf(hero.NetId) : default, () => (BossBack(true, now), BossBack(false, now)));
+        }
         foreach (var seat in _seats.Values)
         {
             if (now + 1e-9 < seat.NextDecision || seat.Participant.Hero is not { } hero) continue;
@@ -704,6 +727,7 @@ public sealed class BrainSeats
             if (BotTrace.On) { TraceChannel(seat, observation.Self, now); TraceRage(seat, observation, now); }
             _acts.Clear();
             seat.Brain.Decide(observation, _acts);
+            if (Referee) _fair.Decided(now, seat.Participant, hero, observation, _acts, Sees);
             seat.Stats.Decisions++;
             seat.Stats.Count(seat.Brain.Task, period);
             seat.Stats.Trace(now, seat.Brain.Task, hero);
@@ -767,6 +791,23 @@ public sealed class BrainSeats
         }
     }
 
+    /// <summary>1.0.0.150: a referee counts what the brains know and do against what a person could (<see cref="FairPlay"/>): the simulation's, not a live match's.</summary>
+    public bool Referee { get; init; }
+
+    /// <summary>1.0.0.150: an item's full cost, for the referee's record of the match; none: the record has no prices.</summary>
+    public Func<int, double>? ItemGold { get; init; }
+
+    private readonly FairPlay _fair = new();
+    private readonly MatchTrace _trace = new();
+    private bool _hearsDeaths;
+
+    private double BossBack(bool dragon, double now)
+    {
+        var names = dragon ? new[] { "Dragon" } : new[] { "Worm", "Baron" };
+        if (_world.Entities.Values.Any(u => u.Alive && u.Kind is EntityKind.Monster or EntityKind.Neutral && names.Any(n => u.ChampionName.StartsWith(n, StringComparison.Ordinal)))) return 0.0;
+        return -1.0;
+    }
+
     private readonly Dictionary<Seat, (double Since, string Task)> _channels = new();
 
     private readonly Dictionary<Seat, (double At, int Kills, int Down, double Health, bool Ended, double Gap)> _rages = new();
@@ -828,7 +869,11 @@ public sealed class BrainSeats
     private TeamMind MindOf(Team team)
     {
         if (!_minds.TryGetValue(team, out var mind)) _minds[team] = mind = new TeamMind(team, Walks,
-            _seats.Values.Where(seat => seat.Participant.Team == team).Select(seat => (seat.Brain as UtilityBrain)?.Tuning).FirstOrDefault(tuning => tuning is not null));
+            _seats.Values.Where(seat => seat.Participant.Team == team).Select(seat => (seat.Brain as UtilityBrain)?.Tuning).FirstOrDefault(tuning => tuning is not null))
+        {
+            Draw = _seats.Values.Where(seat => seat.Participant.Team == team).Select(seat => seat.Brain).OfType<UtilityBrain>().FirstOrDefault()?.StyleSeed ?? 0,
+            Records = Referee,
+        };
         return mind;
     }
 
@@ -849,8 +894,10 @@ public sealed class BrainSeats
             Walkable = Walkable,
             Walks = Walks,
             Mind = MindOf(hero.Team),
+            Source = id => _world.Get(id),
         };
         o.Results.AddRange(seat.Results);
+        var fair = seat.Brain is UtilityBrain { Tuning.FairEyes: true };
         foreach (var projectile in _spells.SharedProjectiles)
         {
             var shot = projectile.Snapshot;
@@ -869,7 +916,7 @@ public sealed class BrainSeats
             {
                 // A line missile (BbLineMissile): its own width and distance left once it flies.
                 if (!shot.Launched || shot.RangeLeft <= 0.0 || shot.Speed <= 0.0 || shot.Speed >= 10000.0) continue;
-                if (MinimalBrain.Distance(shot.Position, hero.Position) > 2000.0) continue;
+                if (MinimalBrain.Distance(shot.Position, hero.Position) > 2000.0 || !Shows(o, hero.Team, shot.Position, fair)) continue;
                 o.Shots.Add(new ShotView(shot.MissileNetId, shot.Position, shot.Direction, shot.Speed, shot.Width, shot.RangeLeft));
                 continue;
             }
@@ -886,6 +933,7 @@ public sealed class BrainSeats
                     if (data.MissileSpeed is > 0.0 and < 10000.0) flight = MinimalBrain.Distance(from, hero.Position) / data.MissileSpeed;
                 }
                 catch (Exception ex) when (ex is KeyNotFoundException or InvalidOperationException or ArgumentException) { }
+                if (!Shows(o, hero.Team, shot.Launched ? shot.Position : new Position2(caster.Position.X, caster.Position.Z), fair)) continue;
                 o.Incoming.Add(new IncomingSpell(caster.NetId, (shot.Launched ? 0.0 : Math.Max(0.0, shot.CastWindupRemaining)) + flight));
                 continue;
             }
@@ -911,7 +959,7 @@ public sealed class BrainSeats
                 var range = data.CastRangeAt(Math.Max(1, shot.Rank));
                 var from = shot.Launched ? shot.Position : origin;
                 var left = shot.Launched ? range - MinimalBrain.Distance(origin, shot.Position) : range;
-                if (left <= 0.0 || MinimalBrain.Distance(from, hero.Position) > 2000.0) continue;
+                if (left <= 0.0 || MinimalBrain.Distance(from, hero.Position) > 2000.0 || !Shows(o, hero.Team, from, fair)) continue;
                 // One id per cast (a windup has no missile yet): the cast record's identity, so a recast is judged anew.
                 var id = shot.MissileNetId != 0 ? shot.MissileNetId
                     : unchecked((uint)System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode((object?)shot.CastInfo ?? projectile) | 0x80000000u);
@@ -1001,6 +1049,9 @@ public sealed class BrainSeats
         foreach (var person in People) if (person.Team != hero.Team) o.EnemyChampions.Add(person.ChampionName);
         foreach (var other in _seats.Values) if (other.Participant.Team != hero.Team && !People.Contains(other.Participant)) o.EnemyChampions.Add(other.Participant.ChampionName);
         o.Shop = ShopFor?.Invoke(hero);
+        var gen1 = seat.Brain is UtilityBrain { Tuning.Gen1: true };
+        o.Gen1 = gen1;
+        if (gen1 && o.Shop is { } shop) shop.Gen1 = true;
         self.Casting = SpellWindup.IsWindingUp(hero) || hero.PendingCast is not null;
         self.Channeling = hero.ActiveScriptChannels > 0 || hero.CastChannelEndsIn is > 0.0;
         self.Zombie = hero.YorickRevival is not null;
@@ -1193,7 +1244,7 @@ public sealed class BrainSeats
         }
         // The last-hit forecast needs the attackers, so it runs once every unit is in.
         foreach (var minion in o.Minions)
-            if (minion.Team != hero.Team) ForecastHits(hero, minion);
+            if (minion.Team != hero.Team) ForecastHits(hero, minion, gen1);
         return o;
     }
 
@@ -1394,6 +1445,10 @@ public sealed class BrainSeats
                 else if (buff.Name == "ZhonyasRingShield") (view.InvulnerableFor, view.Stasis) = (Math.Max(view.InvulnerableFor, buff.ExpiresAt), true);
                 else if (buff.Type == BuffType.Invulnerability || buff.Payload.Invulnerable) view.InvulnerableFor = Math.Max(view.InvulnerableFor, buff.ExpiresAt);
             }
+        else
+            // Of a minion's or a monster's buffs the brain reads only Sonic Wave's mark, which Lee Sin's second Q flies to.
+            foreach (var buff in unit.Buffs)
+                if (buff.Name is "BlindMonkQOne" or "BlindMonkQOneChaos") view.Buffs.Add(buff.Name);
         view.Venom = unit.Kind == EntityKind.Hero ? unit.Buffs.Where(buff => string.Equals(buff.Name, "DeadlyVenom", StringComparison.OrdinalIgnoreCase))
             .Sum(buff => Math.Max(1, buff.Stacks)) : 0;
         view.StormMarks = unit.Kind == EntityKind.Hero ? unit.Buffs.Where(buff => string.Equals(buff.Name, "KennenMarkofStorm", StringComparison.OrdinalIgnoreCase))
@@ -1405,12 +1460,28 @@ public sealed class BrainSeats
             view.AbilityPower = unit.AbilityPower;
             view.Kills = unit.ChampionKills;
             view.Deaths = unit.ChampionDeaths;
-            view.Gold = unit.MatchStatistics.GoldEarned;
+            view.Gold = unit.Team == observer.Team || !FairFor(observer) ? unit.MatchStatistics.GoldEarned : GoldGuessed(unit);
             view.Human = People.Any(person => ReferenceEquals(person.Hero, unit));
         }
-        view.Path.AddRange(unit.Waypoints);
+        if (unit.Team == observer.Team || !FairFor(observer)) view.Path.AddRange(unit.Waypoints);
+        else if (unit.Waypoints.Count > 0)
+        {
+            // Of an enemy's walk one sees which way he goes, not where he has clicked.
+            var next = unit.Waypoints[0];
+            for (var i = 1; i < unit.Waypoints.Count && MinimalBrain.Distance(unit.Position, next) < 60.0; i++) next = unit.Waypoints[i];
+            var way = MinimalBrain.Distance(unit.Position, next);
+            if (way > 1.0) view.Path.Add(new Position2(unit.Position.X + (next.X - unit.Position.X) * WalkSeen / way, unit.Position.Z + (next.Z - unit.Position.Z) * WalkSeen / way));
+        }
         return view;
     }
+
+    private const double WalkSeen = 500.0;
+
+    private bool FairFor(Entity observer) => _seats.Values.Any(seat => ReferenceEquals(seat.Participant.Hero, observer) && seat.Brain is UtilityBrain { Tuning.FairEyes: true });
+
+    /// <summary>What a player makes of an enemy's gold from the scoreboard: the gold all have, his minions and his kills at what they are worth.</summary>
+    private double GoldGuessed(Entity hero) => 475.0 + CombatService.PassiveGoldPerSecond * Math.Max(0.0, _combat.CurrentTime - CombatService.PassiveGoldDelay) +
+        22.0 * hero.LaneMinionsKilled + 25.0 * hero.NeutralMinionsKilled + 300.0 * hero.ChampionKills;
 
     /// <summary>How far ahead the last-hit forecast looks, and the hand's delay between seeing the moment and clicking it.</summary>
     private const double ForecastSeconds = 4.0, ClickDelay = 0.06, ForecastReach = 2000.0;
@@ -1422,7 +1493,7 @@ public sealed class BrainSeats
     /// <para>1.0.0.150 (owner, 21 December 2026): a swing counted as soon as its wind-up could start in time, so the forecast fell too low, went
     /// back up when the swing had not landed, and the bot struck a minion one hit too early. Each hit now counts when it lands.</para>
     /// </summary>
-    private void ForecastHits(Entity hero, UnitView minion)
+    private void ForecastHits(Entity hero, UnitView minion, bool gen1)
     {
         minion.HealthAtAttack = minion.Health;
         minion.Incoming.Clear();
@@ -1455,7 +1526,8 @@ public sealed class BrainSeats
                 continue;
             var from = MinimalBrain.Distance(attacker.Position, minion.Position);
             var shot = attacker.AttackRange > 300.0 && attacker.MissileSpeed > 0.0 ? from / attacker.MissileSpeed : 0.0;
-            var swing = attacker.AttackDamage * 100.0 / (100.0 + Math.Max(0.0, minion.Armor));
+            var swing = attacker.AttackDamage * 100.0 / (100.0 +
+                (attacker.UnitType == UnitType.Turret && !gen1 ? 1.0 - attacker.ArmorPenetrationPercent : 1.0) * Math.Max(0.0, minion.Armor));
             var period = Math.Max(0.4, attacker.AttackPeriod);
             for (var at = Math.Max(0.0, attacker.AttackCooldown) + Math.Max(0.0, attacker.AttackWindup) + shot; at <= ForecastSeconds; at += period)
                 minion.Incoming.Add((at, swing));
@@ -1485,9 +1557,16 @@ public sealed class BrainSeats
         {
             var spell = _spells.SpellDataOf(hero, view.Slot);
             var rank = Math.Max(view.Rank, 1);
+            // A record's values are the same at every decision: read once per hero, slot, record, rank and targeting, then copied.
+            var overridden = hero.SpellTargetingOverrides.TryGetValue(view.Slot, out var aim) ? aim : (int?)null;
+            if (_spellReads.TryGetValue((hero.NetId, view.Slot), out var read) && ReferenceEquals(read.Spell, spell) && read.Rank == rank && read.Aim == overridden)
+            {
+                view.TakeRecord(read.View);
+                view.ManaCost = SpellSystem.SlotResourceCost(hero, view.Slot, BaseCost(spell, rank));
+                return;
+            }
             view.Name = spell.Name;
-            view.Targeting = hero.SpellTargetingOverrides.TryGetValue(view.Slot, out var overridden) ? overridden
-                : BbChampionModule.RawCount(spell, "SpellData*TargettingType");
+            view.Targeting = overridden ?? BbChampionModule.RawCount(spell, "SpellData*TargettingType");
             view.Flags = unchecked((int)(long)BbSpellTargeting.Flags(spell));
             view.Range = spell.CastRangeAt(rank);
             view.DisplayRange = BbChampionModule.RawCount(spell, "SpellData*CastRangeDisplayOverride");
@@ -1500,8 +1579,7 @@ public sealed class BrainSeats
             view.CastTime = spell.CastTime;
             // Amber Classic (owner, 18 December 2026: "growing mana costs, Kassadin R, Swain R"): the cost the server charges now, with the
             // increment a script set on the slot (BBSetPARCostInc: Rift Walk doubles per stack) and the multiplicative one.
-            var baseCost = spell.ManaCosts.Count == 0 ? 0.0 : spell.ManaCosts[Math.Min(rank, spell.ManaCosts.Count) - 1];
-            view.ManaCost = SpellSystem.SlotResourceCost(hero, view.Slot, baseCost);
+            view.ManaCost = SpellSystem.SlotResourceCost(hero, view.Slot, BaseCost(spell, rank));
             view.Rank1Cooldown = spell.Cooldowns.Count == 0 ? 0.0 : spell.Cooldowns[0];
             view.Amount = Amberline.Simulation.Spells.Champions.ChampionSpellSupport.RawNumber(spell, $"SpellData*Effect1Level{rank}Amount");
             view.Coefficient = Amberline.Simulation.Spells.Champions.ChampionSpellSupport.RawNumber(spell, "SpellData*Coefficient");
@@ -1510,6 +1588,9 @@ public sealed class BrainSeats
             view.Facts = SpellKnowledge.Of(spell.Name);
             view.RankDamage = RankDamage(view.Facts.Damage, rank, view.Slot == 3 ? 3 : 5,
                 (n, r) => Amberline.Simulation.Spells.Champions.ChampionSpellSupport.RawNumber(spell, $"SpellData*Effect{n}Level{r}Amount"));
+            var kept = new SpellView();
+            kept.TakeRecord(view);
+            _spellReads[(hero.NetId, view.Slot)] = (spell, rank, overridden, kept);
         }
         catch (Exception exception) when (exception is KeyNotFoundException or InvalidOperationException or ArgumentException or IOException)
         {
@@ -1518,7 +1599,21 @@ public sealed class BrainSeats
         }
     }
 
-    private static int LaneOfStructure(Entity unit) => LaneOfStructure(unit.Kind, unit.Name ?? "");
+    private readonly Dictionary<(uint Hero, int Slot), (Amberline.Data.SpellData Spell, int Rank, int? Aim, SpellView View)> _spellReads = new();
+
+    private static double BaseCost(Amberline.Data.SpellData spell, int rank) =>
+        spell.ManaCosts.Count == 0 ? 0.0 : spell.ManaCosts[Math.Min(rank, spell.ManaCosts.Count) - 1];
+
+    private readonly Dictionary<string, int> _turretLanes = new(StringComparer.Ordinal);
+
+    // A turret's name is read once: every seat looks at every structure at every decision.
+    private int LaneOfStructure(Entity unit)
+    {
+        if (unit.Kind != EntityKind.Turret) return LaneOfStructure(unit.Kind, unit.Name ?? "");
+        var name = unit.Name ?? "";
+        if (!_turretLanes.TryGetValue(name, out var lane)) _turretLanes[name] = lane = LaneOfStructure(unit.Kind, name);
+        return lane;
+    }
 
     /// <summary>
     /// A structure's lane from its map name (0 L, 1 C, 2 R, -1 the base). Summoner's Rift's <c>_C_</c> turrets are not all mid:
@@ -1873,6 +1968,18 @@ public sealed record BrainReport(int Map, double Time, bool Final, string Tuning
     /// <summary>Amber Classic: every hero's place every 2 s (the last 30 minutes), for the operator's review.</summary>
     public IReadOnlyList<BrainPositions>? Positions { get; init; }
 
+    /// <summary>1.0.0.150 (owner, 23 December 2026): what each team set out to do together, and what came of it (<see cref="TeamMind.PlansSoFar"/>).</summary>
+    public IReadOnlyList<BrainPlanRow>? Plans { get; init; }
+
+    /// <summary>1.0.0.150: the simulation's finished match in numbers, to learn from (<see cref="MatchTrace"/>).</summary>
+    public MatchTraceRows? Trace { get; init; }
+
+    /// <summary>1.0.0.150 (owner, 24 December 2026): the teams' decisions, each with what else could be had, to learn from (<see cref="TeamMind.ChoicesSoFar"/>).</summary>
+    public TeamChoiceRows? Choices { get; init; }
+
+    /// <summary>1.0.0.150 (owner, 23 December 2026): whether the bots knew or did anything a person could not (<see cref="FairPlay"/>).</summary>
+    public IReadOnlyDictionary<string, BrainFairRow>? Fair { get; init; }
+
     /// <summary>1.0.0.150: every camp, health relics included: how often it came up, how often it was taken, how long it stood untaken.</summary>
     public IReadOnlyList<BrainCampRow>? Camps { get; init; }
 }
@@ -1898,6 +2005,9 @@ public sealed record BrainSeatRow(string Champion, string Team, int Lane, bool J
     IReadOnlyList<BrainStep> Steps, int LaneMinions = 0, int NeutralMinions = 0, int MissedNear = 0,
     IReadOnlyDictionary<string, int>? MissedByTask = null, BrainShots? Shots = null, IReadOnlyDictionary<string, int>? RefusedWhy = null)
 {
+    /// <summary>1.0.0.150: how it liked to play this match (<see cref="BotStyle"/>).</summary>
+    public string? Style { get; init; }
+
     /// <summary>Amber Classic: accepted champion spells by slot, name and what they were cast at (owner, 20 December 2026).</summary>
     public IReadOnlyDictionary<string, int>? CastAt { get; init; }
 

@@ -121,7 +121,7 @@ public sealed partial class TeamMind
             }
             if (foes.Count > 0 && Judge(ours, foes) < -0.25) break;
             // A hero lost for a wave is a bad trade, a small chance of it one worth taking.
-            if (maybe.Count > 0 && Expect(ours, foes, maybe) < -0.22 * ours.Count) break;
+            if (maybe.Count > 0 && Expect(ours, foes, maybe) < -_tuning.WaveRisk * ours.Count) break;
             deep = share;
         }
         return deep;
@@ -160,8 +160,10 @@ public sealed partial class TeamMind
         if (left.Count == 0) return;
         PickGroupLane(o, left, lanes);
         var hidden = Unseen(o).Count();
-        var depth = hidden == 0 ? 0.75 : hidden == 1 ? 0.6 : 0.48;
-        var catchers = lanes.Count == 1 ? 0 : left.Count >= 5 && lanes.Count == 3 ? 2 : left.Count >= 3 ? 1 : 0;
+        var depth = (hidden == 0 ? 0.75 : hidden == 1 ? 0.6 : 0.48) + (_steady ? _tuning.SideDepth : 0.0);
+        // A fight won by enough: all of them out at once, before the others are back (BotTuning.SallyLead).
+        var sally = _steady && Lead > 0 && Lead + Math.Min(60.0, Window) / 60.0 >= _tuning.SallyLead;
+        var catchers = sally ? 0 : lanes.Count == 1 ? 0 : left.Count >= 5 && lanes.Count == 3 ? 2 : left.Count >= 3 ? 1 : 0;
         foreach (var lane in lanes.Where(l => l.Id != _groupLane).OrderBy(l => l.Theirs))
         {
             if (catchers <= 0) break;
@@ -183,7 +185,7 @@ public sealed partial class TeamMind
         var near = lead is null ? 0 : up.Count(b => Gap(b, lead) < 1600.0) + bots.Count(b => !left.Contains(b) && Gap(b, lead) < 1600.0);
         if (near >= Math.Max(2, Math.Min(left.Count, lanes.Count == 2 ? 2 : 3)) || lanes.Count == 1 && near >= 2) _togetherUntil = o.Time + 6.0;
         Together = o.Time < _togetherUntil;
-        foreach (var b in left) orders[b.Id] = new Orders(Errand.Lane, _groupLane, 0, group.Meeting, Together ? 1.0 : 0.45, "group");
+        foreach (var b in left) orders[b.Id] = new Orders(Errand.Lane, _groupLane, 0, group.Meeting, Together || sally ? 1.0 : _steady ? _tuning.GroupApart : 0.45, "group");
     }
 
     /// <summary>The group stands together.</summary>
