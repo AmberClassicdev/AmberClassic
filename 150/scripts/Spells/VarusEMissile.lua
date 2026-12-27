@@ -32,7 +32,8 @@ local Pass = {
     { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Varus", BuffName = "Slow", BuffAddType = BUFF_REPLACE_EXISTING,
       StacksExclusive = true, BuffType = BUFF_Slow, MaxStack = 1, NumberOfStacks = 1, Duration = 1, BuffVarsTable = "NextBuffVars", TickRate = 0,
       CanMitigateDuration = false, IsHiddenOnClient = false } },
-    { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Varus", BuffName = "Internal_50MS", BuffAddType = BUFF_RENEW_EXISTING,
+    -- The unit's own, as in the 132 scripts: GrievousWound does nothing without it. Riot's halved the regeneration (151, 72 of 72).
+    { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Unit", BuffName = "Internal_50MS", BuffAddType = BUFF_RENEW_EXISTING,
       StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 1, BuffVarsTable = "NextBuffVars", TickRate = 0,
       CanMitigateDuration = false, IsHiddenOnClient = true } },
     { Function = BBIf, Params = { Src1Var = "Unit", CompareOp = CO_IS_TYPE_HERO }, SubBlocks = {
