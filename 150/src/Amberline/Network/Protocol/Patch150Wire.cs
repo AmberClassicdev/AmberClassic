@@ -546,9 +546,16 @@ public static class Patch150Wire
 
     // 132 4417 bytes -> 150 4492: each 159-byte PlayerLiteInfo gains an int at 0x97 and two bytes at its end (165 bytes), the
     // stats endpoint's last byte becomes four.
+    // The two bytes are the loading screen's Honor crest (reader 0x883dcf): 0xA3 is drawn for the player's own team and for spectators,
+    // and when it is 0 the client draws 0xA4 instead; for the other team it draws 0xA4. The ids are Badge0_ID to Badge3_ID of
+    // DATA/LoadingScreen/DefaultSettings.inibin: 1 leader, 2 mentor, 4 teammate, 8 honorable opponent, the values of
+    // GameParticipant.badges. Riot's 1.0.0.150 replays carry 0, 8 (honorable opponent) and once 4, 8 there, never 8 at 0xA3.
+    // Several crests of the first three: the first one, champion select's order.
     private static byte[] SynchVersion(ReadOnlySpan<byte> p)
     {
-        if (p.Length != LoadingPackets.SynchVersionLength) return p.ToArray();
+        var badges = p.Length == LoadingPackets.SynchVersionLength + LoadingPackets.SynchVersionBadgesLength
+            ? p[LoadingPackets.SynchVersionLength..] : default;
+        if (badges.IsEmpty && p.Length != LoadingPackets.SynchVersionLength) return p.ToArray();
         var output = new byte[4492];
         p[..0x0A].CopyTo(output);
         for (var index = 0; index < 12; index++)
@@ -557,6 +564,10 @@ public static class Patch150Wire
             var to = output.AsSpan(0x0A + index * 165, 165);
             from[..0x97].CopyTo(to);
             from[0x97..].CopyTo(to[0x9B..]);
+            if (badges.IsEmpty) continue;
+            var ally = badges[index] & 0b0111;
+            to[0xA3] = (byte)(ally & -ally);
+            to[0xA4] = (byte)(badges[index] & 0b1000);
         }
         p[0x77E..0x1140].CopyTo(output.AsSpan(0x7C6));
         output[0x1188] = p[0x1140];

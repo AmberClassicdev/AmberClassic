@@ -2332,7 +2332,8 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
             PlayerId = checked((int)m.Account.SummonerId),
             // Owner, 20 December 2026: no practice tool in the 150 line ("[practice]" no longer counts). Owner, 21 December 2026: the cheat
             // commands work again in every custom game for the logins Settings' Cheat commands list ticks (MayCheat).
-            CanCheat = MayCheat(m.Account.Id)
+            CanCheat = MayCheat(m.Account.Id),
+            HonorBadges = game.HonorBadges?.Invoke(m.Account) ?? 0
         }).ToArray();
         // Bot seats follow the humans, so member index + 1 stays each human's seat number.
         // NOT RETAIL: roster names must be unique here, so the same champion on both teams gets a
@@ -2363,7 +2364,9 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
         var (launchMap, launchMode) = LaunchMap(game);
         var host = manager.CreateReserved(Guest(accounts.Get(game.Owner)), new(game.RequestId, players, launchMap, launchMode),
             game.Members.Select(m => Guest(m.Account)).ToArray(),
-            id => accounts.PrepareMatch(new(game.Id, id, game.QueueId, game.Members.Select(m => m.Account.Id).ToArray(), players,
+            // The handoff matches the result to its seats, which carry no Honor crest: left out, it reads as it did before the crests.
+            id => accounts.PrepareMatch(new(game.Id, id, game.QueueId, game.Members.Select(m => m.Account.Id).ToArray(),
+                players.Select(player => player with { HonorBadges = 0 }).ToArray(),
                 game.RankedTeams?.ToDictionary(side => side.Key.ToString(), side => side.Value))), chunkKey);
         if (chunkKey is not null) spectatorGrid!.Add(game.Id, manager.SpectatorFolder(host.Id));
         game.ChunkKey = chunkKey;

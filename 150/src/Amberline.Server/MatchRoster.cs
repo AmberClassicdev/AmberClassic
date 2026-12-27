@@ -25,7 +25,10 @@ public sealed record MatchPlayer(
     // (owner, 20 December 2026: the practice tool is out of the 150 build); GameManager.Create (the checks; batch 825 retired the Host API) allows a seat only in a game created on the host PC; other rosters keep every seat (tools, developer matches).
     bool CanCheat = true,
     // NOT RETAIL (Amber Classic): a bot seat's brain profile, from the lobby's [easy]/[hard] tag or the Co-op difficulty; null: normal.
-    string? BotProfile = null);
+    string? BotProfile = null,
+    // The Honor crests the seat wears, one bit each as in GameParticipant.badges (PlatformKudos.Badges): the loading screen's crest.
+    // Left out of the JSON at 0, so a roster or an account without a crest is written as before.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int HonorBadges = 0);
 
 public sealed record MatchPlayerLoadout(
     int SummonerLevel,
@@ -85,6 +88,8 @@ public static class MatchRoster
                 throw new ArgumentException($"Player {index + 1}: select Order or Chaos.");
             var loadout = SummonerLoadout.ValidatePair(player.SummonerSpell1, player.SummonerSpell2);
             GameData.Default.ValidateSkin(champion, player.SkinId);
+            if (player.HonorBadges is < 0 or > 0b1111)
+                throw new ArgumentException($"Player {index + 1}: the Honor crests are the bits 0 to 3.");
             ValidateLoadout(player);
             result[index] = player with
             {
@@ -123,7 +128,8 @@ public static class MatchRoster
             return new SessionParticipantDefinition(
                 (ulong)(player.PlayerId ?? index + 1), (uint)index, player.Name, player.Champion, player.Team,
                 player.SummonerSpell1, player.SummonerSpell2, player.SkinId,
-                loadout.SummonerLevel, loadout.Runes, loadout.Masteries, player.IsBot, CanCheat: player.CanCheat, BotProfile: player.BotProfile);
+                loadout.SummonerLevel, loadout.Runes, loadout.Masteries, player.IsBot, CanCheat: player.CanCheat, BotProfile: player.BotProfile,
+                HonorBadges: player.HonorBadges);
         }).ToArray();
 
     public static MatchPlayerLoadout ValidateLoadout(MatchPlayer player)
