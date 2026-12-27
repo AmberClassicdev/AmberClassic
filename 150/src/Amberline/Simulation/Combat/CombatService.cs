@@ -713,6 +713,7 @@ public sealed partial class CombatService : IEndOfGameEngine
         if (target.Kind == EntityKind.Hero && target.UnitType == UnitType.Hero)
             target.MatchStatistics.RecordDamageTaken(amount, damageType);
         RecordDamageCredit(source, spellOwner, target, amount);
+        RecordAssistDamage(ResolveHeroOwner(spellOwner ?? source), target, amount, damageType);
         if (_transport.IsWireReady(target)) _transport.SendHealth(target, Math.Max(0.0, target.Health));
         _hooks.OnUnitDamaged(source, target, amount, rawDamage, sourceKind, isReflect, sourceIsPeriodic);
         // A script may name a call-for-help attacker other than the credited
@@ -869,7 +870,13 @@ public sealed partial class CombatService : IEndOfGameEngine
                     becomesZombie);
             // Batch 690: the HUD's kill counter and kill callout count a champion's death only from OnChampionDie (CombatPackets.ChampionDie).
             if (unit.UnitType == UnitType.Hero && unit.OwnerNetId == 0)
+            {
+                // Riot's order: each assistant's event, then the death's.
+                if (championAssistants.Length > 0 && creditedKiller is not null && _transport is IAssistEventTransport150 assistEvents)
+                    assistEvents.SendDeathAssists(unit, creditedKiller, bounty,
+                        championAssistants.Select(assistant => AssistShare(unit, assistant)).ToArray());
                 _transport.SendChampionDie(unit, creditedKiller?.NetId ?? killerNetId, bounty, championAssistants);
+            }
         }
         if (unit.UnitType == UnitType.Hero && unit.Kind == EntityKind.Hero)
         {
@@ -1378,5 +1385,32 @@ public sealed partial class CombatService : IEndOfGameEngine
     {
         public double ExpiresAt { get; set; }
         public double LastDamageAt { get; set; } = double.NegativeInfinity;
+
+        /// <summary>The hits of the last <see cref="AssistCreditSeconds"/>, for the damage <c>OnDeathAssist</c> carries.</summary>
+        public Queue<(double At, DamageType Type, double Amount)> Hits { get; } = new();
+    }
+
+    private void RecordAssistDamage(Entity? sourceHero, Entity target, double amount, DamageType type)
+    {
+        if (amount <= 0.0 || sourceHero is null || !WorldState.IsEnemy(sourceHero, target) ||
+            !_assistCredits.TryGetValue(target.NetId, out var credits) || !credits.TryGetValue(sourceHero.NetId, out var credit)) return;
+        while (credit.Hits.TryPeek(out var oldest) && oldest.At < _time - AssistCreditSeconds) credit.Hits.Dequeue();
+        credit.Hits.Enqueue((_time, type, amount));
+    }
+
+    private AssistShare150 AssistShare(Entity victim, Entity assistant)
+    {
+        if (_assistCredits.TryGetValue(victim.NetId, out var credits) && credits.TryGetValue(assistant.NetId, out var credit) &&
+            credit.ExpiresAt >= _time)
+        {
+            var hits = credit.Hits.Where(hit => hit.At >= _time - AssistCreditSeconds).ToArray();
+            double Sum(DamageType type) => hits.Where(hit => hit.Type == type).Sum(hit => hit.Amount);
+            return new(assistant, credit.ExpiresAt - AssistCreditSeconds,
+                Sum(DamageType.Physical), Sum(DamageType.Magic), Sum(DamageType.True));
+        }
+        // An ally's support alone: the mark is on the helped champion, not on the victim.
+        var marks = _supportCredits.Values
+            .Select(supporters => supporters.TryGetValue(assistant.NetId, out var expiresAt) ? expiresAt : double.NegativeInfinity);
+        return new(assistant, marks.DefaultIfEmpty(_time + AssistCreditSeconds).Max() - AssistCreditSeconds, 0.0, 0.0, 0.0);
     }
 }
