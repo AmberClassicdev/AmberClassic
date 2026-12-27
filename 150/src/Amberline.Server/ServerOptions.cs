@@ -2,6 +2,7 @@ using System.Globalization;
 using Amberline.Core;
 using Amberline.Data;
 using Amberline.Network.Sessions;
+using Amberline.Simulation.Maps.TowerDefense.Hero;
 
 namespace Amberline.Server;
 
@@ -117,11 +118,13 @@ public sealed record ServerOptions(
             throw new ArgumentException("Custom matches require a roster.");
         if ((players is not null ? players.Length != 1 : Mode != ServerMatchMode.Solo) && (VisibilityBaseline || MinionFidelity))
             throw new ArgumentException("Visibility baseline and minion fidelity modes require --solo.");
-        ValidateChampion(OrderChampion, nameof(OrderChampion));
+        // NOT RETAIL, personal project: in the tower defense every seat loads the same one, under the mode's unit (MatchRoster does the same for a roster).
+        var order = PlayerUnit.ImposedSeat ?? OrderChampion;
+        ValidateChampion(order, nameof(OrderChampion));
         if (Mode == ServerMatchMode.Duel) ValidateChampion(ChaosChampion, nameof(ChaosChampion));
         return this with
         {
-            OrderChampion = CanonicalChampion(OrderChampion),
+            OrderChampion = CanonicalChampion(order),
             ChaosChampion = Mode == ServerMatchMode.Duel ? CanonicalChampion(ChaosChampion) : "Orianna",
             Players = players,
             Mode = players is null ? Mode : players.Length == 1 ? ServerMatchMode.Solo : ServerMatchMode.Custom,

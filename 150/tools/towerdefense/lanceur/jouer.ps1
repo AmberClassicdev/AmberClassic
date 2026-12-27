@@ -1,6 +1,6 @@
 ﻿# Tower defense personnel : prépare une copie du client à côté de ce fichier, puis lance le serveur local et le jeu.
 # Le client d'origine est seulement lu. Tout est dans ce dossier : le supprimer suffit à désinstaller.
-param([string]$Partie, [string]$Carte, [string]$Difficulte, [string]$Champion, [string]$Invite, [string]$Adresse, [string]$Source, [string]$Projets, [switch]$PreparerSeulement)
+param([string]$Partie, [string]$Carte, [string]$Difficulte, [string]$Adresse, [string]$Source, [string]$Projets, [switch]$PreparerSeulement)
 $ErrorActionPreference = 'Stop'
 $ici = $PSScriptRoot
 $client = Join-Path $ici 'client'
@@ -84,8 +84,6 @@ if (-not $PreparerSeulement) {
     }
     if (-not $Carte) { $Carte = Choisir 'Carte' $cartes 1 }
     if ($Partie -ne 'rejoindre' -and -not $Difficulte) { $Difficulte = Choisir 'Difficulté' $niveaux 2 }
-    if ($Partie -ne 'rejoindre' -and -not $Champion) { $Champion = Read-Host 'Champion, nom anglais sans espace (Entrée = Lux)'; if (-not $Champion) { $Champion = 'Lux' } }
-    if ($Partie -in 'coop', 'duel' -and -not $Invite) { $Invite = Read-Host "Champion de l'autre joueur (Entrée = Ashe)"; if (-not $Invite) { $Invite = 'Ashe' } }
 }
 if (-not $Carte) { $Carte = 'spirales' }
 $carteDe = Join-Path $ici "cartes\$Carte\Map3"
@@ -113,11 +111,12 @@ $env:AMBERLINE_TD_DIFFICULTY = $Difficulte
 $env:GAME_DATA_ROOT = $client
 $journaux = Join-Path $ici 'journaux'
 New-Item -ItemType Directory -Path $journaux -Force | Out-Null
+# Pas de champion ici : le mode donne la même unité à tous les joueurs (Hero/PlayerUnit.cs).
 $options = @('--map-id', '3', '--port', $port, '--log-dir', ('"{0}"' -f $journaux))
-if ($Partie -eq 'seul') { $options += '--solo', '--bind', '127.0.0.1', '--order-champion', $Champion }
+if ($Partie -eq 'seul') { $options += '--solo', '--bind', '127.0.0.1' }
 else {
     $joueurs = Join-Path $journaux 'joueurs.json'
-    $texte = ConvertTo-Json @(@{ Name = 'Joueur 1'; Champion = $Champion; Team = 'Order' }, @{ Name = 'Joueur 2'; Champion = $Invite; Team = 'Order' })
+    $texte = ConvertTo-Json @(@{ Name = 'Joueur 1'; Team = 'Order' }, @{ Name = 'Joueur 2'; Team = 'Order' })
     [System.IO.File]::WriteAllText($joueurs, $texte)
     $options += '--bind', '0.0.0.0', '--roster', ('"{0}"' -f $joueurs)
 }

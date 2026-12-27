@@ -250,7 +250,6 @@ public static class HeadlessMatch
     public static int RunCli(string[] args)
     {
         if (args is ["duel" or "tune", ..]) return SelfPlay.RunCli(args);
-        if (args is ["td-champions", ..]) return TowerDefenseChampions.RunCli(args);
         HeadlessMatchOptions options;
         try { options = Parse(args); }
         catch (ArgumentException exception)
