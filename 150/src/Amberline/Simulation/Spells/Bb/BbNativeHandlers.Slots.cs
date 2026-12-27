@@ -246,7 +246,9 @@ internal sealed partial class BbNativeHandlers
             // 1.0.0.150 copy (owner's bots, 20 December 2026: Lulu's Whimsy on Elise in her spider form raised this error and left her unchanged): a
             // model-only layer may go on a layer that carries spells. The book stays the held layer's (the model-only push does not touch it), and
             // the held layer shows again when the model pops (RemoveLayer). A layer that carries spells still goes on nothing.
-            if (wantSpells)
+            // A unit that is no hero has no book to give back (ReinitSpellbook): Heimerdinger's turret takes HeimerTBlue with its spells on HeimerTRed at each
+            // UPGRADE!!! and pops it ten seconds later, as Riot's server sent it (0x94 then 0x64, 28 times in a 1.0.0.151 replay).
+            if (wantSpells && unit.UnitType == UnitType.Hero)
                 throw new BbRuntimeException($"BBPushCharacterData: the unit already holds the pushed layer {active.SkinName} (id {active.Id}) and one of the two " +
                                              "carries spells; a layer that re-initialises the spellbook stays alone");
             unit.BuriedCharacterLayers.Add(active);
