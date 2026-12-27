@@ -236,7 +236,7 @@ public sealed class BbItemModule
         // A ward placement casts its ItemPlacementMissile child from SelfExecute (batch 149 step 3), and an active that
         // names its sub-spell with BBSetSpell + BBSpellCast its homing child (batch 149 step 4).
         host.ChildCaster = CastChild;
-        // The owner's extra slot an item's BBSetSpell renames is put back once the child has left (BbSpellHost.ItemSlotRestores).
+        // The owner's extra slot an item's BBSetSpell renames is put back when the hook ends (BbSpellHost.ItemSlotRestores).
         host.ItemSlotRestores = new();
         host.Buffs = new BbBuffRuntime(host, _scripts, router);
         _host = host;
@@ -399,12 +399,6 @@ public sealed class BbItemModule
     /// </para>
     /// </summary>
     private void CastChild(BbChildCast child)
-    {
-        try { CastItemChild(child); }
-        finally { _host?.RestoreItemSlots(); }
-    }
-
-    private void CastItemChild(BbChildCast child)
     {
         var host = _host ?? throw new InvalidOperationException("BbItemModule.Bind was not called");
         var system = host.Spells;
