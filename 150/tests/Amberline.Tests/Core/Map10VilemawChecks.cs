@@ -245,6 +245,70 @@ public static class Map10VilemawChecks
         TestAssert.Equal(0, lair.Failures.Count, "no script failure: " + string.Join("; ", lair.Failures));
     }
 
+    // Two champions, allies or enemies, that dance near Vilemaw within five seconds of each other make it dance; Elise's dance alone is enough; any damage
+    // stops it (sources in TTSpiderDanceManager.lua). The dance requests go through the match's own packet path.
+    [Check("map10.vilemaw-dances-along-with-two-champions", Serial = true, TimeoutSeconds = 300)]
+    public static void DancesAlongWithTwoChampions()
+    {
+        using var lair = Lair.Open(liveCamp: true);
+        lair.Place(lair.Order, -20.0, 700.0);
+        lair.Place(lair.Chaos, 20.0, 700.0);
+        lair.RunUntil(1.0, () => false);
+        lair.Emote(lair.Order, ChampionEmote.Laugh);
+        lair.Emote(lair.Chaos, ChampionEmote.Laugh);
+        lair.RunUntil(1.0, () => false);
+        TestAssert.Equal(0, lair.Plays("Dance"), "a laugh does nothing");
+        lair.Emote(lair.Order, ChampionEmote.Dance);
+        lair.RunUntil(6.0, () => false);
+        TestAssert.Equal(0, lair.Plays("Dance"), "one champion's dance is not enough");
+        lair.Emote(lair.Chaos, ChampionEmote.Dance);
+        lair.RunUntil(2.0, () => false);
+        TestAssert.Equal(0, lair.Plays("Dance"), "nor two dances six seconds apart");
+        lair.Emote(lair.Order, ChampionEmote.Dance);
+        lair.RunUntil(1.0, () => false);
+        TestAssert.Equal(1, lair.Plays("Dance"), "two dances two seconds apart: Vilemaw dances");
+        TestAssert.True(lair.Loops("Dance"), "in a loop: without the flag the 1.0.0.150 client goes back to idle after one turn");
+        TestAssert.Equal(0, lair.Stops("Dance"), "and goes on");
+        lair.RunUntil(11.0, () => false);
+        TestAssert.Equal(1, lair.Plays("Dance"), "once");
+        TestAssert.Equal(1, lair.Stops("Dance"), "until the end of its fifth loop");
+
+        // Again, and a hit stops it: Vilemaw fights, and does not dance while it does.
+        lair.Emote(lair.Order, ChampionEmote.Dance);
+        lair.Emote(lair.Chaos, ChampionEmote.Dance);
+        lair.RunUntil(1.0, () => false);
+        TestAssert.Equal(2, lair.Plays("Dance"), "it dances again");
+        TestAssert.Equal(0, lair.AllCasts(), "without a fight");
+        lair.Wake(lair.Order);
+        lair.RunUntil(0.05, () => false); // the packets leave with the step
+        TestAssert.Equal(2, lair.Stops("Dance"), "the hit stops the dance at once");
+        lair.RunUntil(3.0, () => false);
+        TestAssert.True(lair.AllCasts() > 0, "and Vilemaw fights");
+        lair.Emote(lair.Order, ChampionEmote.Dance);
+        lair.Emote(lair.Chaos, ChampionEmote.Dance);
+        lair.RunUntil(1.0, () => false);
+        TestAssert.Equal(2, lair.Plays("Dance"), "no dance in a fight");
+        TestAssert.Equal(0, lair.Failures.Count, "no script failure: " + string.Join("; ", lair.Failures));
+    }
+
+    [Check("map10.vilemaw-dances-along-with-elise-alone-within-reach", Serial = true, TimeoutSeconds = 300)]
+    public static void DancesAlongWithEliseAlone()
+    {
+        using var lair = Lair.Open("Elise", liveCamp: true);
+        lair.Place(lair.Chaos, 0.0, 4000.0);
+        lair.Place(lair.Order, 0.0, 1600.0);
+        lair.RunUntil(1.0, () => false);
+        lair.Emote(lair.Order, ChampionEmote.Dance);
+        lair.RunUntil(6.0, () => false);
+        TestAssert.Equal(0, lair.Plays("Dance"), "too far away");
+        lair.Place(lair.Order, 0.0, 700.0);
+        lair.RunUntil(1.0, () => false);
+        lair.Emote(lair.Order, ChampionEmote.Dance);
+        lair.RunUntil(1.0, () => false);
+        TestAssert.Equal(1, lair.Plays("Dance"), "Elise dances in front of Vilemaw: it dances");
+        TestAssert.Equal(0, lair.Failures.Count, "no script failure: " + string.Join("; ", lair.Failures));
+    }
+
     private static string? Override(Entity unit, string animation) =>
         unit.ScriptAnimationOverrides.TryGetValue(animation, out var value) ? value : null;
 
@@ -361,6 +425,34 @@ public static class Map10VilemawChecks
                 bytes[0] == SpellPackets.CastSpellAnswerOpcode && BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(1)) == Vilemaw.NetId &&
                 BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(11)) == hash);
         }
+
+        /// <summary>The champion's own client asks for the emote.</summary>
+        public void Emote(Entity hero, ChampionEmote emote)
+        {
+            var request = new byte[EmotePackets.Length];
+            request[0] = EmotePackets.ClientOpcode;
+            BinaryPrimitives.WriteUInt32LittleEndian(request.AsSpan(1), hero.NetId);
+            BinaryPrimitives.WriteUInt32LittleEndian(request.AsSpan(5), (uint)emote);
+            var accepted = false;
+            Runtime.Session.Receive(ReferenceEquals(hero, Order) ? 100 : 101, 1, Runtime.Cipher.Encrypt(request),
+                context => accepted = Runtime.Dependencies.Gameplay(context));
+            TestAssert.True(accepted, "the emote request is accepted");
+        }
+
+        /// <summary>How many times the Order client was told to play Vilemaw's <paramref name="clip"/>.</summary>
+        public int Plays(string clip) => Animations(0xB9, 13, clip);
+
+        /// <summary>Whether every play of the clip asks the client to loop it (bit 0 of the flags).</summary>
+        public bool Loops(string clip) => _capture.Packets.Select(packet => packet.Plaintext.ToArray()).Where(bytes =>
+            bytes.Length >= 13 + clip.Length && bytes[0] == 0xB9 && BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(1)) == Vilemaw.NetId &&
+            System.Text.Encoding.ASCII.GetString(bytes, 13, bytes.Length - 13).TrimEnd('\0') == clip).All(bytes => (bytes[5] & 1) != 0);
+
+        /// <summary>How many times it was told to stop it.</summary>
+        public int Stops(string clip) => Animations(0x2B, 6, clip);
+
+        private int Animations(byte opcode, int nameAt, string clip) => _capture.Packets.Select(packet => packet.Plaintext.ToArray()).Count(bytes =>
+            bytes.Length >= nameAt + clip.Length && bytes[0] == opcode && BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(1)) == Vilemaw.NetId &&
+            System.Text.Encoding.ASCII.GetString(bytes, nameAt, bytes.Length - nameAt).TrimEnd('\0') == clip);
 
         /// <summary>The champion's hit wakes Vilemaw (CharOnPreDamage starts the rotation).</summary>
         public void Wake(Entity hero) =>

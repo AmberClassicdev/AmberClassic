@@ -12,3 +12,11 @@ BuffOnUpdateStatsBuildingBlocks = {
   { Function = BBMath, Params = { Src1Var = "PercentMissing", Src1Value = 0, Src2Value = 1.5, DestVar = "RegenBonus", MathOp = MO_MULTIPLY } },
   { Function = BBIncPercentPARRegenMod, Params = { PARType = PAR_MANA, TargetVar = "Owner", DeltaVar = "RegenBonus", Delta = 0 } },
 }
+-- A champion that dances carries TTSpiderDanceToken, which this buff's stub preloads, for 5 s: Vilemaw's TTSpiderDanceManager looks for it.
+BuffOnEmoteBuildingBlocks = {
+  { Function = BBIfEmoteIs, Params = { EmoteId = 0 }, SubBlocks = {
+    { Function = BBSpellBuffAdd, Params = { TargetVar = "Owner", AttackerVar = "Owner", BuffName = "TTSpiderDanceToken", BuffAddType = BUFF_REPLACE_EXISTING,
+      StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 5, BuffVarsTable = "NextBuffVars", TickRate = 0,
+      CanMitigateDuration = false, IsHiddenOnClient = true } },
+  } },
+}
