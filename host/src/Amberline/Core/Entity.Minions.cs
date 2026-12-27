@@ -68,7 +68,9 @@ public sealed partial class Entity
 
     internal void RetainLaneRouteForControl()
     {
-        if (UnitType != UnitType.Minion || MinionType is null ||
+        // A Dominion wave unit has no MinionType, only its lane script, and walks a lane like any other (WaveUnitKeepsItsLane).
+        if (UnitType != UnitType.Minion ||
+            MinionType is null && !(WaveUnitKeepsItsLane && Simulation.Minions.OdinWaves.ScriptOf(this) is not null) ||
             MinionState is not (MinionAiState.March or MinionAiState.Idle) || LaneDone ||
             InterruptedLaneWaypoints.Count != 0 || Waypoints.Count == 0) return;
         InterruptedLaneWaypoints = Waypoints.ToList();
