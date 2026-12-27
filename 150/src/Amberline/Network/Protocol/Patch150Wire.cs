@@ -283,7 +283,7 @@ public static class Patch150Wire
     // the champion book's slot 0/1 with the VO flag.
     // A slot above 63 has no place in the 150 byte: the packet is dropped, not sent to another slot.
     // Bit 7 (Riot's 150/151 replays, 1 767 of them): only on the champion book's slot 3, and only when a script sets that cooldown
-    // (BBSetSlotSpellCooldownTime and its Ver2, whatever their BroadcastEvent): Ezreal's and Ryze's cooldown cuts, Skarner, Zilean's
+    // to a computed time (BBSetSlotSpellCooldownTime and its Ver2, whatever their BroadcastEvent; ProtocolSpellEffectSink.SendScriptCooldown): Ezreal's and Ryze's cooldown cuts, Skarner, Zilean's
     // Rewind, the end of Irelia's, Twisted Fate's, Wukong's, Talon's, Riven's, Ahri's, Katarina's, Jarvan's ultimates. The engine's own
     // R cooldowns (cast, form swap, ammo: Nidalee, Elise, Jayce, Teemo...) leave it clear. It comes as the server's 11th byte.
     private static byte[]? SetCooldown(ReadOnlySpan<byte> p)

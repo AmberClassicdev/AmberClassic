@@ -991,7 +991,7 @@ internal sealed class BbSpellHost : IBbHost
         };
     }
 
-    public void SetSlotSpellCooldownTime(object? owner, object? slot, double? spellbook, double? slotType, object? cooldown)
+    public void SetSlotSpellCooldownTime(object? owner, object? slot, double? spellbook, double? slotType, object? cooldown, bool computed)
     {
         NoProbe();
         var hero = UnitOrSelf(owner);
@@ -1023,7 +1023,7 @@ internal sealed class BbSpellHost : IBbHost
         var seconds = hero.CooldownsDisabled ? 0.0 : Math.Max(0.0, BbRuntimeNames.Number(cooldown));
         hero.SpellCooldowns[index] = seconds;
         // 1.0.0.150: a script's ultimate cooldown carries the client's ready-voice bit (Patch150Wire.SetCooldown).
-        Spells.Effects.SendScriptCooldown(hero, index, seconds);
+        Spells.Effects.SendScriptCooldown(hero, index, seconds, computed);
     }
 
     /// <summary>
