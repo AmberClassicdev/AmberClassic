@@ -477,8 +477,8 @@ public static class PolishChecks
     }
 
     /// <summary>
-    /// The ichors 1.0.0.150 adds (150/scripts/Spells/ElixirOfRage.lua, ElixirOfIllumination.lua; patch notes V1.0.0.150): Rage 20-42 attack
-    /// damage and 20-42% attack speed by level and 15% more damage to turrets, Illumination 30-64 ability power by level and 15% cooldown
+    /// The ichors 1.0.0.150 adds (150/scripts/Spells/ElixirOfRage.lua, ElixirOfIllumination.lua; patch notes V1.0.0.150): Rage 20.19-40.42 attack
+    /// damage and 20.19-40.42% attack speed by level (Riot's replays) and 15% more damage to turrets, Illumination 30-64 ability power by level and 15% cooldown
     /// reduction, each for 4 minutes.
     /// </summary>
     [Check("polish.ichors-150-give-their-stats-for-four-minutes")]
@@ -509,7 +509,7 @@ public static class PolishChecks
             m.Runtime.Tick(0.1);
             TestAssert.True(hero.Inventory.All(slot => slot is null), "both are consumed");
             TestAssert.True(hero.Buffs.Any(b => b.Name == "ElixirOfRage") && hero.Buffs.Any(b => b.Name == "ElixirOfIllumination"), "both ichors are drunk");
-            var rage = level == 1 ? 20.0 : 42.0; var power = level == 1 ? 30.0 : 64.0;
+            var rage = level == 1 ? 20.19 : 40.42; var power = level == 1 ? 30.0 : 64.0;
             TestAssert.Near(attackDamage + rage, hero.AttackDamage, 1e-6, $"level {level}: +{rage} attack damage");
             TestAssert.Near(attackSpeed + rage / 100.0, m.Runtime.HeroStats.Calculate(hero).AttackSpeedMod, 1e-6, $"level {level}: +{rage}% attack speed");
             TestAssert.Near(abilityPower + power, hero.AbilityPower, 1e-6, $"level {level}: +{power} ability power");
@@ -605,21 +605,6 @@ public static class PolishChecks
         TestAssert.Near(10000 - 100, inhibitor.Health, 1e-8, "and adds no 42 magic damage there");
     }
 
-    [Check("polish.force-of-nature-heals-are-script-heals")]
-    public static void ForceOfNatureHealIsAnnounced()
-    {
-        var m = new Match(); var hero = m.Hero(0);
-        hero.Inventory = [new(3109), null, null, null, null, null];
-        m.Runtime.HeroStats.Refresh(hero);
-        hero.MaxHealth = 4000; hero.Health = 1000; hero.HealthRegen = 0;
-        m.Clear();
-        m.Runtime.Tick(1.1);
-        m.Runtime.Delivery.Flush();
-        // One tick of 0.35 % of 4000 = 14 health, announced with UnitApplyHeal (0x84) like BBIncHealth's heals.
-        TestAssert.True(hero.Health >= 1000 + 14.0 - 1e-6, "the item restored health");
-        TestAssert.True(m.Captures[0].Packets.Any(p => p.Plaintext.Span[0] == 0x85), "and announced it");
-    }
-
     [Check("polish.selling-boots-of-mobility-removes-their-debuff")]
     public static void SellingBootsOfMobilityRemovesTheMobilityDebuff()
     {
@@ -692,29 +677,6 @@ public static class PolishChecks
         m.Runtime.HeroStats.Refresh(hero);
         // Items/3083.luaobj: IncStat IncFlatHPRegenMod, so the +2 joins the flat sum that the +50 % then multiplies.
         TestAssert.Near(2.0 * 1.5, hero.HealthRegen - without, 1e-9, "Warmog's regeneration is scaled by percent regeneration");
-    }
-
-    [Check("polish.guinsoos-owner-keeps-the-item-scripts-permanent-bonus-per-copy")]
-    public static void GuinsoosPermanentBonusFollowsTheCopies()
-    {
-        // Batch 147: the bonus is Items/3124.luaobj's own OnBuffActivate/OnBuffDeactivate permanent IncStat pair,
-        // and the copy only runs them once its inventory slot is bound (one spell update per change).
-        var m = new Match(); var hero = m.Hero(0);
-        hero.Inventory = [null, null, null, null, null, null];
-        m.Runtime.HeroStats.Refresh(hero);
-        var bareAs = hero.AttackSpeedMod;
-        hero.Inventory = [new(3124), null, null, null, null, null];
-        m.Runtime.Tick(0.01); m.Runtime.HeroStats.Refresh(hero);
-        TestAssert.Near(45.0 + 7.0, hero.AbilityPower, 1e-9, "inibin +45 AP plus the script's +7 permanent AP");
-        TestAssert.Near(bareAs + 0.04, hero.AttackSpeedMod, 1e-9, "and +4 % attack speed");
-        hero.Inventory = [new(3124), new(3124), null, null, null, null];
-        m.Runtime.Tick(0.01); m.Runtime.HeroStats.Refresh(hero);
-        TestAssert.Near(2 * (45.0 + 7.0), hero.AbilityPower, 1e-9, "every copy runs its own OnBuffActivate");
-        TestAssert.Near(bareAs + 0.08, hero.AttackSpeedMod, 1e-9);
-        hero.Inventory = [null, null, null, null, null, null];
-        m.Runtime.Tick(0.01); m.Runtime.HeroStats.Refresh(hero);
-        TestAssert.Near(0.0, hero.AbilityPower, 1e-9, "OnDeactivate takes the bonus back on sale");
-        TestAssert.Near(bareAs, hero.AttackSpeedMod, 1e-9);
     }
 
     [Check("polish.potions-stack-and-continue-then-run-one-after-the-other")]

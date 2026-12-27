@@ -4,10 +4,15 @@
 -- 1.0.0.150 replay 5f6e5c45 (Heart of Gold bought at 374.2 s, 540 values, 2 at 382.4 s, 520 at 1418.7 s) and 1.0.0.151 replay 462aa71d
 -- (Heart of Gold, 368 values). Reconstruction: the count is the time since the item's PhilosophersStone window opened x 0.5, rounded down; Riot's
 -- count runs 2 to 4 s behind that (when its clock started is not known).
+-- The gold itself starts about 2 seconds after the purchase: in Riot's 1.0.0.150 replays (20 purchases of the four gold items) the first
+-- half-second payment with the extra 0.25 gold comes 2.4 to 3.0 s after it. Reconstruction: the script's window opens at its first 2-second
+-- turn and is renewed every 2 seconds instead of 9 (the client is never told of an Internal buff).
 Patches = {
-  { Global = "OnBuffActivateBuildingBlocks", Append = {
+  { Global = "OnActivateBuildingBlocks", New = true, Value = {
     { Function = BBGetGameTime, Params = { SecondsVar = "GoldStart", SecondsVarTable = "InstanceVars" } },
+    { Function = BBMath, Params = { Src1Var = "GoldStart", Src1VarTable = "InstanceVars", Src1Value = 0, Src2Value = 2, MathOp = MO_ADD, DestVar = "GoldStart", DestVarTable = "InstanceVars" } },
   } },
+  { Global = "UpdateSelfBuffActionsBuildingBlocks", Function = "BBExecutePeriodically", Where = { TimeBetweenExecutions = 9 }, Set = { TimeBetweenExecutions = 2 } },
   { Global = "UpdateSelfBuffActionsBuildingBlocks", Append = {
     { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },
     { Function = BBMath, Params = { Src1Var = "Now", Src1Value = 0, Src2Var = "GoldStart", Src2VarTable = "InstanceVars", Src2Value = 0, MathOp = MO_SUBTRACT, DestVar = "GoldEarned" } },
