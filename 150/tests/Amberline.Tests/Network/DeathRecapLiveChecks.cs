@@ -1959,8 +1959,9 @@ public static class DeathRecapLiveChecks
             owner.ArmorPenetrationFlat = 20.0;
             victim.MaxHealth = victim.Health = 5000.0;
             victim.Armor = 100.0;
+            // The swing of a pet arrives with the class ratio on champions (dr_UnitToHero 0.6); the Logic buff's hit is the swing without it.
             TestAssert.True(match.Runtime.Combat.ApplyHit(ghoul.NetId, victim.NetId,
-                100.0, DamageType.Physical, DamageSourceKind.Basic),
+                100.0 * 0.6, DamageType.Physical, DamageSourceKind.Basic),
                 $"{kind} ghoul hit lands");
             // PreDamage delegates this attack to the existing owner Proc
             // path before the Basic-only passive multiplier can run.
