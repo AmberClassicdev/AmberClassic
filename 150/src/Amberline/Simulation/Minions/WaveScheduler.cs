@@ -345,6 +345,7 @@ public sealed class WaveScheduler
         // The lane route is the minion's first path, installed the way the client installs every path (MovementSystem.InstallPath).
         route = MovementSystem.InstallPath(entity, route,
             new NavigationBounds(_navigation.MinX, _navigation.MaxX, _navigation.MinZ, _navigation.MaxZ));
+        entity.LaneRoute = route;
         entity.LastAnchorTime = now;
         // Batch 910: the movement soft caps from the spawn on (BuffLifecycle.RecomputeMovementSpeed); 325 is inside 220..415 and stays.
         BuffLifecycle.RecomputeMovementSpeed(entity);
