@@ -113,4 +113,92 @@ public static class ItemPurchaseChecks150
         Wait(match, 11.0);
         TestAssert.Near(regen, hero.HealthRegen, 1e-6, "nothing is left once the window has run out");
     }
+
+    // The kills between a purchase and a death, and the attack damage lost at it, in Riot's 1.0.0.150/151 replays: 5 stacks lose 3, 7 lose 4, 1 loses 1.
+    [Check("items150.bloodthirster-keeps-the-smaller-half-of-an-odd-count")]
+    public static void BloodthirsterHalvesDown()
+    {
+        using var match = Open();
+        var hero = match.Hero;
+        var damage = hero.AttackDamage;
+        Wear(match, 3072);
+        Wait(match, 0.3);
+        void Farm(int kills)
+        {
+            for (var kill = 0; kill < kills; kill++)
+            {
+                var minion = LaneMinion(match, new Position2(hero.Position.X + 100, hero.Position.Z));
+                TestAssert.True(match.Runtime.Combat.Kill(minion, hero.NetId), "the minion dies");
+                Wait(match, 0.05);
+            }
+            Wait(match, 0.3);
+        }
+        void Die()
+        {
+            match.Runtime.Combat.ApplyHit(match.Foe.NetId, hero.NetId, 1e6, DamageType.True, DamageSourceKind.Spell);
+            TestAssert.False(hero.Alive, "the holder dies");
+            Wait(match, 0.3);
+            TestAssert.True(match.Runtime.Combat.RespawnImmediately(hero), "and comes back");
+            Wait(match, 0.3);
+        }
+        Farm(7);
+        TestAssert.Near(damage + 67, hero.AttackDamage, 1e-6, "60 and one a kill");
+        TestAssert.Near(0.12 + 7 * 0.002, hero.LifeSteal, 1e-6, "0.2% life steal a kill");
+        foreach (var left in new[] { 3, 1, 0 })
+        {
+            Die();
+            TestAssert.Near(damage + 60 + left, hero.AttackDamage, 1e-6, $"{left} left");
+            TestAssert.Near(0.12 + left * 0.002, hero.LifeSteal, 1e-6, $"life steal of {left}");
+        }
+    }
+
+    [Check("items150.the-sale-of-the-last-scripted-item-takes-its-stats-back")]
+    public static void LastItemSold()
+    {
+        using var match = new Match("Annie", foeChampion: "Orianna");
+        Wear(match);
+        Wait(match, 0.1);
+        var hero = match.Hero;
+        var power = hero.AbilityPower;
+        foreach (var item in new[] { 3003, 3072 })
+        {
+            var damage = hero.AttackDamage;
+            Wear(match, item);
+            Wait(match, 1.5);
+            if (item == 3072)
+            {
+                var minion = LaneMinion(match, new Position2(hero.Position.X + 100, hero.Position.Z));
+                match.Runtime.Combat.Kill(minion, hero.NetId);
+                Wait(match, 0.3);
+            }
+            TestAssert.True(hero.AbilityPower > power + 45 || hero.AttackDamage > damage + 60, $"{item}: the script's own share is there");
+            Wear(match);
+            Wait(match, 6.0);
+            TestAssert.Near(power, hero.AbilityPower, 1e-6, $"{item}: no ability power left");
+            TestAssert.Near(damage, hero.AttackDamage, 1e-6, $"{item}: no attack damage left");
+        }
+    }
+
+    [Check("items150.two-blades-of-the-ruined-king-deal-their-unique-passive-once")]
+    public static void TwoRuinedKings()
+    {
+        double Lost(params int[] items)
+        {
+            using var match = Open(items);
+            Wait(match, 0.5);
+            var foe = match.Foe;
+            var total = 0.0;
+            for (var hit = 0; hit < 3; hit++)
+            {
+                foe.Health = foe.MaxHealth;
+                TestAssert.True(match.Runtime.Combat.ApplyHit(match.Hero.NetId, foe.NetId, 100, DamageType.Physical, DamageSourceKind.Basic), "the hit lands");
+                total += foe.MaxHealth - foe.Health;
+                Wait(match, 0.3);
+            }
+            return total;
+        }
+        var one = Lost(3153);
+        TestAssert.True(one > Lost() + 1, "4% of current health on each hit");
+        TestAssert.Near(one, Lost(3153, 3153), 0.05, "a second copy adds nothing to a hit");
+    }
 }
