@@ -22,6 +22,11 @@ local Frenzy = {Function = BBIf, Params = {Src1Var = "Target", CompareOp = CO_IS
 local Strike = {Function = BBApplyDamage, Params = {AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", TargetVar = "Target", Damage = 0,
   DamageVar = "Damage", DamageType = MAGIC_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELL, PercentOfAttack = 1, SpellDamageRatio = 0,
   SpellDamageRatioVar = "APRatio", PhysicalDamageRatio = 1, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false}}
+-- Her basic attack is ready again as the slash ends: Riot's servers (1.0.0.146, 151 and 152) followed 13 of the 14 casts made well before her
+-- next attack was due with an attack 0.22 to 0.27 s after the cast, and a swing in its windup began again (49 of 49).
+SelfExecuteBuildingBlocks = {
+  {Function = BBCancelAutoAttack, Params = {TargetVar = "Owner", Reset = true}},
+}
 TargetExecuteBuildingBlocks = {
   {Function = BBGetSpellEffect, Params = {DestVar = "BaseDamage", Effect = 1}},
   {Function = BBGetSpellCoefficient, Params = {DestVar = "APRatio", Coefficient = 1}},
