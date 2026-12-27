@@ -98,23 +98,24 @@ internal sealed class TowerDefenseMode : ITowerDefenseGame
             .Select((hero, index) => new TowerDefensePlayer(index, index % Map.Lanes.Count, hero)).ToList();
         // The whole map stays in sight: a tower defense hides nothing.
         Engine.World.AddTimedVisionBubble(Team.Order, new Position2(6477, 6424), 20000, 25000, revealStealth: true);
-        // The client's start camera looked at the fountain every champion is created at: a champion moved to its own lane takes it along.
-        foreach (var player in _players)
-            if (Place(player)) FocusCamera(player.Champion);
+        foreach (var player in _players) Place(player);
         for (var lane = 0; lane < Map.Lanes.Count; lane++) ShowNexus(lane, 1);
         foreach (var module in _modules) module.Start(this);
         Engine.Log?.Write("GAMEPLAY", "INFO", "td.start", new Dictionary<string, object?> { ["players"] = _players.Count, ["lanes"] = Map.Lanes.Count });
     }
 
-    /// <summary>Puts a champion back on its own lane; false when it already stands there.</summary>
-    private bool Place(TowerDefensePlayer player)
+    /// <summary>
+    /// Puts a champion back on its own lane, its player's camera with it: at the start and at a return from death the client looks at the
+    /// left side's fountain.
+    /// </summary>
+    private void Place(TowerDefensePlayer player)
     {
         var at = Map.Lanes[player.Lane].Hero;
         var away = player.Champion.Position - at;
-        if (away.X * away.X + away.Z * away.Z < 500 * 500) return false;
+        if (away.X * away.X + away.Z * away.Z < 500 * 500) return;
         Engine.Units.RunLevelBlock("BBTeleportToPosition", new BbTable { ["OwnerVar"] = "Champion", ["CastPositionName"] = "Lane" },
             new BbTable { ["Champion"] = player.Champion, ["Lane"] = new BbTable { ["x"] = at.X, ["y"] = 0.0, ["z"] = at.Z } }, player.Champion);
-        return true;
+        FocusCamera(player.Champion);
     }
 
     /// <summary>Centres the champion's own client on it, as the start burst does: the tiny travel time snaps, zero would divide by zero.</summary>
