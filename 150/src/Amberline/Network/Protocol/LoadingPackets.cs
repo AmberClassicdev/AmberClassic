@@ -9,7 +9,8 @@ public readonly record struct LeagueLoadingPlayer(
     int TeamId,
     string SummonerSpell1 = SummonerLoadout.DefaultFirst,
     string SummonerSpell2 = SummonerLoadout.DefaultSecond,
-    int SkinId = 0);
+    int SkinId = 0,
+    int HonorBadges = 0);
 
 public static class LoadingPackets
 {
@@ -208,6 +209,8 @@ public static class LoadingPackets
     /// char[25] at byte 0x8FE, tag char[7] at byte 0x917, chaos name at byte 0x91E, tag at byte 0x937; the client stores them for teams 100 and 200,
     /// through two of its routines) and a stats endpoint (host char[1024] at byte 0x93E, path char[1024] at byte 0xD3E, port u16 at byte 0x113E, a flag u8
     /// at byte 0x1140; an empty host disables it). This server sends no team names and no endpoint.
+    /// The 1.0.0.150 PlayerLiteInfo also holds the loading screen's Honor crests, which 132 has no bytes for: when a player wears one, the
+    /// <see cref="SynchVersionBadgesLength"/> bytes after the 132 packet are each entry's crest bits, and Patch150Wire lays them out.
     /// </summary>
     public static PlaintextPacket SynchVersionS2C(
         string championName = "Annie",
@@ -224,7 +227,9 @@ public static class LoadingPackets
         // The client loads LEVELS\Map<mapId> from this int: 1 Summoner's Rift, 2 the Harrowing rift, 3 the Basic Tutorial, 4 Twisted Treeline, 8 The Crystal Scar.
         if (!GameMaps.IsSupported(mapId)) throw new ArgumentOutOfRangeException(nameof(mapId));
 
-        using var writer = ProtocolEncoding.Writer(SynchVersionLength, out var stream);
+        var badges = roster.Any(player => player.HonorBadges != 0);
+        var length = SynchVersionLength + (badges ? SynchVersionBadgesLength : 0);
+        using var writer = ProtocolEncoding.Writer(length, out var stream);
         writer.Write((byte)0x58);
         writer.Write(LeagueProtocolConstants.VariantNetId);
         writer.Write((byte)1);
@@ -237,8 +242,11 @@ public static class LoadingPackets
         ProtocolEncoding.WriteFixedAscii(writer, GameMaps.ClientModeOf(mapId, mode ?? GameMaps.ModeOf(mapId)), 128, 127);
         // The ranked team names and tags (2 x (25 + 7)) and the stats endpoint (1024 + 1024 + 2 + 1), all empty.
         writer.Write(new byte[2 * (25 + 7) + 1024 + 1024 + 2 + 1]);
+        if (badges)
+            for (var index = 0; index < SynchVersionBadgesLength; index++)
+                writer.Write(index < roster.Length ? checked((byte)roster[index].HonorBadges) : (byte)0);
         writer.Flush();
-        RequireLength(stream, SynchVersionLength, nameof(SynchVersionS2C));
+        RequireLength(stream, length, nameof(SynchVersionS2C));
         return ProtocolEncoding.Packet(
             LeagueProtocolConstants.VariantChannel,
             ProtocolEncoding.Finish(stream),
@@ -248,6 +256,9 @@ public static class LoadingPackets
 
     /// <summary>132 SynchVersionS2C's size, 0x1141 bytes.</summary>
     public const int SynchVersionLength = 4417;
+
+    /// <summary>The crest bits <see cref="SynchVersionS2C"/> appends when a player wears an Honor crest: one byte per PlayerLiteInfo.</summary>
+    public const int SynchVersionBadgesLength = 12;
 
     /// <summary>132 PlayerLiteInfo's size, 0x9F bytes (126: 87).</summary>
     public const int PlayerLiteInfoLength = 159;
