@@ -51,4 +51,42 @@ public static class KillTooltip150Checks
         }
         TestAssert.Equal("", string.Join(" ; ", wrong), "kill counters");
     }
+
+    [Check("scripting.authored150-loaded-dice-counts-the-gold-of-each-holder")]
+    public static void LoadedDice()
+    {
+        // Riot's 0x7D for Second_Sight (1.0.0.150 replay 14aa14e8, five of 1.0.0.151): +2 per kill of the holder, each his own count; the buff
+        // ends with Twisted Fate dead for 5 s and the next one opens on the total reached.
+        using var match = new Match("TwistedFate");
+        match.Advance(0.6);
+        double? Shown(Entity hero) => Buff(hero, "SecondSight") is { } buff ? buff.Payload.TooltipValue1 : null;
+        void Kill(Entity hero)
+        {
+            var victim = Enemy(match, "Victim", new Position2(hero.Position.X + 100, hero.Position.Z));
+            victim.Health = 1.0;
+            match.Runtime.Combat.QueueScriptedHit(hero, victim, 999.0, DamageType.True, DamageSourceKind.Spell, 0.0);
+            match.Advance(0.3);
+            TestAssert.True(!victim.Alive, "the minion dies");
+        }
+        TestAssert.True(Shown(match.Hero) is not null && Shown(match.Ally) is not null, "Loaded Dice is on both");
+        var gold = match.Ally.Gold;
+        Kill(match.Hero);
+        for (var i = 0; i < 3; i++) Kill(match.Ally);
+        TestAssert.Near(2, Shown(match.Hero) ?? -1, 1e-6, "Twisted Fate: one kill");
+        TestAssert.Near(6, Shown(match.Ally) ?? -1, 1e-6, "his ally: three kills");
+        TestAssert.True(match.Ally.Gold >= gold + 6, "the ally is paid");
+        // The renewal of every 4 s keeps the count.
+        match.Advance(9.0);
+        TestAssert.Near(6, Shown(match.Ally) ?? -1, 1e-6, "after two renewals");
+        // Twisted Fate dead: the aura runs out on the ally, and the next one opens on the total.
+        match.Runtime.Combat.QueueScriptedHit(match.Foe, match.Hero, 99999.0, DamageType.True, DamageSourceKind.Spell, 0.0);
+        match.Advance(6.0);
+        TestAssert.True(!match.Hero.Alive, "Twisted Fate is dead");
+        TestAssert.True(Shown(match.Ally) is null, "the aura ran out");
+        for (var i = 0; i < 1200 && Shown(match.Ally) is null; i++) match.Advance(0.1);
+        TestAssert.Near(6, Shown(match.Ally) ?? -1, 1e-6, "the new aura opens on the total");
+        TestAssert.Near(2, Shown(match.Hero) ?? -1, 1e-6, "his own total outlives his death");
+        Kill(match.Ally);
+        TestAssert.Near(8, Shown(match.Ally) ?? -1, 1e-6, "and counts on");
+    }
 }
