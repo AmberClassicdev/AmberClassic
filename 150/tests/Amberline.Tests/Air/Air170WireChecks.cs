@@ -303,7 +303,8 @@ public static class Air170WireChecks
 
     /// <summary>
     /// The Honor crests the host gives by summoner name (PlatformKudos.BadgesFile): worn in the GameDTO's participants (GameParticipant.badges,
-    /// bit 3 honorable opponent), congratulated for once at login, read again when the file changes, kept when it cannot be read.
+    /// bit 3 honorable opponent), congratulated for once at login, read again when the file changes, kept when it cannot be read; the launched
+    /// game's roster takes them to the match server for the loading screen.
     /// </summary>
     [Check("server.air170-honor-crests")]
     public static void HonorCrests() => HonorCrestsAsync().GetAwaiter().GetResult();
@@ -325,7 +326,8 @@ public static class Air170WireChecks
             await using var manager = new GameManager(new HostSettings(GameData.Default.Paths.Root, Path.Combine(root, "none.exe"),
                 FirstGamePort: PlatformLine.FirstGamePort, MaxGames: 1, BindAddress: "127.0.0.1"), Path.Combine(root, "games"));
             var kudos = new PlatformKudos(home);
-            var games = new PlatformGames(accounts, manager, "127.0.0.1") { HonorBadges = kudos.Badges };
+            var clock = new HostActivityChecks.Clock();
+            var games = new PlatformGames(accounts, manager, "127.0.0.1", clock) { HonorBadges = kudos.Badges };
             var rpc = new PlatformServices(accounts, sessions, games, kudos: kudos);
             var file = Path.Combine(home, PlatformKudos.BadgesFile);
             var date = DateTime.UtcNow;
@@ -339,6 +341,14 @@ public static class Air170WireChecks
             TestAssert.Equal(0, Pending("a"), "once");
             TestAssert.Equal(0, new PlatformKudos(home).PendingBadges(worn), "once, also after a restart");
             TestAssert.Equal(0, Pending("b"), "nobody else");
+
+            // The server executable is an empty file, so no match starts; the roster it would read is written before the process.
+            HostActivityChecks.Solo(games, clock, worn, "launched");
+            var written = Directory.GetFiles(Path.Combine(root, "games"), "roster.json", SearchOption.AllDirectories).Single();
+            TestAssert.Equal(8, MatchRoster.Read(written).Single().HonorBadges, "the match server's roster");
+            TestAssert.False(File.ReadAllText(written).Replace("\"HonorBadges\": 8", "").Contains("HonorBadges"), "once");
+            TestAssert.False(JsonSerializer.Serialize(plain.Loadout, MatchRoster.JsonOptions).Contains("HonorBadges"),
+                "a seat without a crest is written as before");
 
             games.Create(worn, "crests", "", 1, 2, AirGameDtos.BlindPickConfigId, "CLASSIC", "NONE");
             var lobby = (AsObject)games.Current(worn.Id)!;
