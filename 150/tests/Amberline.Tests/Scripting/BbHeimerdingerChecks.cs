@@ -290,6 +290,38 @@ public static class BbHeimerdingerChecks
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));
     }
 
+    /// <summary>A turret placed during one UPGRADE!!! keeps a red layer after it; the next one stacks the blue layer on it and pops back to red.</summary>
+    [Check("scripting.bb-heimerdinger-a-turret-turns-blue-at-every-upgrade")]
+    public static void TurretTurnsBlueAtEveryUpgrade()
+    {
+        using var match = Arena();
+        for (var rank = 2; rank <= 5; rank++)
+        {
+            match.Learn(rank);
+            match.Module.OnRankUp(match.Runtime.Spells, match.Hero, 0, rank);
+        }
+        match.Refill();
+        TestAssert.True(match.Cast(3, at: match.Hero.Position), "UPGRADE!!! casts");
+        match.Advance(0.6);
+        TestAssert.True(match.Cast(0, at: TurretSpot(match)), "a turret during the upgrade");
+        match.Advance(0.6);
+        var turret = Turrets(match).Single();
+        match.Advance(11);
+        TestAssert.False(turret.Buffs.Any(buff => buff.Name == "UpgradeSlow"), "the upgrade is over");
+        TestAssert.Equal("HeimerTRed", turret.ScriptCharacterData?.SkinName, "the turret is red after the upgrade");
+        for (var round = 0; round < 2; round++)
+        {
+            match.Refill();
+            TestAssert.True(match.Cast(3, at: match.Hero.Position), "UPGRADE!!! again");
+            match.Advance(0.6);
+            TestAssert.Equal("HeimerTBlue", turret.ScriptCharacterData?.SkinName, "blue while upgraded");
+            match.Advance(11);
+            TestAssert.Equal("HeimerTRed", turret.ScriptCharacterData?.SkinName, "red again");
+            TestAssert.Equal(0, turret.BuriedCharacterLayers.Count, "no layer left under it");
+        }
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));
+    }
+
     [Check("scripting.bb-heimerdinger-passive-cuts-cooldowns-by-ten-percent")]
     public static void PassiveCutsCooldowns()
     {
