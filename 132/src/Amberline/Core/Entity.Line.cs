@@ -10,4 +10,11 @@ public sealed partial class Entity
     /// 11 626; Portal to the Void / TestCubeRender, 2 686; Jack In The Box / ShacoBox, 2 209). Null for a unit no script named.
     /// </summary>
     public string? SpawnName { get; set; }
+
+    /// <summary>
+    /// Whether a Dominion wave unit keeps its lane under a control, as a lane minion does (<see cref="RetainLaneRouteForControl"/>). Without it a
+    /// stunned, rooted, feared or pushed unit walked across the map to the enemy base. Recorded 1.0.0.132 games (3 Dominion games, 2,077 units
+    /// that are not champions, 18,210 orders): 12 orders end where those units walked to, all from less than 3,000 units away.
+    /// </summary>
+    private const bool WaveUnitKeepsItsLane = true;
 }
