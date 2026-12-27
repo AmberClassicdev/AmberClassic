@@ -299,7 +299,7 @@ public static partial class P1NetworkChecks
         bool SawRemoval(LeagueEnetEvent item) => item.Channel == 0 &&
             DecodeReconnectPayload(runtime.Cipher, item) is { Length: 16 } removal && removal[0] == 0x01 &&
             BinaryPrimitives.ReadUInt32LittleEndian(removal.AsSpan(4)) == leaver.ClientId;
-        leaverPeer.Send(1, new byte[] { 0x95, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
+        leaverPeer.Send(1, new byte[] { 0x8C, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
         leaverHost.Flush();
         Wait(() => leaver.ConnectionId is null && watcherEvents.Any(SawRemoval), leaverHost, watcherHost);
         TestAssert.Equal(1, watcherEvents.Count(SawRemoval), "one leave notice");
@@ -315,12 +315,12 @@ public static partial class P1NetworkChecks
         returnPeer.Send(0, runtime.Session.BuildKeyCheck(1), LeagueEnetPacketFlags.Reliable);
         returnHost.Flush();
         Wait(() => leaver.ConnectionId is not null, watcherHost, returnHost);
-        returnPeer.Send(1, new byte[] { 0xC6 }, LeagueEnetPacketFlags.Reliable);
-        returnPeer.Send(1, new byte[] { 0xC7, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
+        returnPeer.Send(1, new byte[] { 0xBA }, LeagueEnetPacketFlags.Reliable);
+        returnPeer.Send(1, new byte[] { 0xBB, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
         returnHost.Flush();
         Wait(() => leaver.Loaded, watcherHost, returnHost);
         Wait(() => leaver.Spawned, watcherHost, returnHost);
-        returnPeer.Send(1, new byte[] { 0xC7, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
+        returnPeer.Send(1, new byte[] { 0xBB, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
         returnHost.Flush();
         Wait(() => leaver.Ready && Saw(watcherEvents, 0x10), watcherHost, returnHost);
         for (var i = 0; i < 20; i++)
