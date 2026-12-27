@@ -355,7 +355,8 @@ public static class HeroStatCalculator
         // physical damage), Zhonya's Ring is Spells/ZhonyasRing.luaobj (0.3 of the flat AP pool beside its own), and
         // Archmage's own PercentMod arrives as the live MasteryBlastBuff talent 253 asks for (126: Ardor, talent 111).
         cooldownMod = Math.Max(MinimumCooldownMod, cooldownMod);
-        moveSpeed = ApplyMovementSoftCaps(moveSpeed);
+        // A speed of 0 stays 0, below the soft floor of 110 (see MovementSpeedCalculator.Calculate).
+        moveSpeed = moveSpeed <= 0.0 ? 0.0 : ApplyMovementSoftCaps(moveSpeed);
         var usesEnergy = pool == PrimaryResourceType.Energy;
         if (usesEnergy)
         {
