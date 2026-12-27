@@ -136,4 +136,31 @@ public static class BbIreliaChecks
         TestAssert.True(Buff(hero, "IreliaTranscendentBlades") is null, "the fourth blade ends the buff");
         TestAssert.True(hero.SpellCooldowns[3] > 65.0 && hero.SpellCooldowns[3] <= 70.0, "the cooldown is 70 seconds at rank one, less the time since the last blade");
     }
+
+    // 1.0.0.150: every blade leaves toward the cast's point, the first of each ult included (149 of 149 in the 1.0.0.150/151 replays). The 1.0.0.132
+    // script made R a self area when an ult ended, so the first blade of the next one ignored the aim.
+    [Check("scripting.bb-irelia-transcendent-blades-first-blade-of-the-next-ult-follows-the-aim")]
+    public static void TranscendentBladesKeepsItsAim()
+    {
+        using var match = new Match("Irelia", foeChampion: "Ezreal");
+        match.Learn(1);
+        var hero = match.Hero;
+        var foe = match.Foe;
+        for (var ult = 1; ult <= 3; ult++)
+        {
+            match.Refill();
+            // A new side each ult, away from the way she faces.
+            var side = ult % 2 == 0 ? new Position2(0.0, 600.0) : new Position2(600.0, 0.0);
+            foe.Position = new Position2(hero.Position.X + side.X, hero.Position.Z + side.Z);
+            for (var press = 1; press <= 4; press++)
+            {
+                foe.Health = foe.MaxHealth;
+                var health = foe.Health;
+                TestAssert.True(match.Cast(3, at: foe.Position), $"ult {ult}, press {press} is accepted");
+                match.Advance(1.2);
+                TestAssert.True(foe.Health < health, $"ult {ult}, blade {press} hits the foe it is aimed at");
+            }
+            TestAssert.False(hero.SpellTargetingOverrides.ContainsKey(3), $"after ult {ult}: R keeps the targeting of its record, so the client sends the aim");
+        }
+    }
 }

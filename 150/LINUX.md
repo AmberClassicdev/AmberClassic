@@ -21,7 +21,7 @@ Do not run the setup as root. It installs for your user only and asks for no adm
 
 ### With the AppImage (recommended)
 
-1. Download `Amberline-150-Player-<version>-x86_64.AppImage` from the link the host gave you.
+1. Download `Amberline-150-Player-<version>-x86_64.AppImage` from the invite page: open the invite link in your browser on the Linux PC and choose the Linux download.
 2. Allow it to run. Linux asks this for every downloaded program:
    - Steam Deck and KDE: right-click the file, then **Properties**, **Permissions**, and tick **Is executable** (Plasma 6: **Allow executing file as program**).
    - GNOME (Ubuntu, Fedora): right-click the file, then **Properties**, and turn on **Executable as Program**.
@@ -36,8 +36,10 @@ the folder of the file.
 
 ### With the script
 
-1. Open the invite link in your browser on the Linux PC. Choose the Linux download. The file is saved in your Downloads folder.
-2. Open a terminal and run the command the invite page shows. It has this form:
+The invite page offers the AppImage. The script is the same setup in a terminal, without the window.
+
+1. Download `Amberline-150-Player-<version>-linux.sh` from the [releases page](https://github.com/AmberClassicdev/amberclassic-150/releases) to your Downloads folder.
+2. Open a terminal and run this command:
 
    ```
    sh ~/Downloads/Amberline-150-Player-<version>-linux.sh

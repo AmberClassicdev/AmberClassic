@@ -685,6 +685,24 @@ pwsh -NoProfile -File ./host/tools/build-server.ps1 -Patch 150 -GameRoot <game r
   into the same output folder keeps it. For a build into another folder, pass `-Certificate <that host.pfx>`.
 - The build never copies your game or AIR client into the package. Its last step checks this.
 
+### A Linux server as a service
+
+`150/tools/build-linux-host.sh` builds one package for a Linux server with systemd. It installs Amberline as a service that starts
+with the server, updates it, and goes back to the version before:
+
+```sh
+sh 150/tools/build-linux-host.sh <version> <game release folder> <AIR client folder> <new output folder>
+```
+
+Copy the `.tar.gz`, your game folder and your AIR client folder to the server, unpack the package there and run in it:
+
+```sh
+sudo sh amberline.sh install /opt/amberline-150 --game <game release folder> --air <AIR client folder> --host <name or address> --ip <IPv4 address>
+```
+
+The package's `README.txt` has the rest: moving a Windows server with its accounts and invite links, the ports, updates, and the
+link to the host's page. This is the same Amberline as on a Windows PC, with sign-ups, file sharing and the host's page.
+
 ### The management page
 
 The management page `/manage` is available only on the server itself (`127.0.0.1:8590`). Never open its port. Reach it through
@@ -700,4 +718,5 @@ Then open `http://127.0.0.1:8590/manage` in a browser on your PC and create each
 ### Updating a rented server
 
 Stop the platform and copy the new package over the old one, except `platform/platform-data/platform.json`. Players get the new
-player tool the next time they start the game.
+player tool the next time they start the game. A server installed as a service updates with `amberline.sh update` from the new
+package.

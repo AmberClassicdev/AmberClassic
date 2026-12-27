@@ -159,6 +159,18 @@ public static class CombatPackets
     /// <summary>Patch 150: ForceSpellCast alone, Riot's stop of a standing swing for a unit that walks away (STOPREASON_MOVING).</summary>
     public const byte WalkAwayFlags = 0x02;
     public const byte LandedAttackFlags = 0x00;
+    /// <summary>
+    /// Patch 150: KeepAnimating with ForceStop, Riot's stop of a unit-target spell without a missile whose target died in its windup. In the
+    /// 1.0.0.151 to 1.0.0.154 spectator replays 53 of 55 such casts got it, on the frame of the death or the next one (the other two are a
+    /// basic attack's); in the 1.0.0.150 ones no such cast was found.
+    /// </summary>
+    public const byte TargetDiedFlags = 0x05;
+    /// <summary>
+    /// Patch 150: ForceStop with DestroyMissile, Riot's stop at the cast frame of a unit-target spell whose living target can no longer be seen or
+    /// aimed at: 159 casts of the 1.0.0.150 to 1.0.0.154 replays, in 99 of them the target left the sight, or gained a stealth or
+    /// untargetable buff (Akali's shroud, Vladimir's pool), inside the windup.
+    /// </summary>
+    public const byte TargetLostFlags = 0x14;
 
     public static PlaintextPacket NpcInstantStopAttack(uint attackerNetId, byte flags)
     {
@@ -168,6 +180,20 @@ public static class CombatPackets
         writer.Write(flags);
         writer.Flush();
         return Packet(stream, LeaguePacketReliability.Reliable, Hero(attackerNetId));
+    }
+
+    /// <summary>
+    /// Patch 150: the stop of a windup that lost its target. ForceStop, so the client's own cancel rule (CantCancelWhileWindingUp) cannot refuse it.
+    /// The spell had already replaced the unit's swing, so the attack state it ends is cleared as <see cref="StopAttack"/> clears it.
+    /// </summary>
+    public static PlaintextPacket LostTargetStop(Entity unit, bool atCastFrame)
+    {
+        ArgumentNullException.ThrowIfNull(unit);
+        AttackWire150.End(unit);
+        unit.ClientAttackArmed = false;
+        unit.ClientSwingDropped = false;
+        unit.ClientSwingMissileNetId = 0;
+        return NpcInstantStopAttack(unit.NetId, atCastFrame ? TargetLostFlags : TargetDiedFlags);
     }
 
     /// <summary>
@@ -1081,6 +1107,36 @@ public static class CombatPackets
         writer.Flush();
         // The references are the catalog row's (offsets 1 and 6); the assists are heroes, which every client holds.
         return Packet(stream, LeaguePacketReliability.Reliable, Hero(victimNetId), Target(killerNetId == 0 ? victimNetId : killerNetId));
+    }
+
+    /// <summary>EventDetailsList id 61 in the 132 list, <c>OnDeathAssist</c> (62 in 150, Patch150Wire).</summary>
+    public const byte DeathAssistEvent = 61;
+
+    /// <summary>
+    /// 1.0.0.150: a champion's assist, on the assistant, with its <c>ParamsAssist</c>. The assists of the HUD and of the scoreboard are the
+    /// client's own ASSISTS statistic, which only two things write: the whole 0x44 snapshot it asks for when the scoreboard opens, and its
+    /// OnDeathAssist listener (0x8f4e30, registered for event 0x3E at 0x8f7ac3), which adds one. Without this event the HUD kept the old
+    /// number until the scoreboard was opened. Layout, from the reader (0x457ee0: 37 bytes from the event id) and Riot's five 1.0.0.150 player
+    /// replays (448 of 448 assists, one event per name in OnChampionDie's list, in its order and before it): the victim, the time the assistant last
+    /// took part, his physical, magical and true damage to the victim, one over the number of assistants, the kill's gold, the killer.
+    /// </summary>
+    public static PlaintextPacket DeathAssist(uint assistantNetId, uint victimNetId, uint killerNetId, float lastAt,
+        float physical, float magical, float trueDamage, float share, float goldGiven)
+    {
+        using var writer = ProtocolEncoding.Writer(38, out var stream);
+        writer.Write((byte)0xAC);
+        writer.Write(assistantNetId);
+        writer.Write(DeathAssistEvent);
+        writer.Write(victimNetId);
+        writer.Write(lastAt);
+        writer.Write(physical);
+        writer.Write(magical);
+        writer.Write(trueDamage);
+        writer.Write(share);
+        writer.Write(goldGiven);
+        writer.Write(killerNetId);
+        writer.Flush();
+        return Packet(stream, LeaguePacketReliability.Reliable, Hero(assistantNetId), Target(victimNetId));
     }
 
     /// <summary>

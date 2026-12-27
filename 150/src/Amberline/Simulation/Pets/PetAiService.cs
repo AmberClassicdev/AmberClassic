@@ -132,6 +132,19 @@ public sealed class PetAiService
     }
 
     /// <summary>
+    /// Patch 150: a pet whose attack just landed goes after a target that walked out of its reach during the windup, without waiting for
+    /// its next 0.15 s scan nor for the 0.5 s plant (<see cref="PetOrders.PlantHoldSeconds"/>): Riot's servers sent the route 0.03 s after
+    /// the attack's end (<see cref="CombatService.AfterSwing150"/>), for a target 1 to 32 units out of reach as for one 100 away.
+    /// </summary>
+    public void ResumeAfterSwing(Entity pet)
+    {
+        if (!PetLuaAiEngine.IsEngagingState(Engine.AiState(pet)) || pet.Speed <= 0.0 ||
+            Engine.HeldTargetId(pet) is not uint id || _world.Get(id) is not { Alive: true } target ||
+            _combat.CanAttack(pet, target) || !_combat.CanAttackIgnoringRange(pet, target)) return;
+        Engine.Move(pet, target.Position, target, reason: "pet-engage");
+    }
+
+    /// <summary>
     /// The half of the retired clone machine the pet scripts do not carry: Yorick's revenant keeps
     /// the template's base speed and its own percentage effects, and only the owner's flat movement
     /// modifier follows him. It rides on the controller buff (the one whose CasterNetId is Yorick),

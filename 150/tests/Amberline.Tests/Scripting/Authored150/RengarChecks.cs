@@ -581,4 +581,60 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.Near(0.0, rengar.Mana, 1.01, "Ferocity spent (the bola may give one back)");
         TestAssert.True(rengar.SpellCooldowns[2] is > 2.0 and < 3.8, "E's basic cooldown back: " + rengar.SpellCooldowns[2]);
     }
+
+    // Unseen Predator just after the brush, as Riot's servers had it (1.0.0.150, 151 and 152 replays, 349 leaps): it still starts about half a second
+    // after he left the brush (the buff went away 0.35 to 0.65 s after it, 599 times), at a target from 296 centre to centre (30 leaps under 380)
+    // to 600 between the bodies (730 between two champions' centres).
+    [Check("scripting.authored150-rengar-leaps-just-after-the-brush")]
+    public static void RengarLeapAfterBrush()
+    {
+        foreach (var (wait, distance, expected) in new[]
+        {
+            (0.0, 500.0, true), (0.2, 500.0, true), (0.35, 500.0, true), (0.75, 500.0, false),
+            (0.0, 700.0, true), (0.2, 700.0, true), (0.35, 700.0, true), (0.0, 790.0, false),
+            (0.0, 340.0, true), (0.35, 340.0, true), (0.75, 340.0, false), (0.0, 270.0, false),
+        })
+        {
+            using var match = new Match("Rengar", Team.Order, enemyChampion: "Annie");
+            var rengar = match.Hero(0);
+            var annie = match.Hero(1);
+            var grid = match.Runtime.Movement.Navigation;
+            var (inside, outside, prey) = BrushEdge150(grid, rengar.SelectionRadius, distance);
+            rengar.Position = inside;
+            annie.Position = prey;
+            for (var i = 0; i < 9; i++) match.Runtime.Tick(1.0 / 30.0);
+            TestAssert.True(HasBuff150(rengar, "RengarNewPassiveBuff"), "in the brush, his next attack leaps");
+            rengar.Position = outside;
+            for (var t = 0.0; t < wait - 1e-9; t += 1.0 / 60.0) match.Runtime.Tick(1.0 / 60.0);
+            Attack150(match, 0, annie);
+            var leapt = false;
+            // Four frames: he walks 40 nearer at most.
+            for (var i = 0; i < 4 && !leapt; i++) { match.Runtime.Tick(1.0 / 30.0); leapt = HasBuff150(rengar, "RengarNewPassiveBuffDash"); }
+            TestAssert.Equal(expected, leapt, $"attack ordered {wait:0.00} s after the brush at a target {distance:0} away");
+        }
+    }
+
+    // A cell of brush, the open cell beside it and an open spot at that distance from it.
+    private static (Position2 Inside, Position2 Outside, Position2 Prey) BrushEdge150(Amberline.Data.NavigationGrid grid, double radius, double distance)
+    {
+        for (var index = 0; index < grid.BrushLabels.Count; index++)
+        {
+            if (grid.BrushLabels[index] == 0) continue;
+            var inside = grid.CellToWorld(new NavCell(index % grid.CountX, index / grid.CountX));
+            if (!grid.IsMovementWalkable(inside) || grid.BrushIdAt(inside, radius) is null) continue;
+            for (var turn = 0; turn < 16; turn++)
+            {
+                var (dx, dz) = (Math.Cos(turn * Math.PI / 8.0), Math.Sin(turn * Math.PI / 8.0));
+                var outside = new Position2(inside.X + dx * 150.0, inside.Z + dz * 150.0);
+                var clear = true;
+                for (var at = 0.0; at <= distance && clear; at += 25.0)
+                {
+                    var point = new Position2(outside.X + dx * at, outside.Z + dz * at);
+                    clear = grid.IsMovementWalkable(point) && grid.BrushIdAt(point, radius) is null;
+                }
+                if (clear) return (inside, outside, new Position2(outside.X + dx * distance, outside.Z + dz * distance));
+            }
+        }
+        throw new InvalidOperationException("no open spot beside a brush");
+    }
 }

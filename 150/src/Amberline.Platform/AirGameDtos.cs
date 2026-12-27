@@ -108,7 +108,9 @@ public static partial class AirGameDtos
         ("summonerName", member.Account.Summoner), ("summonerInternalName", InternalName(member.Account)),
         ("summonerLevel", (double)member.Account.Loadout.SummonerLevel), ("profileIconId", member.Account.ProfileIconId), ("clientInSynch", true),
         ("pickTurn", game.IsDraft ? member.PickTurn : 1),
-        ("pickMode", PlatformGames.PickMode(game, member, state)), ("aggregatedLifetimeStatistics", List([])));
+        ("pickMode", PlatformGames.PickMode(game, member, state)), ("aggregatedLifetimeStatistics", List([])),
+        // 1.0.0.150 line: the Honor crests AIR 1.70 shows over the player's icon in champion select (PlatformKudos.Badges).
+        ("badges", game.HonorBadges?.Invoke(member.Account) ?? 0));
 
     // Field shape from the stock BotParticipant/GameParticipant classes (alias
     // AirProtocolNames.BotParticipant). `champion` stays null: the client fills it from its
@@ -194,13 +196,13 @@ public static partial class AirGameDtos
             ("optimisticLock", (double)g.Version), ("creationTime", g.Created.UtcDateTime),
             ("expiryTime", Math.Max(0, (g.Deadline - DateTimeOffset.UtcNow).TotalMilliseconds)), ("pickTurn", g.PickTurn), ("passwordSet", g.Password.Length > 0),
             // banOrder: no stock code reads it, so it stays empty; the bans the client shows are the line's ban field (Bans).
-            // Batch 848: spectatorDelay is the seconds AIR waits before it starts a spectator (SpectatorController.spectateGame), the grid's delay.
+            // Batch 848: spectatorDelay is the seconds AIR waits before it starts a spectator (SpectatorController.spectateGame).
             // 1.0.0.150 line: AIR 1.70 types spectatorsAllowed as a String, the create box's values (ALL or NONE, as
             // PracticeGameSearchResult.allowSpectators). glmHost null: no separate game zone, so the client keeps its one RTMP connection
             // (MasterGameController sets a zone only for a non-null glmHost). roomName and roomPassword stay unset: the client names the
             // lobby's chat room itself. statusOfParticipants: the accept window's votes of a popped queue game (JOINING_CHAMP_SELECT, and the
             // TERMINATED game of a dissolved pop), null otherwise (PlatformGames.ParticipantStatus).
-            ("spectatorsAllowed", g.SpectatorMode), ("spectatorDelay", (int)SpectatorGrid.Delay.TotalSeconds),
+            ("spectatorsAllowed", g.SpectatorMode), ("spectatorDelay", (int)AirLine.SpectatorStart.TotalSeconds),
             ("glmHost", null), ("glmPort", 0), ("glmSecurePort", 0), ("statusOfParticipants", PlatformGames.ParticipantStatus(g)),
             ("observers", List(g.Observers.Select(Observer))), ("banOrder", List([])),
             Bans(g), ("accountSpellsMap", List(g.Members.SelectMany(m => new object[] { (double)m.Account.Id, (double)m.Spell1, (double)m.Spell2 }))), ("terminatedCondition", g.TerminatedCondition),

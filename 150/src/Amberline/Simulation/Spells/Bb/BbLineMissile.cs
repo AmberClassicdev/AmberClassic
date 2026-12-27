@@ -42,6 +42,9 @@ internal sealed class BbLineMissile : ISharedSpellProjectile, ILaunchAnnouncer
     private readonly double _maxSpeed;
     private readonly double _width;
     private readonly HashSet<string> _flags;
+    // NOT RETAIL (150/scripts): the untargetable units of the caster's own this line meets all the same (MeetsOwnUntargetable).
+    private readonly string? _meetsBuff;
+    private readonly string? _skipsBuff;
     private readonly HashSet<uint> _hit = new();
     private readonly LineContact _contact = new();
     // The script-visible life of the missile: launch, update and end hooks, BBDestroyMissile.
@@ -101,6 +104,8 @@ internal sealed class BbLineMissile : ISharedSpellProjectile, ILaunchAnnouncer
         // data range is 25000 and whose throw found the wall first). The shipped scripts never set this global.
         _endsAtTargetPoint = BbChampionModule.RawCount(data, "SpellData*LineMissileEndsAtTargetPoint") != 0 ||
             script.Global("LineMissileEndsAtTargetPoint150") is Amberline.Scripting.BuildingBlocks.BbValue.Number { Value: not 0.0 };
+        _meetsBuff = (script.Global("LineMissileMeetsBuff150") as Amberline.Scripting.BuildingBlocks.BbValue.Text)?.Value;
+        _skipsBuff = (script.Global("LineMissileSkipsBuff150") as Amberline.Scripting.BuildingBlocks.BbValue.Text)?.Value;
         _speed = data.MissileSpeed;
         _accel = ChampionSpellSupport.RawNumber(data, "SpellData*MissileAccel");
         _minSpeed = ChampionSpellSupport.RawNumber(data, "SpellData*MissileMinSpeed");
@@ -500,7 +505,21 @@ internal sealed class BbLineMissile : ISharedSpellProjectile, ILaunchAnnouncer
 
     private bool Admissible(SpellSystem system, Entity unit) =>
         BbSpellTargeting.Admits(Caster, unit, _flags) && system.Combat.IsTargetable(unit, null) &&
-        ChampionSpellSupport.ScriptCollisionAllows(system, Caster, unit);
+        ChampionSpellSupport.ScriptCollisionAllows(system, Caster, unit) || MeetsOwnUntargetable(unit);
+
+    /// <summary>
+    /// NOT RETAIL: a script written for Amberline (150/scripts) may name in <c>LineMissileMeetsBuff150</c> a buff of the line's caster whose holders
+    /// the line meets though nothing can target them, and in <c>LineMissileSkipsBuff150</c> one that takes them out again. Syndra's Scatter the Weak:
+    /// Riot's servers name her Dark Spheres in the hit lists (0x25) of its lines (1.0.0.1501 to 154 replays), and here a sphere is an untargetable
+    /// minion. The shipped scripts never set these globals. The caster's team only, and the kinds of the spell's own flags.
+    /// </summary>
+    private bool MeetsOwnUntargetable(Entity unit) =>
+        _meetsBuff is not null && unit.Alive && unit.Team == Caster.Team && _flags.Contains("AffectFriends") &&
+        BbSpellTargeting.KindFlag(unit) is { } kind && _flags.Contains(kind) && Holds(unit, _meetsBuff) &&
+        (_skipsBuff is null || !Holds(unit, _skipsBuff));
+
+    private bool Holds(Entity unit, string buff) =>
+        unit.Buffs.Any(held => held.CasterNetId == Caster.NetId && string.Equals(held.Name, buff, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Batch 891 (player report, 18 November 2026: "Ahri Q never gives passive charges after the first Essence Theft heal"): a tracking line that

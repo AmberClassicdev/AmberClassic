@@ -16,7 +16,7 @@ public interface IBrainShop
     /// <summary>The client's own recommended items for its champion and mode, final items it sells, cheapest first; empty for none.</summary>
     IReadOnlyList<int> Recommended { get; }
 
-    /// <summary>The purchases of the 0.1.31 release (BotTuning.Gen1).</summary>
+    /// <summary>The builds of the bots online (BotTuning.Gen1): the 0.1.31 release's. What the shop would refuse is asked for by neither, as online since 25 December 2026.</summary>
     bool Gen1 { get => false; set { } }
 }
 
@@ -322,11 +322,14 @@ public static class BrainBuilds
     /// <summary>
     /// The next purchase (Sundial's next_purchase): the first build item it does not own; whole if the gold covers it, else its
     /// costliest component (searched down the recipe) it does not own and can pay; 0 for none.
+    /// 1.0.0.150 (owner, 25 December 2026: "the bots forget their items sometimes"): only what the shop would take. An item it refuses
+    /// (a seventh place, a part of the recipe already held) stopped every purchase behind it.
     /// </summary>
+    /// <param name="makingRoom">The caller sells something first if the bag is full.</param>
     public static int Next(IReadOnlyList<int> build, IReadOnlyList<int> owned, double gold, IBrainShop shop, bool makingRoom = false)
     {
-        // With its six places taken, only what is built from something it holds can be bought (unless the caller is about to sell).
-        var full = !makingRoom && !shop.Gen1 && owned.Count >= 6 && owned.Take(6).All(item => item != 0);
+        // With its six places taken, only what is built from something it holds can be bought.
+        var full = !makingRoom && owned.Count >= 6 && owned.Take(6).All(item => item != 0);
         bool Fits(int item) => !full || AllComponents(item, shop).Any(owned.Contains);
         // A second pair of boots never: with finished boots in the bag no other boots, nor a Boots of Speed, is bought.
         var hasBoots = owned.Any(item => item != BootsOfSpeed && IsBoots(item, shop));
@@ -334,18 +337,18 @@ public static class BrainBuilds
         {
             if (owned.Contains(item) || (hasBoots && IsBoots(item, shop))) continue;
             // Already built into something it owns (the Brutalizer of a Youmuu's Ghostblade): not bought again.
-            if (!shop.Gen1 && owned.Any(held => held != 0 && AllComponents(held, shop).Contains(item)) && !IsStarter(item, shop)) continue;
+            if (!IsStarter(item, shop) && owned.Any(held => held != 0 && AllComponents(held, shop).Contains(item))) continue;
             if (!Fits(item)) continue;
             if (shop.Cost(item) is double cost && cost <= gold) return item;
             var best = 0;
             var bestCost = 0.0;
             var stack = new Stack<int>(shop.Components(item));
-            // Each owned item fills one place of the recipe: a Brutalizer is two Long Swords.
-            var held = owned.ToList();
+            // Each item held fills one place of the recipe: a Brutalizer takes two Long Swords.
+            var spare = owned.ToList();
             while (stack.Count > 0)
             {
                 var part = stack.Pop();
-                if ((shop.Gen1 ? owned.Contains(part) : held.Remove(part)) || (hasBoots && part == BootsOfSpeed)) continue;
+                if (spare.Remove(part) || (hasBoots && part == BootsOfSpeed)) continue;
                 if (Fits(part) && shop.Cost(part) is double partCost && partCost <= gold && partCost > bestCost)
                 {
                     best = part;
@@ -360,8 +363,12 @@ public static class BrainBuilds
     }
 }
 
-/// <summary>The shop as the hero's client knows it: the item catalog's prices and recipes, its own inventory counted.</summary>
-public sealed class CatalogShop(Data.ItemCatalog catalog, Core.Entity hero, Data.GameDataPaths? paths = null, string mode = "CLASSIC", int mapId = 0) : IBrainShop
+/// <summary>
+/// The shop as the hero's client knows it: the item catalog's prices and recipes, its own inventory counted, and what the match's map does
+/// not sell left out (<paramref name="rules"/>, the ones the server's shop judges a purchase by; null: every item is sold).
+/// </summary>
+public sealed class CatalogShop(Data.ItemCatalog catalog, Core.Entity hero, Data.GameDataPaths? paths = null, string mode = "CLASSIC", int mapId = 0,
+    Data.MapItemRules? rules = null) : IBrainShop
 {
     private static readonly Dictionary<string, IReadOnlyList<int>> Cache = new(StringComparer.OrdinalIgnoreCase);
 
@@ -379,40 +386,22 @@ public sealed class CatalogShop(Data.ItemCatalog catalog, Core.Entity hero, Data
             {
                 if (!Cache.TryGetValue(key, out var list))
                 {
-                        Cache[key] = list = mode == "CLASSIC" && suffix.Length == 0 && BrainBuilds.Season2.TryGetValue(hero.ChampionName, out var season2) && !(Gen1 && hero.ChampionName == "Evelynn")
-                            ? season2.Where(item => catalog.Get(item) is { InStore: true } data && data.HasShippedStoreFlag).ToList()
-                            : RecommendedItems.Read(paths, catalog, hero.ChampionName, mode + suffix);
+                    Cache[key] = list = mode == "CLASSIC" && suffix.Length == 0 && BrainBuilds.Season2.TryGetValue(hero.ChampionName, out var season2) && !(Gen1 && hero.ChampionName == "Evelynn")
+                        ? season2.Where(item => catalog.Get(item) is { InStore: true } data && data.HasShippedStoreFlag).ToList()
+                        : RecommendedItems.Read(paths, catalog, hero.ChampionName, mode + suffix);
                     if (!Gen1 && mode == "CLASSIC" && suffix.Length == 0 && BrainBuilds.RiotBoots.TryGetValue(hero.ChampionName, out var riotBoots) &&
                         list.Any(item => BrainBuilds.IsBoots(item, this)))
                         Cache[key] = list = list.Select(item => BrainBuilds.IsBoots(item, this) ? riotBoots : item).ToList();
                 }
-                // The client's lists name items their own map does not sell.
-                return list.Where(SoldOnMap).ToList();
+                // The client's lists name items their map does not sell (Riven's Wriggle's Lantern in ARAM).
+                return rules is null ? list : list.Where(rules.AllowsPurchase).ToList();
             }
         }
     }
 
-    private static readonly Dictionary<(string Root, int Map), Data.MapItemRules?> Rules = new();
-
-    /// <summary>Whether the match's map sells the item (its LEVELS item rules, the ones the server's shop judges a purchase by).</summary>
-    private bool SoldOnMap(int item)
-    {
-        if (Gen1 || paths is null || mapId == 0) return true;
-        Data.MapItemRules? rules;
-        lock (Rules)
-        {
-            var key = (paths.Root, mapId);
-            if (!Rules.TryGetValue(key, out rules))
-                Rules[key] = rules = File.Exists(paths.ForMap(mapId).Under("LEVELS", Data.GameDataPaths.MapFolder(mapId), "Items.inibin"))
-                    ? Data.MapItemRules.Load(paths.ForMap(mapId))
-                    : null;
-        }
-        return rules is null || rules.AllowsPurchase(item);
-    }
-
     public double? Cost(int item)
     {
-        if (catalog.Get(item) is not { } data || !data.InStore || !data.HasShippedStoreFlag || !SoldOnMap(item)) return null;
+        if (catalog.Get(item) is not { } data || !data.InStore || !data.HasShippedStoreFlag || rules?.AllowsPurchase(item) == false) return null;
         try
         {
             var cost = Inventory.CurrentCost(catalog, item, hero.Inventory);

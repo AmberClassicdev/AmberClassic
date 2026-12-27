@@ -361,6 +361,7 @@ public static class Patch132ProtocolChecks
 
         // Every other id the builders write.
         TestAssert.Equal("OnChampionDie", Name(CombatPackets.ChampionDie(A, B, 300f, []).Plaintext.Span[5]));
+        TestAssert.Equal("OnDeathAssist", Name(CombatPackets.DeathAssist(A, B, B, 0f, 0f, 0f, 0f, 1f, 300f).Plaintext.Span[5]));
         TestAssert.Equal("OnChampionDoubleKill OnChampionTripleKill OnChampionQuadraKill OnChampionPentaKill OnChampionUnrealKill OnChampionUnrealKill",
             string.Join(' ', Enumerable.Range(2, 6).Select(count => Name(CombatPackets.HeroMultiKill(A, B, count).Plaintext.Span[5]))));
         foreach (var point in Enumerable.Range(1, 5))

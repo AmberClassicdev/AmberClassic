@@ -1,8 +1,12 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Text;
 using Amberline.Host;
 using Amberline.Platform;
 using Amberline.Server;
 using RtmpSharp.IO;
 using RtmpSharp.IO.AMF3;
+using RtmpSharp.Net;
 
 namespace Amberline.Tests.Air;
 
@@ -116,6 +120,64 @@ public static class AirPopAcceptChecks
         _ = rpc.Route("rpc", "gameService", "acceptPoppedGame", [false]);
         TestAssert.Equal("200000", rig.Current(first)["statusOfParticipants"], "the same player can still decline before the game starts");
         await Task.CompletedTask;
+    }).GetAwaiter().GetResult();
+
+    // A player who changes network comes back while the connection he left is still open on the host: no close ever reached it.
+    [Check("server.air150-reconnect-while-the-old-connection-looks-open")]
+    public static void ReconnectTakesOverAConnectionThatNeverClosed() => RunAsync("league-air-network-change", async rig =>
+    {
+        var player = rig.Accounts.RegisterPublic("networkchange", "testing-password", "Network Change");
+        var sessions = new PlatformSessions(rig.Accounts);
+        var rpc = new PlatformServices(rig.Accounts, sessions, rig.Games);
+        var opened = new ConcurrentQueue<string>();
+        await using var host = new AirRtmpHost(new IPEndPoint(IPAddress.Loopback, 0), rpc.Route, sessions.AuthenticateChannel,
+            sessions.AccountForConnection, rpc.Disconnect, resumeSession: rpc.Resume, connectionClosed: rpc.ConnectionClosed,
+            peerObserved: (connection, _) => opened.Enqueue(connection));
+        rpc.CloseConnection = host.Close;
+        await host.StartAsync();
+
+        async Task<RtmpClient> Open(string credentials = "", string flexClientId = "nil")
+        {
+            var client = new RtmpClient(new Uri($"rtmp://{host.BoundEndPoint.Address}:{host.BoundEndPoint.Port}"),
+                Air132LoginChecks.Context(), ObjectEncoding.Amf3) { ConnectCredentials = credentials, ConnectFlexClientId = flexClientId };
+            await client.ConnectAsync();
+            if (flexClientId != "nil") client.ClientId = flexClientId;
+            return client;
+        }
+        string Credentials(string token) => Convert.ToBase64String(Encoding.UTF8.GetBytes($"{player.Username}:{token}"));
+
+        var left = await Open(Credentials("nothing"));
+        TestAssert.True(opened.TryDequeue(out var leftId), "the first connection is known");
+        var token = sessions.Login(leftId!, player.Username, sessions.IssueTicket(player), AirLine.ClientVersion).Token;
+        TestAssert.False(rpc.Resume("early", player.Username, token), "a login whose channel is not authenticated yet is not taken over");
+        TestAssert.True(await left.LoginAsync(player.Username, token));
+        rig.Games.AttachQueue(player, leftId!, [PlatformGames.TwistedTreelineQueueId]);
+        rig.Games.ConfirmQueueReply(leftId!);
+        int Queued() => Convert.ToInt32(((AsObject)rig.Games.QueueInfo(PlatformGames.TwistedTreelineQueueId))["queueLength"]);
+        TestAssert.Equal(1, Queued());
+
+        var stranger = await Open(Credentials("wrong-token"), left.ClientId);
+        TestAssert.True(opened.TryDequeue(out var strangerId));
+        TestAssert.True(sessions.AccountForConnection(strangerId!) is null, "a wrong token takes nothing over");
+        TestAssert.Equal(player.Id, sessions.AccountForConnection(leftId!));
+        TestAssert.False(left.IsDisconnected);
+
+        TestAssert.False(sessions.Resume("plain", player.Username, token), "the sessions alone resume only what has closed");
+        var back = await Open(Credentials(token), left.ClientId);
+        TestAssert.True(opened.TryDequeue(out var backId));
+        TestAssert.Equal(player.Id, sessions.AccountForConnection(backId!), "the session follows the player");
+        TestAssert.True(sessions.AccountForConnection(leftId!) is null, "the old connection holds nothing");
+        TestAssert.Equal(0, Queued(), "the queue entry ends with its connection, as on any close");
+        TestAssert.True(SpinWait.SpinUntil(() => left.IsDisconnected, TimeSpan.FromSeconds(5)), "the host closes the old connection");
+        TestAssert.Equal(player.Id, sessions.AccountForConnection(backId!), "that late close does not end the session");
+        TestAssert.Equal(token, sessions.Require(backId!).Token);
+
+        // The new connection's own later close parks the session as before.
+        back.Close();
+        TestAssert.True(SpinWait.SpinUntil(() => sessions.AccountForConnection(backId!) is null, TimeSpan.FromSeconds(5)));
+        TestAssert.True(rpc.Resume("again", player.Username, token));
+        TestAssert.False(rpc.Resume("again", player.Username, token), "a connection does not take over from itself");
+        stranger.Close();
     }).GetAwaiter().GetResult();
 
     [Check("server.air170-pop-window-is-off-without-an-accept-time")]

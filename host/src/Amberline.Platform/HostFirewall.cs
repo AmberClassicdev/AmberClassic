@@ -227,6 +227,9 @@ public static class HostFirewall
         FirewallState.Blocked => new("A-NET-02", "Windows Firewall blocks Amberline.",
             "Remove the block rule in Windows Defender Firewall (Advanced settings), then try again."),
         // Reconstruction: the design names no card for an unreadable firewall; it says only what could not be seen.
+        // NOT RETAIL: a host on Linux has no Windows Firewall to read or change; its ports are opened by hand.
+        FirewallState.Unreadable when OperatingSystem.IsLinux() => new("A-NET-02", "Amberline does not check the firewall of a Linux server.",
+            "Open the sign-in port (TCP) and the game ports (UDP) in this server's firewall and at your hosting provider."),
         FirewallState.Unreadable => new("A-NET-02", "Amberline could not read the Windows Firewall rules on this PC.",
             "Check that Windows Firewall is running, then try again."),
         // The tip under the button says what Windows then asks (batch 643: the card said it a second time).
