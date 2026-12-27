@@ -24,7 +24,25 @@ A change that must not alter the game (speed, for example) can still be proved: 
 
 It compares settings, not builds: both sides run the same code. To compare new logic with old, keep the old behind a setting, as `TeamMind` does.
 
-## Watching the bots play each other
+## Seeing a match in the game
+
+    Amberline.Tools match watch --client <folder of "League of Legends.exe"> --mode rift --a hard --b hard
+
+Plays one match of bots and shows it in the 1.0.0.150 client as a spectator, from 0:00, at real speed. The client opens once the first half minute is
+computed; the rest is computed while you watch, several times faster than real speed. On a PC too busy for twice real speed the client opens later, when enough
+is computed to watch without a break. Same modes and profiles as
+`duel`, `--bot-tuning` too; `--roster` picks the champions, `--seed` the draw. It says how far the computing is, never who won. The program ends when the
+game is closed. Exit: 0 watched, 1 usage, 3 the match or the client failed.
+
+- The match is kept in `--folder` (a temporary one by default, printed at the start). `match watch --client <folder> --again <that folder>` shows it again at once,
+  if the computing was over when the game was closed.
+- `--from 20` starts at the 20th minute, once those 20 minutes are computed.
+- The last panel says VICTORY whichever side won, as the client does on Riot's own 2012 spectator recordings; its button closes the game.
+- The client cannot jump back or play faster than real speed: the stream has no keyframes, and the client is where it takes the live match to be. Its pause works
+  as in any spectated match.
+- `--client none` prints the launch line instead of opening the game.
+
+## Series of whole matches
 
     match simulate --mode rift --a hard --b old --pairs 32 --bot-tuning 150/tools/selfplay/old.json --keep <folder>
 
@@ -45,6 +63,10 @@ first). `Lots` is the share drawn (`learn.json`; never in a match with players),
 
 `match knobs --mode rift --base hard` lists the settings that can be learned, with their ranges and values. `match meet --mode rift --meetings N --results out.jsonl
 --bot-tuning file.json` plays profile `0a` against `0b`, `1a` against `1b`..., one pair of games each on a draw of its own: that is how `judge/evolve.py` tries many settings at once.
+
+`linux/` is the same for a Linux computer (made for Bazzite, also a server without a screen) as one file to run: `paquet.sh` builds it, `robots.py` plays the
+series of `file.txt` and then learns round after round (`judge/cycle.py`), in the background. `app/` is the window over it (`fenetre.sh`), `robots.sh` the same
+in a terminal; `jeu.py` installs the game client and runs it with Proton, for `match watch` (`AMBERLINE_WATCH_LAUNCHER` names what starts the client in its place).
 
 `loop.ps1` plays a list of series unattended on a Windows machine, in one folder; its header says how.
 

@@ -258,11 +258,13 @@ public static class HeadlessMatch
         "             [--wire150 <file> (writes every packet sent, as the 1.0.0.150 client reads it)]\n" +
         "             [--inject150 <file> (client packets in the 150 layout: '<seconds> <seat> <channel> <hex>', {hero} = the seat's hero)]\n" +
         "       match simulate|duel|tune ... (bots against bots, to watch, compare or tune them: SelfPlay)\n" +
+        "       match watch ... (one match of bots, shown in the game client: WatchMatch)\n" +
         "exit: 0 natural end, 1 usage error, 2 minute cap reached, 3 crash";
 
     public static int RunCli(string[] args)
     {
         if (args is ["duel" or "tune" or "simulate" or "meet" or "knobs", ..]) return SelfPlay.RunCli(args);
+        if (args is ["watch", ..]) return WatchMatch.RunCli(args);
         HeadlessMatchOptions options;
         try { options = Parse(args); }
         catch (ArgumentException exception)
@@ -1008,7 +1010,7 @@ public static class HeadlessMatch
             if (options.SpectatorStream is { } stream)
                 Spectator = Amberline.Network.Spectator.SpectatorRecorder.Attach(Runtime, stream,
                     options.SpectatorKey ?? throw new ArgumentException("A spectator stream needs its chunk key."), log, options.SpectatorWire150,
-                    options.SpectatorWire150 ? TimeSpan.FromSeconds(4) : null);
+                    options.SpectatorWire150 ? SpectatorFeed.FirstChunk : null);
             // DIAGNOSTICS (batch 563): seat 0 is the tutorial's player, released from the bot scripts before the first step (PilotTutorial,
             // which since batch 593 also answers the popups and audio events with the client's 0xD5 and 0x05).
             if (options.Tutorial && Runtime.Waves?.LevelScript is not null)
