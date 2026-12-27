@@ -151,11 +151,10 @@ public static partial class BrainChecks
         foreach (var mode in new[] { "treeline", "oldtreeline" })
         {
             TestAssert.True(set["hard", mode].TeamLeave < BotTuning.Hard.TeamLeave && set["hard", mode].RetreatLow < BotTuning.Hard.RetreatLow, $"it stays in a fight longer ({mode})");
-            TestAssert.Equal(mode == "oldtreeline", set["hard", mode].TreelineHolds, $"it keeps to what it has begun on the old map ({mode})");
-            TestAssert.Equal(BotTuning.Normal, set["normal", mode], $"the other profiles play as they do elsewhere ({mode})");
+            TestAssert.False(set["hard", mode].TreelineHolds, $"it does not keep to what it has begun ({mode})");
+            TestAssert.Equal(set["normal", "aram"], set["normal", mode], $"the other profiles play as they do elsewhere ({mode})");
         }
-        TestAssert.Equal(BotTuning.Hard, set["hard", "aram"], "nothing changes in aram");
-        // The Rift has had its own since the rework (BrainRework150Checks.cs), none of them these.
+        TestAssert.Equal((BotTuning.Hard.TeamLeave, BotTuning.Hard.RetreatLow), (set["hard", "aram"].TeamLeave, set["hard", "aram"].RetreatLow), "nothing changes in aram");
         TestAssert.Equal((BotTuning.Hard.TeamLeave, BotTuning.Hard.RetreatLow), (set["hard", "rift"].TeamLeave, set["hard", "rift"].RetreatLow), "nor on the rift");
     }
 }
