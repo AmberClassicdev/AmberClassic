@@ -5,6 +5,10 @@
 -- with EliseSpiderEIndicator again. Cast on an enemy she came down 0.80 to 1.04 s after the cast in those games; an EliseSpiderEDescent
 -- cast before the 3rd tick waited for it.
 OnBuffActivateBuildingBlocks = {
+  -- Both summoner spells are sealed while she is in the air and given back as this buff ends, not at the end of the descent's 0.5 s: Riot's
+  -- 1.0.0.150 servers cleared both bits of mCanCastBits2 for 25 Rappels of 25 (replays 14aa14e8 and 97b41d48).
+  { Function = BBSealSpellSlot, Params = { State = true, SlotType = SpellSlots, SpellSlot = 0, TargetVar = "Owner", SpellbookType = SPELLBOOK_SUMMONER } },
+  { Function = BBSealSpellSlot, Params = { State = true, SlotType = SpellSlots, SpellSlot = 1, TargetVar = "Owner", SpellbookType = SPELLBOOK_SUMMONER } },
   -- Idle1 is the hanging clip Ult_D while the buff lasts (Riot's servers, four games of 1.0.0.150 among ten: 146 of 148 buffs).
   { Function = BBOverrideAnimation, Params = { ToOverrideAnim = "Idle1", OverrideAnim = "Ult_D", OwnerVar = "Owner" } },
   { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },
@@ -69,6 +73,8 @@ BuffOnUpdateActionsBuildingBlocks = {
   } },
 }
 OnBuffDeactivateBuildingBlocks = {
+  { Function = BBSealSpellSlot, Params = { State = false, SlotType = SpellSlots, SpellSlot = 0, TargetVar = "Owner", SpellbookType = SPELLBOOK_SUMMONER } },
+  { Function = BBSealSpellSlot, Params = { State = false, SlotType = SpellSlots, SpellSlot = 1, TargetVar = "Owner", SpellbookType = SPELLBOOK_SUMMONER } },
   { Function = BBClearOverrideAnimation, Params = { ToOverrideAnim = "Idle1", OwnerVar = "Owner" } },
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Dragline", EffectIDVarTable = "InstanceVars" } },
   { Function = BBSpellEffectRemove, Params = { EffectIDVar = "Indicator", EffectIDVarTable = "InstanceVars" } },
