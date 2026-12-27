@@ -207,6 +207,47 @@ public static class Authored150DariusChecks
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 
+    // Riot's servers (510 casts of Apprehend, 1.0.0.150 to 154): a unit named by the cast answer's list, the cone at the start of the cast, is pulled
+    // wherever it went during the 0.32 s windup (642 of 660); one that walks in during the windup is pulled too. The cone counts the unit's width.
+    [Check("scripting.authored150-darius-apprehend-takes-the-units-of-the-start-and-of-the-end")]
+    public static void ApprehendTakesStartAndEnd()
+    {
+        static Position2 At(double distance, double degrees) =>
+            new(7000 + distance * Math.Cos(degrees * Math.PI / 180), 7000 + distance * Math.Sin(degrees * Math.PI / 180));
+        var aim = new Position2(7391, 7000);
+        foreach (var (what, press, end, pulled) in new[]
+                 {
+                     ("inside, walks out of the reach", At(540, 0), At(660, 0), true),
+                     ("inside, walks out of the side", At(300, 15), At(320, 38), true),
+                     ("centre just outside the side, body inside", At(300, 28), At(300, 28), true),
+                     ("walks in from too far", At(660, 0), At(545, 0), true),
+                     ("beside the cone all along", At(300, 42), At(300, 42), false),
+                     ("too far all along", At(660, 0), At(660, 0), false),
+                     ("behind him", At(200, 180), At(200, 180), false),
+                 })
+        {
+            using var match = Arena();
+            match.Foe.Position = press;
+            var minion = LaneMinion(match, new Position2(press.X, press.Z));
+            minion.MaxHealth = minion.Health = 5000;
+            TestAssert.True(match.Cast(2, at: aim), $"{what}: Apprehend casts");
+            match.Advance(0.1);
+            match.Foe.Position = end;
+            minion.Position = end;
+            var (foe, creep) = (0, 0);
+            for (var step = 0; step < 30; step++)
+            {
+                match.Advance(1.0 / 30);
+                if (Buff(match.Foe, "DariusAxeGrabCone") is not null) foe++;
+                if (Buff(minion, "DariusAxeGrabCone") is not null) creep++;
+            }
+            TestAssert.Equal(pulled, foe > 0, $"{what}: the champion is {(pulled ? "" : "not ")}pulled");
+            TestAssert.Equal(pulled, creep > 0, $"{what}: the minion is {(pulled ? "" : "not ")}pulled");
+            if (pulled) TestAssert.True(Dist(match.Hero.Position, match.Foe.Position) < 130, $"{what}: the champion ends at Darius's feet");
+            TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+        }
+    }
+
     [Check("scripting.authored150-darius-guillotine-true-damage-grows-with-stacks")]
     public static void Guillotine()
     {

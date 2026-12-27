@@ -6,15 +6,18 @@
 -- Just before the explosion Jayce gets the hidden JayceShockBlastWallSoundHit for 2 s (type Aura), as Riot's 1.0.0.151 server did (replays of 151 games;
 -- Jayce has no change in 151): a 150 buff (this spell's 150 file preloads it) whose own file holds only a VO skin override, so its role is
 -- the client's sound.
+-- The explosion is centred on the orb and takes every enemy within 250. Riot's replays of 1.0.0.146 to 152, 207 enemies near the 450 explosions,
+-- 92 hit: 11 exceptions at 250, 10 at best (235), 18 at the 275 read before.
+-- The explosion gives Jayce's team sight around it: 250 for 1.25 s, sent just before the effect (Riot's replays of 1.0.0.146 to 152, 447 of 449
+-- explosions through a gate; none of 150 has this spell). No stealth reveal: the packet does not say.
 -- Full Metal Jayce (skin 1) gets the _skn1 twin of an effect where the 150 files have one (the 150 file of the spell preloads both).
 TargetExecuteBuildingBlocks = {
   {Function = BBIf, Params = {Src1Var = "Target", Src2Var = "Owner", CompareOp = CO_DIFFERENT_TEAM}, SubBlocks = {
+    {Function = BBGetMissilePosFromID, Params = {TargetID = 0, TargetIDVar = "MissileNetworkID", ResultVar = "BlastPos"}},
     {Function = BBDestroyMissile, Params = {MissileIDVar = "MissileNetworkID"}},
-    {Function = BBGetUnitPosition, Params = {UnitVar = "Target", PositionVar = "BlastPos"}},
     {Function = BBGetSlotSpellInfo, Params = {DestVar = "Level", SpellSlotValue = 0, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
       OwnerVar = "Owner", Function = GetSlotSpellLevel}},
     {Function = BBSetVarInTable, Params = {DestVar = "JayceWallDone", DestVarTable = "CharVars", SrcValue = true}},
-    {Function = BBGetSpellEffect, Params = {DestVar = "Radius", DataField = "CastRadius", SpellName = "JayceShockBlast"}},
     {Function = BBGetSpellEffect, Params = {DestVar = "BaseDamage", Effect = 2, SpellName = "JayceShockBlast", LevelVar = "Level"}},
     {Function = BBGetSpellCoefficient, Params = {DestVar = "ADRatio", Coefficient = 1, SpellName = "JayceShockBlast"}},
     {Function = BBGetTotalAttackDamage, Params = {TargetVar = "Owner", DestVar = "TotalAD"}},
@@ -30,6 +33,9 @@ TargetExecuteBuildingBlocks = {
     {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "JayceShockBlastWallSoundHit", BuffAddType = BUFF_REPLACE_EXISTING,
       StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 2, BuffVarsTable = "NextBuffVars",
       TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true}},
+    {Function = BBGetTeamID, Params = {TargetVar = "Owner", DestVar = "TeamID"}},
+    {Function = BBAddPosPerceptionBubble, Params = {TeamVar = "TeamID", Radius = 250, PosVar = "BlastPos", Duration = 1.25,
+      SpecificUnitsClientOnlyVar = "Nothing", RevealSteath = false}},
     {Function = BBGetSkinID, Params = {UnitVar = "Owner", SkinIDVar = "JayceSkin"}},
     {Function = BBIf, Params = {Src1Var = "JayceSkin", Value2 = 1, CompareOp = CO_EQUAL}, SubBlocks = {
       {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Nothing", PosVar = "BlastPos", EffectName = "jayce_range_q_xp_gate_skn1.troy", Flags = 0,
@@ -41,7 +47,7 @@ TargetExecuteBuildingBlocks = {
         EffectIDVar = "Blast", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
         FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
     }},
-    {Function = BBForEachUnitInTargetArea, Params = {AttackerVar = "Owner", CenterVar = "BlastPos", Range = 0, RangeVar = "Radius",
+    {Function = BBForEachUnitInTargetArea, Params = {AttackerVar = "Owner", CenterVar = "BlastPos", Range = 250,
       Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Unit", InclusiveBuffFilter = true}, SubBlocks = {
       {Function = BBApplyDamage, Params = {AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", TargetVar = "Unit", Damage = 0,
         DamageVar = "Damage", DamageType = PHYSICAL_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELLAOE, PercentOfAttack = 1, SpellDamageRatio = 0,
@@ -54,7 +60,6 @@ SpellOnMissileEndBuildingBlocks = {
     {Function = BBGetSlotSpellInfo, Params = {DestVar = "Level", SpellSlotValue = 0, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
       OwnerVar = "Owner", Function = GetSlotSpellLevel}},
     {Function = BBSetVarInTable, Params = {DestVar = "JayceWallDone", DestVarTable = "CharVars", SrcValue = true}},
-    {Function = BBGetSpellEffect, Params = {DestVar = "Radius", DataField = "CastRadius", SpellName = "JayceShockBlast"}},
     {Function = BBGetSpellEffect, Params = {DestVar = "BaseDamage", Effect = 2, SpellName = "JayceShockBlast", LevelVar = "Level"}},
     {Function = BBGetSpellCoefficient, Params = {DestVar = "ADRatio", Coefficient = 1, SpellName = "JayceShockBlast"}},
     {Function = BBGetTotalAttackDamage, Params = {TargetVar = "Owner", DestVar = "TotalAD"}},
@@ -70,6 +75,9 @@ SpellOnMissileEndBuildingBlocks = {
     {Function = BBSpellBuffAdd, Params = {TargetVar = "Owner", AttackerVar = "Owner", BuffName = "JayceShockBlastWallSoundHit", BuffAddType = BUFF_REPLACE_EXISTING,
       StacksExclusive = true, BuffType = BUFF_Aura, MaxStack = 1, NumberOfStacks = 1, Duration = 2, BuffVarsTable = "NextBuffVars",
       TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true}},
+    {Function = BBGetTeamID, Params = {TargetVar = "Owner", DestVar = "TeamID"}},
+    {Function = BBAddPosPerceptionBubble, Params = {TeamVar = "TeamID", Radius = 250, PosVar = "MissileEndPosition", Duration = 1.25,
+      SpecificUnitsClientOnlyVar = "Nothing", RevealSteath = false}},
     {Function = BBGetSkinID, Params = {UnitVar = "Owner", SkinIDVar = "JayceSkin"}},
     {Function = BBIf, Params = {Src1Var = "JayceSkin", Value2 = 1, CompareOp = CO_EQUAL}, SubBlocks = {
       {Function = BBSpellEffectCreate, Params = {BindObjectVar = "Nothing", PosVar = "MissileEndPosition", EffectName = "jayce_range_q_xp_gate_skn1.troy", Flags = 0,
@@ -81,7 +89,7 @@ SpellOnMissileEndBuildingBlocks = {
         EffectIDVar = "Blast", TargetObjectVar = "Nothing", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
         FOWTeam = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = false}},
     }},
-    {Function = BBForEachUnitInTargetArea, Params = {AttackerVar = "Owner", CenterVar = "MissileEndPosition", Range = 0, RangeVar = "Radius",
+    {Function = BBForEachUnitInTargetArea, Params = {AttackerVar = "Owner", CenterVar = "MissileEndPosition", Range = 250,
       Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Unit", InclusiveBuffFilter = true}, SubBlocks = {
       {Function = BBApplyDamage, Params = {AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", TargetVar = "Unit", Damage = 0,
         DamageVar = "Damage", DamageType = PHYSICAL_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELLAOE, PercentOfAttack = 1, SpellDamageRatio = 0,

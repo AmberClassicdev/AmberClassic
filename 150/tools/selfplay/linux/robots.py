@@ -20,6 +20,7 @@ import ctypes, fcntl, gzip, json, math, os, re, select, shlex, shutil, signal, s
 HERE = os.path.dirname(os.path.abspath(__file__))
 UNIT = 'parties-robots'
 SERIES = {
+    'gen5-contre-gen1': ('Gen 5', 'Gen 1 (robots en ligne)'),
     'baron-ordre': ('Dragon et Baron corrigés', 'les mêmes sans la correction'),
     'prudent-contre-gen5': ('Candidat à la Gen 6 (prudent)', 'Gen 5'),
 }

@@ -33,6 +33,8 @@ public sealed class RouteDrift
     /// <summary>No re-send sooner than this after the unit's last route (a unit pushed every step would otherwise get one every step).</summary>
     public const double MinimumInterval = 0.1;
 
+    /// <summary>The 1.0.0.150 client walks a lane minion in steps of this length (0x4025d0), as the server's movement does.</summary>
+    private const double MinionStepSeconds = 0.1;
 
     private readonly WorldState _world;
     private readonly Action<Entity, IReadOnlyList<Position2>> _send;
@@ -89,7 +91,7 @@ public sealed class RouteDrift
     {
         if (!_drawn.TryGetValue(netId, out var drawn) || drawn.Points is null) drawn = new Drawn();
         drawn.Points = points;
-        drawn.Walked = 0.0;
+        drawn.Restart();
         drawn.Since = 0.0;
         _drawn[netId] = drawn;
     }
@@ -132,27 +134,36 @@ public sealed class RouteDrift
                 // A teleport or a dash: the clients hold what the server sent; follow from the unit's own state once no forced move runs.
                 if (unit.ForcedMove is not null) continue;
                 drawn.Points = RouteOf(unit);
-                drawn.Walked = 0.0;
+                drawn.Restart();
                 drawn.Since = MinimumInterval;
                 continue;
             }
             drawn.Since += walked;
-            if (drawn.Points.Length > 1) drawn.Walked += Math.Max(0.0, unit.Speed) * walked;
+            var speed = Math.Max(0.0, unit.Speed);
+            var minion = unit.Kind == EntityKind.Minion;
+            if (minion) drawn.WalkInSteps(speed, walked);
+            else if (drawn.Points.Length > 1) drawn.Walked += speed * walked;
+            // The server moves a minion every 0.1 s, so between two moves its position is up to 0.1 s old. Compared then, the drawing looks
+            // ahead by that much, and a route sent then starts behind the clients' minion and pulls it back: wait for the next move.
+            // A minion that has not moved for longer is held, and its position is exact.
+            if (minion && !drawn.Moved(unit.Position, dt)) continue;
             if (late || unit.ForcedMove is not null || unit.ClientAttackArmed || drawn.Since < MinimumInterval) continue;
-            var at = Along(drawn.Points, drawn.Walked);
-            if (Distance(at, unit.Position) > ResyncDistance) _due.Add(unit);
+            if (Distance(At(unit, drawn), unit.Position) > ResyncDistance) _due.Add(unit);
         }
         foreach (var netId in _gone) _drawn.Remove(netId);
         foreach (var unit in _due)
         {
             var drawn = _drawn[unit.NetId];
-            var gap = Distance(Along(drawn.Points!, drawn.Walked), unit.Position);
+            var gap = Distance(At(unit, drawn), unit.Position);
             if (gap >= 100.0) Interlocked.Increment(ref _largeGaps);
             Interlocked.Increment(ref _resyncs);
             // The route the unit walks now, from where it stands; a stop when the server holds it.
             _send(unit, RouteOf(unit));
         }
     }
+
+    private static Position2 At(Entity unit, Drawn drawn) =>
+        unit.Kind == EntityKind.Minion ? drawn.Stepped(unit.Speed) : Along(drawn.Points!, drawn.Walked);
 
     private static Position2[] RouteOf(Entity unit)
     {
@@ -187,5 +198,62 @@ public sealed class RouteDrift
         public Position2[]? Points;
         public double Walked;
         public double Since;
+
+        // A lane minion's drawing: the point the client's last whole step reached, the route point it heads for, and the time since that step.
+        private Position2 _at;
+        private int _next;
+        private double _rest;
+        private Position2? _seen;
+        private double _still;
+
+        public void Restart()
+        {
+            Walked = 0.0;
+            _at = Points![0];
+            _next = 1;
+            _rest = 0.0;
+        }
+
+        public void WalkInSteps(double speed, double seconds)
+        {
+            _rest += seconds;
+            while (_rest >= MinionStepSeconds - 1e-6)
+            {
+                (_at, _next) = ClientStep(Points!, _at, _next, speed * MinionStepSeconds);
+                _rest = Math.Max(0.0, _rest - MinionStepSeconds);
+            }
+        }
+
+        public Position2 Stepped(double speed) => ClientStep(Points!, _at, _next, Math.Max(0.0, speed) * _rest).At;
+
+        /// <summary>Whether the server moved the unit in this step, or has held it for longer than one of its moves lasts.</summary>
+        public bool Moved(Position2 position, double dt)
+        {
+            if (_seen is { } seen && seen == position)
+            {
+                _still += dt;
+                return _still > MinionStepSeconds + 1e-6;
+            }
+            _seen = position;
+            _still = 0.0;
+            return true;
+        }
+
+        /// <summary>
+        /// One step of the client's walk (0x8f2550): what is left past a route point is walked from the step's start towards the next one, so a
+        /// minion loses 10 to 20 units at each bend. The server's movement runs the same code. Walked at constant speed instead, the drawing ran
+        /// ahead at every bend, and the route went out again for a gap that was not there.
+        /// </summary>
+        private static (Position2 At, int Next) ClientStep(Position2[] points, Position2 at, int next, double distance)
+        {
+            for (; next < points.Length; next++)
+            {
+                double x = points[next].X - at.X, z = points[next].Z - at.Z;
+                var length = Math.Sqrt(x * x + z * z);
+                if (length > distance) return (new Position2(at.X + x * distance / length, at.Z + z * distance / length), next);
+                distance -= length;
+            }
+            return (points[^1], next);
+        }
     }
 }

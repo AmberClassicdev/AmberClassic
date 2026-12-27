@@ -186,6 +186,21 @@ public sealed class PlatformSessions(PlatformAccounts accounts, TimeProvider? cl
         }
     }
 
+    /// <summary>
+    /// The open connection that holds the session these channel credentials prove (the proof <see cref="Resume"/> asks for), or null.
+    /// </summary>
+    public string? Holder(string username, string token)
+    {
+        lock (_gate)
+        {
+            Expire();
+            foreach (var (connection, session) in _sessions)
+                if (session.ChannelAuthenticated && SecretEquals(session.Token, token) && accounts.Find(session.AccountId) is { } account &&
+                    (session.Username == username || AirGameDtos.InternalName(account) == username)) return connection;
+            return null;
+        }
+    }
+
     public Session Require(string connection)
     {
         lock (_gate)

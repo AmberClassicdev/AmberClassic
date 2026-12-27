@@ -1,4 +1,4 @@
-PARTIES DE ROBOTS SUR BAZZITE : MODE D'EMPLOI (version 3, jeu du serveur 0.1.34)
+PARTIES DE ROBOTS SUR BAZZITE : MODE D'EMPLOI (version 4, jeu du serveur du 27/12)
 
 Installer, ou mettre à jour
 1. Télécharge parties-robots-bazzite.run avec le navigateur.
@@ -29,9 +29,10 @@ Si l'installation est coupée, relance-la : elle reprend.
   Ce que la fenêtre a dit avant de se fermer est dans parties-robots/fenetre/sortie.txt.
 
 Ce qui est joué en fond, dans l'ordre
-1. 128 parties : les robots avec la correction Dragon et Baron contre les mêmes sans.
-2. 128 parties : le candidat à la Gen 6 (version prudente de la Gen 5) contre la Gen 5.
-3. L'apprentissage, à partir de la Gen 5, tour après tour et sans fin.
+1. 256 parties : la Gen 5 contre la Gen 1 (les robots en ligne).
+2. 128 parties : les robots avec la correction Dragon et Baron contre les mêmes sans.
+3. 128 parties : le candidat à la Gen 6 (version prudente de la Gen 5) contre la Gen 5.
+4. L'apprentissage, à partir de la Gen 5, tour après tour et sans fin.
 
 Supprimer
 Arrête les parties, ferme le logiciel, puis supprime les dossiers « parties-robots » et .local/share/parties-robots-jeu, et le fichier .local/share/applications/parties-robots.desktop.

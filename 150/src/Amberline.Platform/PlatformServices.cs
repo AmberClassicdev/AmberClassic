@@ -61,6 +61,25 @@ public sealed class PlatformServices
         if (account is long id) games.CancelQueue(id, connection);
     }
 
+    /// <summary>Closes one RTMP connection (<see cref="AirRtmpHost.Close"/>).</summary>
+    public Action<string>? CloseConnection { get; set; }
+
+    /// <summary>
+    /// A reconnect with the channel credentials. A player whose network changes (another Wi-Fi) comes back while the connection he left
+    /// still looks open here: nothing tells the host that it is dead until its own TCP gives up. The session was then not parked yet, the
+    /// reconnect was refused and the client logged out. The same proof now ends the old connection first, as if it had closed, and the
+    /// usual resume follows. Closing it also frees its tunnel's place, of which an account has four.
+    /// </summary>
+    public bool Resume(string connection, string username, string token)
+    {
+        var left = sessions.Holder(username, token);
+        if (left == connection) return false;
+        if (left is not null) ConnectionClosed(left);
+        var resumed = sessions.Resume(connection, username, token);
+        if (left is not null) CloseConnection?.Invoke(left);
+        return resumed;
+    }
+
     // Matching becomes eligible only after the RTMP acknowledgement has been
     // queued on this connection, so AIR enters its waiting state before a push.
     public void ResponseSent(string connection, string destination, string operation)
@@ -160,6 +179,7 @@ public sealed class PlatformServices
                     loginData["playerStatSummaries"] = AirProfileDtos.PlayerStatSummaries(account, accounts.ResultsFor(account.Id));
                     // Honor received since the last login (PlatformKudos): shown once in the login's context alert, then cleared.
                     loginData["pendingKudosDTO"] = kudos.PendingForLogin(account.SummonerId);
+                    loginData["pendingBadges"] = kudos.PendingBadges(account);
                     // Batch 587: a level above 0 makes the stock client show its leaver warning at this login (checkLeaverPenaltyPopup).
                     loginData["leaverPenaltyLevel"] = accounts.LeaverStatus(account.Id).Level;
                     loginData["broadcastNotification"] = Broadcast;
