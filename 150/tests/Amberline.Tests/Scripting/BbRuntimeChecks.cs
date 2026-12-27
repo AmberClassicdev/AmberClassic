@@ -582,8 +582,8 @@ public static class BbRuntimeChecks
         public void ReincarnateNonDeadHero(object? unit) => _inner.ReincarnateNonDeadHero(unit);
         public object? GetSlotSpellInfo(BbSlotSpellInfo function, object? owner, object? slot, double? spellbook, double? slotType) =>
             _inner.GetSlotSpellInfo(function, owner, slot, spellbook, slotType);
-        public void SetSlotSpellCooldownTime(object? owner, object? slot, double? spellbook, double? slotType, object? cooldown) =>
-            _inner.SetSlotSpellCooldownTime(owner, slot, spellbook, slotType, cooldown);
+        public void SetSlotSpellCooldownTime(object? owner, object? slot, double? spellbook, double? slotType, object? cooldown, bool computed) =>
+            _inner.SetSlotSpellCooldownTime(owner, slot, spellbook, slotType, cooldown, computed);
         public void SetSpellCastRange(double? range) => _inner.SetSpellCastRange(range);
         public void SetCanCastWhileDisabled(bool canCast) => _inner.SetCanCastWhileDisabled(canCast);
         public object? GetCastInfo(BbCastInfo info, object? unit) => _inner.GetCastInfo(info, unit);

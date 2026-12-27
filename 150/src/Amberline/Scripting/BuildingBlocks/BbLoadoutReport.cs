@@ -468,7 +468,7 @@ internal sealed class BbLoadoutEvalHost : IBbHost, IBbNativeHandler
     public object? GetSlotSpellInfo(BbSlotSpellInfo function, object? owner, object? slot, double? spellbook,
         double? slotType) => function == BbSlotSpellInfo.GetSlotSpellName ? "" : 0.0;
     public void SetSlotSpellCooldownTime(object? owner, object? slot, double? spellbook, double? slotType,
-        object? cooldown) { }
+        object? cooldown, bool computed) { }
     public void SetSpellCastRange(double? range) { }
     public void SetCanCastWhileDisabled(bool canCast) { }
     public object? GetCastInfo(BbCastInfo info, object? unit) => info == BbCastInfo.GetSpellName ? "" : 0.0;

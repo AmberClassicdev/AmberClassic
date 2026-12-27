@@ -291,7 +291,7 @@ public static class BbBaseLibrary
         var slots = c.Table("SpellSlotVarTable", false);
         var slot = c.Value("SpellSlotVar") is { } slotName ? slots[slotName] : c.Value("SpellSlotValue");
         c.Host.SetSlotSpellCooldownTime(c.Var("OwnerVar"), slot, BbRuntime.NumberOrNull(c.Value("SpellbookType")),
-            BbRuntime.NumberOrNull(c.Value("SlotType")), cooldown);
+            BbRuntime.NumberOrNull(c.Value("SlotType")), cooldown, c.Value("SrcVar") is not null);
     }
 
     private static BbComparison CompareOp(BbCall c) =>
