@@ -73,7 +73,7 @@ public sealed record BotTuning
     public bool FairEyes { get; init; }
     /// <summary>
     /// 1.0.0.150 (owner, 23 December 2026: the bots' rework): styles (<see cref="BotStyle"/>), a person's attention (UtilityBrain.Person.cs) and one
-    /// team aim at a time, held (TeamMind.Aim.cs). On for the built-in profiles on Summoner's Rift; false: the bots before it.
+    /// team aim at a time, held (TeamMind.Aim.cs). Off in every built-in profile: it plays no better than the bots before it. For a tuning file.
     /// </summary>
     public bool Rework { get; init; }
     /// <summary>With <see cref="Rework"/>, a bot's style: empty, one drawn each match; one of <see cref="BotStyle.All"/> by name; "none". And how far it leans (0 to 2).</summary>
@@ -100,7 +100,8 @@ public sealed record BotTuning
     /// <summary>The team leaves its aim when the fight there looks worse than this for a few seconds, in heroes' worth.</summary>
     [Tunable(-1.2, 0.0)] public double AimGiveUp { get; init; } = -0.4;
     /// <summary>
-    /// NOT RETAIL (owner, 24 December 2026): a file of what was learned from the bots' own games about the team's decisions (<see cref="TeamAdvice"/>); empty: none.
+    /// NOT RETAIL (owner, 24 December 2026): what was learned from the bots' own games about the team's decisions (<see cref="TeamAdvice"/>):
+    /// "gen-5", which the server carries, or a file; empty: none.
     /// </summary>
     public string Advice { get; init; } = "";
     /// <summary>For games played to learn from, never for a match with people: the share of the team's decisions that a draw takes in place of its rules
@@ -161,9 +162,9 @@ public sealed record BotTuning
     /// </summary>
     public bool Emboldens { get; init; }
     /// <summary>
-    /// 1.0.0.150 (24 December 2026): plays as the robots of the 0.1.31 release did, to measure the later ones against: their purchases, their spells
-    /// without the check of 23 December, turrets that pierce no armor in their eyes. With <see cref="Emboldens"/>, on a "hard" that is not one of the
-    /// built-in names, Summoner's Rift only (tools/selfplay/old.json, "gen1"). Never for a player's match.
+    /// 1.0.0.150 (24 December 2026): plays as the bots of the 0.1.35 release and before, with <see cref="Emboldens"/>: their spells without the check of
+    /// 23 December, turrets that pierce no armor in their eyes. On for every level and map but the hard bots of Summoner's Rift
+    /// (<see cref="Before"/>), and what the later ones are measured against.
     /// </summary>
     public bool Gen1 { get; init; }
     /// <summary>
@@ -216,7 +217,7 @@ public sealed record BotTuning
     public bool TreelineWins { get; init; } = true;
     /// <summary>
     /// 1.0.0.150 (23 December 2026): there, a team keeps to the structure it has begun, as on the Rift (TeamMind's Grace and Soon). It gave up half its attacks
-    /// within six seconds, and more than eight in ten took nothing off the structure. Hard bots on the old map only: the same 32 games went from 47.0 minutes
+    /// within six seconds, and more than eight in ten took nothing off the structure. Off in every built-in profile. With hard bots on the old map the same 32 games went from 47.0 minutes
     /// to 39.3 on average, and it won 18 and lost 14 against the bots without it. On the new map the games were shorter too, but it won 10 and lost 21.
     /// </summary>
     public bool TreelineHolds { get; init; }
@@ -302,37 +303,24 @@ public sealed record BotTuning
     /// <summary>What a built-in profile changes in one mode ("hard@aram"), on top of the profile.</summary>
     private static readonly Dictionary<string, Func<BotTuning, BotTuning>> ModeChanges = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["hard@rift"] = Reworked,
-        ["normal@rift"] = own => Kept(own, Normal, Reworked(Hard) with
-        {
-            Name = "normal", CalcError = 0.24, Misjudge = 0.13, AimError = 68.0, MoveSlop = 52.0, LastHitSlip = 0.3, DodgeChance = 0.45, DodgeReaction = 0.36,
-            Teamwork = 0.65, FightRead = 0.65, Glance = 2.8, Hesitate = 2.3, Slower = 0.18,
-        }),
-        ["easy@rift"] = own => Kept(own, Easy, Reworked(Hard) with
-        {
-            Name = "easy", CalcError = 0.35, Misjudge = 0.2, AimError = 100.0, MoveSlop = 70.0, LastHitSlip = 0.45, DodgeChance = 0.25, DodgeReaction = 0.45,
-            Teamwork = 0.5, FightRead = 1.0, Glance = 4.0, Hesitate = 3.5, Slower = 0.3,
-        }),
-        ["hard@treeline"] = Bolder,
-        ["hard@oldtreeline"] = t => Bolder(t) with { TreelineHolds = true },
-        ["hard@dominion"] = Firmer,
+        ["hard@rift"] = Learned,
+        ["hard@treeline"] = t => Before(Bolder(t)),
+        ["hard@oldtreeline"] = t => Before(Bolder(t)),
+        ["hard@dominion"] = t => Before(Firmer(t)),
     };
 
-    /// <summary>What a tuning file has changed in a built-in profile stays changed over the profile's numbers for a mode.</summary>
-    private static BotTuning Kept(BotTuning own, BotTuning builtIn, BotTuning changed)
-    {
-        var (mine, before) = (JsonSerializer.SerializeToNode(own, Json)!.AsObject(), JsonSerializer.SerializeToNode(builtIn, Json)!.AsObject());
-        var changes = new JsonObject();
-        foreach (var (key, value) in mine)
-            if (key != nameof(Name) && value?.ToJsonString() != before[key]?.ToJsonString()) changes[key] = value?.DeepClone();
-        return changes.Count == 0 ? changed : Merge(changed, changes, changed.Name);
-    }
+    /// <summary>
+    /// 1.0.0.150 (owner, 27 December 2026): the hard bots of Summoner's Rift are the fifth generation: a person's eyes and reaction, and what was learned
+    /// from the bots' own games about the team's decisions. Of 218 games against the hard bots before them they won 146, lost 43 and had not ended 29
+    /// at 45 minutes.
+    /// </summary>
+    private static BotTuning Learned(BotTuning tuning) =>
+        tuning with { FairEyes = true, DodgeReaction = Math.Max(0.2, tuning.DodgeReaction), Advice = tuning.Advice.Length > 0 ? tuning.Advice : "gen-5" };
 
     /// <summary>
-    /// 1.0.0.150 (owner, 23 December 2026: the bots' rework). On Summoner's Rift every level plays by the same rules, with the same will to win; a
-    /// lower one errs more, sees less at once and takes longer. A dodge is no quicker than a person's reaction.
+    /// The other levels and the other maps, where the new bots were not measured, play as the bots before them.
     /// </summary>
-    private static BotTuning Reworked(BotTuning tuning) => tuning with { Rework = true, FairEyes = true, DodgeReaction = Math.Max(0.2, tuning.DodgeReaction) };
+    private static BotTuning Before(BotTuning tuning) => tuning with { Gen1 = true, Emboldens = true };
 
     /// <summary>
     /// 1.0.0.150 (23 December 2026): three a side on the Twisted Treeline. One of its bots died 0.08 times a minute, a player in Riot's games there 0.12 to
@@ -383,6 +371,7 @@ public sealed record BotTuning
             {
                 var tuning = this[name];
                 if (ModeChanges.TryGetValue($"{tuning.Name}@{mode}", out var change)) tuning = change(tuning);
+                else if (tuning.Name is "easy" or "normal" or "hard") tuning = Before(tuning);
                 return _modes.TryGetValue($"{tuning.Name}@{mode}", out var own) ? Merge(tuning, own, $"{tuning.Name}@{mode}") : tuning;
             }
         }

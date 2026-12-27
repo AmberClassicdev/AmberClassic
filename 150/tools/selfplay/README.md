@@ -14,36 +14,13 @@ Two versions of the bots' settings (`BotTuning`) play complete headless matches 
 
 - Modes: `rift`, `treeline`, `oldtreeline`, `aram`, `dominion`.
 - `--bot-tuning file.json` adds profiles, for example `{"profiles":{"old":{"base":"hard","TeamMind":false}}}`.
-- By default it plays until the answer is clear, at most 60 pairs (`--most`). `--pairs 20` plays exactly 20 and gives a 95 % interval.
+- By default it plays until the answer is clear, at most 60 pairs. `--pairs 20` plays exactly 20 and gives a 95 % interval.
 - The server's scripts are copied at the start of a run, so the checkout may move on while it plays.
 - Quote the last two lines only. The pairs printed before them are partial.
 
-The same seed does not give the same match in two builds, or with and without a tuning file, even when no setting differs: a bot decides whether it dodges a shot by the shot's id, and while the caster winds up that id is a runtime object hash code (`BrainSeats.Observe`), so one more or one fewer object hashed before it changes the dodge. Compare series, never one match.
-
-A change that must not alter the game (speed, for example) can still be proved: keep the objects hashed on the match's thread the same, and play the same seeds with `match` on both builds. `bots-report.json`, `bot-report.csv`, `minion-fates.csv` and `structure-damage.csv` must be byte for byte the same.
+The same seed does not give the same match in two builds, or with and without a tuning file, even when no setting differs: the order of some collections follows the runtime's object hash codes, and one extra object created at the start changes it. Compare series, never one match.
 
 It compares settings, not builds: both sides run the same code. To compare new logic with old, keep the old behind a setting, as `TeamMind` does.
-
-## Watching the bots play each other
-
-    match simulate --mode rift --a hard --b old --pairs 32 --bot-tuning 150/tools/selfplay/old.json --keep <folder>
-
-`simulate` plays whole matches and says, for each side: who won, how long they took, how much the games differ, how the team plays together (aims reached,
-players there at the same time) and whether anything was used that a player could not know. `old` is the bots as they were before the rework (the same build,
-without what the Rift adds); `gen1` those of the 0.1.31 release, move for move on the Rift: `old` has five later corrections (purchases, spells,
-turrets that pierce armor, the Baron buff). Play `gen1` on `rift` only. The fair play part does not check gold or paths. `--keep` writes every game in numbers, to learn from. `judge/` learns from them who is
-going to win, and which team decisions help. `--fork-at 600 --fork 2` plays the same games up to that second, then with other rolls: how often forks end alike says
-how much was settled by then.
-
-`look.ps1` reads the kept games of a series and says where the two sides differ. `ablations.json` holds profiles to
-play against with the same seeds: the bots before the rework (`old`; `fairold` without what a player could not know), the reworked ones with a held team aim
-(`aim`; `first` never turns from it), and without a person's attention, without styles, without both (`plain`).
-
-A kept game also holds `choices`: every forty seconds of the match, what each team could go for (`Options`, one number for each of `Columns`), what the
-rules would take (`Would`, -1 for staying in the lanes), what was taken (`Chosen`), whether it was drawn (`Drawn`) and with which chances (`Probs`, staying
-first). `Lots` is the share drawn (`learn.json`; never in a match with players), `Advice` the file of what was learned from them (`judge/README.md`).
-
-`loop.ps1` plays a list of series unattended on a Windows machine, in one folder; its header says how.
 
 ## Tuning
 

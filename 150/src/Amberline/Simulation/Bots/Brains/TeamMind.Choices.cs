@@ -24,7 +24,7 @@ public sealed record TeamChoiceRows(IReadOnlyList<string> Columns, IReadOnlyList
 /// <summary>
 /// NOT RETAIL (owner, 24 December 2026: machine learning of quality is the end of the bots' rework). The one place where what was learned from the bots' own
 /// games enters their play: a small network that says how much better an option of the team is than keeping to the lanes, in chances to win. It is told what the
-/// team knows and nothing else. Its file has the shape of the match judge's (150/tools/selfplay/judge).
+/// team knows and nothing else.
 /// </summary>
 public sealed class TeamAdvice
 {
@@ -38,8 +38,16 @@ public sealed class TeamAdvice
 
     private readonly (double[][] Weights, double[] Bias)[] _layers;
 
-    /// <summary>The file at <paramref name="path"/>, read once; it throws on one that is not fit for a match.</summary>
-    public static TeamAdvice Of(string path) => Read.GetOrAdd(Path.GetFullPath(path, AppContext.BaseDirectory), file => new TeamAdvice(File.ReadAllText(file)));
+    /// <summary>
+    /// The one of that name the server carries ("gen-5"), or the file at <paramref name="path"/>, read once; it throws on one that is not fit for a match.
+    /// </summary>
+    public static TeamAdvice Of(string path) => Read.GetOrAdd(path, asked =>
+    {
+        using var carried = typeof(TeamAdvice).Assembly.GetManifestResourceStream($"team-advice/{asked}");
+        if (carried is null) return new TeamAdvice(File.ReadAllText(Path.GetFullPath(asked, AppContext.BaseDirectory)));
+        using var reader = new StreamReader(carried);
+        return new TeamAdvice(reader.ReadToEnd());
+    });
 
     public TeamAdvice(string json)
     {
