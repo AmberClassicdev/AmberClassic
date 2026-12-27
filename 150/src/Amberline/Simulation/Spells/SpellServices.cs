@@ -223,7 +223,7 @@ public interface ISpellEffectSink
     void SendCooldown(Entity unit, int slot, double seconds, bool summoner = false);
 
     /// <summary>1.0.0.150: a cooldown a script set on a champion slot; on slot 3 the 150 client's ready-voice bit goes with it.</summary>
-    void SendScriptCooldown(Entity unit, int slot, double seconds) => SendCooldown(unit, slot, seconds);
+    void SendScriptCooldown(Entity unit, int slot, double seconds, bool computed) => SendCooldown(unit, slot, seconds);
     /// <summary>
     /// Forces the client back to the ordinary dead state after a temporary revival. <paramref name="deathDuration"/> is the time from now to the
     /// respawn (0 for a unit with no respawn): the 132 packet's DeathDuration, from which the client's death timer counts down.

@@ -150,15 +150,13 @@ public static partial class ChampionLiveRegressionChecks
     [Check("items-live-aura-items-draw-their-activation-particle-and-take-it-back-on-sale")]
     public static void AuraItemsDrawTheirActivationParticleAndTakeItBackOnSale()
     {
-        // Batch 555 (batch 111's open point: "the aura particles that the OnBuffActivate items create are not created by
-        // the server"). Each Items/<id>.luaobj's own OnBuffActivate is one BBSpellEffectCreate on the Owner and its
-        // OnBuffDeactivate the matching BBSpellEffectRemove; since batch 145 the copy is bound as that buff script at
-        // purchase and unbound at sale (BbItemModule.SyncInventory), so the wearer's wire carries the create and, once the
-        // copy and the aura buffs it re-adds are gone, the kill of every copy it drew.
-        foreach (var (item, particle) in new[]
+        // The effect is the aura buff's own, a second after the purchase. The same line in the item script's OnBuffActivate never
+        // runs: Riot's 1.0.0.150/151 replays show the effect one second after a purchase of 3050, 3097, 3099 and 3152 and never at the
+        // purchase itself, and nothing for 3037 (4 purchases) and 3105 (33), whose aura buffs draw none.
+        foreach (var (item, particle, drawn) in new[]
         {
-            (3037, "ZettasManaManipulator_itm"), (3050, "RallyingBanner_itm"), (3097, "RallyingBanner_itm"),
-            (3099, "ZettasManaManipulator_itm"), (3105, "ZettasManaManipulator_itm"), (3152, "RallyingBanner_itm"),
+            (3037, "ZettasManaManipulator_itm", false), (3050, "RallyingBanner_itm", true), (3097, "RallyingBanner_itm", true),
+            (3099, "ZettasManaManipulator_itm", true), (3105, "ZettasManaManipulator_itm", false), (3152, "RallyingBanner_itm", true),
         })
         {
             using var match = new Match("Annie", Team.Order);
@@ -166,8 +164,10 @@ public static partial class ChampionLiveRegressionChecks
             hero.Inventory = [new InventorySlot(item), null, null, null, null, null];
             match.Clear();
             var traffic = new VfxTraffic(particle, 2.5);
+            Record(match, 0.8, (0, traffic));
+            TestAssert.Equal(0, traffic.Created, $"item {item} draws nothing at the purchase itself ({traffic.Summary})");
             Record(match, 3.0, (0, traffic));
-            TestAssert.True(traffic.Created > 0, $"item {item} draws {particle} on its wearer ({traffic.Summary})");
+            TestAssert.Equal(drawn, traffic.Created > 0, $"item {item} and {particle} on its wearer ({traffic.Summary})");
             hero.Inventory = [null, null, null, null, null, null];
             Record(match, 3.0, (0, traffic));
             TestAssert.Equal(traffic.Created, traffic.Killed,

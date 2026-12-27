@@ -2,7 +2,12 @@
 -- Pale Cascade's shield: InstanceVars.ShieldAmount, removed when it is spent or the buff ends.
 OnBuffActivateBuildingBlocks = {
   { Function = BBRequireVar, Params = { RequiredVar = "ShieldAmount", RequiredVarTable = "InstanceVars" } },
-  { Function = BBSpellEffectCreate, Params = { EffectName = "diana_w_shield.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Particle", EffectIDVarTable = "InstanceVars" } },
+  { Function = BBRequireVar, Params = { RequiredVar = "Refreshed", RequiredVarTable = "InstanceVars" } },
+  -- The shield put back by the third orb shows diana_w_shield_refreshed.troy alone (DianaOrbsMissile): Riot's server took the first effect away
+  -- and did not send it again (1.0.0.150 and 1.0.0.151 replays, 322 casts of 323).
+  { Function = BBIf, Params = { Src1VarTable = "InstanceVars", Src1Var = "Refreshed", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
+    { Function = BBSpellEffectCreate, Params = { EffectName = "diana_w_shield.troy", BindObjectVar = "Owner", TargetObjectVar = "Owner", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner", EffectIDVar = "Particle", EffectIDVarTable = "InstanceVars" } },
+  } },
   { Function = BBIncreaseShield, Params = { UnitVar = "Owner", AmountVar = "ShieldAmount", AmountVarTable = "InstanceVars", Amount = 0, MagicShield = true, PhysicalShield = true } },
 }
 OnBuffDeactivateBuildingBlocks = {

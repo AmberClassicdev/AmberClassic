@@ -154,10 +154,7 @@ public static class HeroStatCalculator
                 : pair.Value;
 
         // IncPermanent*Mod of a BuildingBlocks script: the character's permanent flat/percent modifiers are the same
-        // accumulators the items feed, so they join the item totals before the percentage step. Items/3124.luaobj's
-        // OnBuffActivate / OnDeactivate pair (PercentAttackSpeedMod ±0.04, FlatMagicDamageMod ±7 per copy) reaches
-        // this as a PermanentMod now (batch 147); the hand-written per-copy loop that stood in for it is gone, or
-        // the purchase bonus would be counted twice.
+        // accumulators the items feed, so they join the item totals before the percentage step.
         foreach (var pair in input.PermanentMods)
             modifiers[pair.Key] = modifiers.TryGetValue(pair.Key, out var existing)
                 ? existing + pair.Value
@@ -358,7 +355,8 @@ public static class HeroStatCalculator
         // physical damage), Zhonya's Ring is Spells/ZhonyasRing.luaobj (0.3 of the flat AP pool beside its own), and
         // Archmage's own PercentMod arrives as the live MasteryBlastBuff talent 253 asks for (126: Ardor, talent 111).
         cooldownMod = Math.Max(MinimumCooldownMod, cooldownMod);
-        moveSpeed = ApplyMovementSoftCaps(moveSpeed);
+        // A speed of 0 stays 0, below the soft floor of 110 (see MovementSpeedCalculator.Calculate).
+        moveSpeed = moveSpeed <= 0.0 ? 0.0 : ApplyMovementSoftCaps(moveSpeed);
         var usesEnergy = pool == PrimaryResourceType.Energy;
         if (usesEnergy)
         {

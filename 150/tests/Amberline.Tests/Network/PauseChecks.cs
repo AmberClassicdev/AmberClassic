@@ -190,15 +190,15 @@ public static partial class ChampionLiveRegressionChecks
             peer.Send(0, session.BuildKeyCheck(seat.PlayerId), LeagueEnetPacketFlags.Reliable);
             client.Flush(); Wait(() => seat.ConnectionId is not null);
             TestAssert.False(packets.Any(packet => packet[0] == 0xAA));
-            peer.Send(1, new byte[] { 0xC6 }, LeagueEnetPacketFlags.Reliable);
-            peer.Send(1, new byte[] { 0xC7, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
+            peer.Send(1, new byte[] { 0xBA }, LeagueEnetPacketFlags.Reliable);
+            peer.Send(1, new byte[] { 0xBB, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
             client.Flush(); Wait(() => seat.Loaded);
             Wait(() => seat.Spawned);
             // The check used to set the clock to the seat's SpawnAt, three seconds after its 0xC6, which spent three seconds of the pause budget
             // before the returning client read it. The spawn delay is deleted (batch 84, commit 7dda5681), so the three seconds are advanced here.
             runtime.World.Clock.Advance(3);
             TestAssert.False(packets.Any(packet => packet[0] == 0xAA));
-            peer.Send(1, new byte[] { 0xC7, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
+            peer.Send(1, new byte[] { 0xBB, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
             client.Flush(); Wait(() => packets.Any(packet => packet[0] == 0xAA));
             var pauseIndex = packets.FindIndex(packet => packet[0] == 0xAA);
             var rankIndex = packets.FindIndex(packet => packet[0] == 0x18 &&

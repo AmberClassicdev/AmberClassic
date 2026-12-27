@@ -229,15 +229,17 @@ public static class CombatPackets
     /// for a stop after the hit (target dead, lost or changed; every turret stop), and 0x02, without KeepAnimating, when the unit stops to
     /// walk (<paramref name="moving"/>: in 97b41d48, 817 of 849 minion 0x02 stops are followed by the minion's route within 0.2 s). A hero
     /// whose attack period has run out has no swing left: 0x00 (Riot's hero 0x00 stops come 0.9 s and more after the last attack).
-    /// Every stop ends the unit's attack sequence (<see cref="AttackWire150"/>).
+    /// Every stop ends the unit's attack sequence (<see cref="AttackWire150"/>). A swing a script replaces with a spell
+    /// (<paramref name="replaced"/>, ProtocolSpellEffectSink.SendCast) is stopped with 0x11 whatever the last one did.
     /// </para>
-    public static PlaintextPacket? StopAttack(Entity unit, bool forceStop = false, bool moving = false)
+    public static PlaintextPacket? StopAttack(Entity unit, bool forceStop = false, bool moving = false, bool replaced = false)
     {
         ArgumentNullException.ThrowIfNull(unit);
         var send = unit.ClientAttackArmed || unit.UnitType == UnitType.Hero;
         var swingPlaying = unit.ClientSwingMissileNetId != 0 &&
                            (unit.UnitType != UnitType.Hero || unit.AttackCooldown > 0.0);
         var flags = forceStop ? ForceStopFlags
+            : replaced ? CancelWindupFlags
             : unit.ClientSwingDropped ? CancelWindupFlags
             : swingPlaying ? (moving ? WalkAwayFlags : StandingSwingFlags)
             : LandedAttackFlags;

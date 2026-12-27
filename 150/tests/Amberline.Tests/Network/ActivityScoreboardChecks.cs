@@ -128,11 +128,11 @@ public static class ActivityScoreboardChecks
         Wait(() => network.ConnectionIds.Count == 1);
         peer.Send(0, session.BuildKeyCheck(idle.PlayerId), LeagueEnetPacketFlags.Reliable);
         client.Flush(); Wait(() => idle.ConnectionId is not null);
-        peer.Send(1, new byte[] { 0xC6 }, LeagueEnetPacketFlags.Reliable);
-        peer.Send(1, new byte[] { 0xC7, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
+        peer.Send(1, new byte[] { 0xBA }, LeagueEnetPacketFlags.Reliable);
+        peer.Send(1, new byte[] { 0xBB, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
         client.Flush(); Wait(() => idle.Loaded);
         Wait(() => idle.Spawned);
-        peer.Send(1, new byte[] { 0xC7, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
+        peer.Send(1, new byte[] { 0xBB, 0, 0, 0, 0 }, LeagueEnetPacketFlags.Reliable);
         client.Flush(); Wait(() => idle.Ready);
 
         // Reauthentication is activity; the episode starts there.

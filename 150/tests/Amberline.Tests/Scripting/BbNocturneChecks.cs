@@ -121,6 +121,9 @@ public static class BbNocturneChecks
         var mana = hero.Mana;
         TestAssert.True(match.Cast(0, at: foe.Position), "Q casts along the line past the foe");
         match.Advance(0.4);
+        TestAssert.True(match.Log.Effects.Any(line => line.Contains("NocturneDuskbringer_path_green.troy", StringComparison.OrdinalIgnoreCase) &&
+            line.Contains(FormattableString.Invariant($"at={hero.Position.X:0},{hero.Position.Z:0}"), StringComparison.Ordinal)),
+            "the trail starts under his feet as the missile leaves");
         TestAssert.Near(60.0, mana - hero.Mana, 2.0, "60 mana at rank one (the inibin)");
         TestAssert.Near(10.0, hero.SpellCooldowns[0], 0.5, "10 seconds at rank one (the inibin)");
         TestAssert.True(Has(hero, "NocturneDuskbringerHaste"), "the caster gets the haste and the bonus damage with the cast (SelfExecute)");

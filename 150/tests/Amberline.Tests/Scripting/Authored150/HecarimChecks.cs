@@ -142,6 +142,32 @@ public static class Authored150HecarimChecks
         TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
     }
 
+    // V1.0.0.144: the flee is faster the closer the enemy is to Hecarim. Riot's 1.0.0.151 replays: +50 % up close, stopped from about 450.
+    [Check("scripting.authored150-hecarim-flee-speed-follows-the-distance")]
+    public static void FleeSpeed()
+    {
+        using var match = Arena(rank: 3);
+        match.Foe.Position = new Position2(7500, 7000);
+        match.Advance(0.3);
+        var walk = match.Foe.Speed;
+        TestAssert.True(match.Cast(3, match.Foe, at: new Position2(7400, 7000)), "Onslaught of Shadows casts");
+        var samples = new List<(double Distance, double Speed)>();
+        for (var step = 0; step < 90; step++)
+        {
+            match.Advance(1.0 / 30.0);
+            // The source is moved away at the end: Riot's flees stop from about 450.
+            if (samples.Count == 20) match.Hero.Position = new Position2(6900, 7000);
+            if (match.Foe.Buffs.Any(buff => buff.Name == "Flee")) samples.Add((Dist(match.Hero.Position, match.Foe.Position), match.Foe.Speed));
+        }
+        var trace = string.Join(" ", samples.Select(s => $"{s.Distance:0}:{s.Speed:0}"));
+        var top = Amberline.Simulation.Stats.HeroStatCalculator.ApplyMovementSoftCaps(walk * 1.5);
+        TestAssert.True(samples.Any(s => s.Distance < 210 && Math.Abs(s.Speed - top) < 1), $"+50 % next to Hecarim, {top:0} ({trace})");
+        TestAssert.Near(0.0, samples[^1].Speed, 1e-9, $"stopped once far from him ({trace})");
+        TestAssert.True(samples.Any(s => s.Distance is > 320 and < 420 && s.Speed > 110 && s.Speed < walk), $"slowed on the way ({trace})");
+        TestAssert.Near(walk, match.Foe.Speed, 1e-6, "the speed is back when the flee ends");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+    }
+
     [Check("scripting.authored150-hecarim-onslaught-charges-strikes-and-makes-flee")]
     public static void Onslaught()
     {
