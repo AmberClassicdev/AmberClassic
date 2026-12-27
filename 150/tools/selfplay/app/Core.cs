@@ -56,7 +56,7 @@ public sealed class Settings
     }
 }
 
-public sealed record Game(int Seed, bool AIsOrder, bool Crashed, bool? AWon, double Minutes);
+public sealed record Game(int Seed, bool AIsOrder, bool Crashed, bool? AWon, double Minutes, string Build = "");
 
 /// <summary>The finished games of a journal; only what is new is read. The tool appends while we read.</summary>
 public sealed class Journal(string file)
@@ -80,11 +80,14 @@ public sealed class Journal(string file)
             {
                 if (JsonNode.Parse(line) is not JsonObject row || row["game"] is not JsonObject g) continue;
                 _games.Add(new Game(row["seed"]!.GetValue<int>(), g["AIsOrder"]!.GetValue<bool>(), g["Outcome"]?.GetValue<string>() == "crash",
-                    g["AWon"]?.GetValue<bool>(), g["Minutes"]!.GetValue<double>()));
+                    g["AWon"]?.GetValue<bool>(), g["Minutes"]!.GetValue<double>(), row["build"]?.GetValue<string>() ?? ""));
             }
             catch (Exception e) when (e is JsonException or InvalidOperationException or NullReferenceException or FormatException) { }
         return _games;
     }
+
+    /// <summary>The finished games of the build that wrote last: a series that another build took up again was played again from its start.</summary>
+    public List<Game> Latest() => Read() is { Count: > 0 } all ? all.Where(g => !g.Crashed && g.Build == all[^1].Build).ToList() : [];
 }
 
 public sealed record Summary(int Played, int Crashed, int WonA, int WonB, int Unfinished, int Pairs, double? Share, double? Margin, double? Minutes)

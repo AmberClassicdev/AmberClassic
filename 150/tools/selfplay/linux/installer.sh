@@ -27,7 +27,7 @@ echo "Décompression dans $dossier..."
 tail -n +__LINE__ "$0" | tar -xJf - -C "$neuf"
 bash "$neuf/robots.sh" check || fail "un élément ne marche pas sur ce PC. Copie le texte ci-dessus dans la discussion du projet."
 if [ -d "$dossier" ]; then
-    for garde in resultats parties boucle envois reglages.json fenetre/parties fenetre/matchs-regardes fenetre/series-de-la-file.txt; do
+    for garde in resultats parties boucle boucle-tt boucle-aram boucle-dominion envois reglages.json fenetre/parties fenetre/matchs-regardes fenetre/series-de-la-file.txt; do
         if [ -e "$dossier/$garde" ]; then rm -rf "${neuf:?}/$garde"; mv "$dossier/$garde" "$neuf/$garde"; fi
     done
     rm -rf "$dossier"

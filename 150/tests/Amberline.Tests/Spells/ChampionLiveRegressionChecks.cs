@@ -872,7 +872,7 @@ public static partial class ChampionLiveRegressionChecks
             bool autoAcquire = false, int skinId = 0, bool initializeSpells = true,
             string enemyChampion = "Annie", Amberline.Core.IRandomSource? random = null,
             string allyChampion = "LeeSin",
-            string extraEnemyChampion = "Annie", GameData? data = null, MasteryPage? masteries = null)
+            string extraEnemyChampion = "Annie", GameData? data = null, MasteryPage? masteries = null, bool secondAlly = false)
         {
             var other = team == Team.Order ? Team.Chaos : Team.Order;
             // Batch 902: seat 0's mastery page rides the roster, as a lobby's does, so the page is bound when the hero is created.
@@ -881,7 +881,8 @@ public static partial class ChampionLiveRegressionChecks
                 new(1, 0, "Caster", champion, team, SkinId: skinId, Masteries: masteries), new(2, 1, "Enemy", enemyChampion, other),
             };
             if (ally) roster.Add(new(3, 2, "Ally", allyChampion, team));
-            if (extraEnemy) roster.Add(new(3, 2, "Secondary", extraEnemyChampion, other));
+            if (extraEnemy) roster.Add(new((ulong)roster.Count + 1, (uint)roster.Count, "Secondary", extraEnemyChampion, other));
+            if (secondAlly) roster.Add(new((ulong)roster.Count + 1, (uint)roster.Count, "SecondAlly", allyChampion, team));
             Runtime = MatchRuntime.CreateProduction(NavigationGrid.LoadDefault(), data ?? GameData.Default,
                 readySettleSeconds: 0, roster: roster, random: random);
             Runtime.World.Clock.SetVirtual(0);

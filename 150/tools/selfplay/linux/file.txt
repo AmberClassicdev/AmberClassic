@@ -1,6 +1,13 @@
-# nom | commande | sans fin. Jouées dans l'ordre ; une ligne finie n'est pas rejouée.
+# nom | commande | sans fin. Jouées dans l'ordre ; une ligne finie n'est pas rejouée. Les lignes sans fin viennent après toutes les autres, chacune à son tour.
 gen5-contre-gen1 | simulate --mode rift --a gen5 --b gen1 --pairs 128 --series 1227 --bot-tuning {dossier}/reglages/duels2.json --keep {dossier}/parties
 baron-ordre | simulate --mode rift --a fairboss --b fair --pairs 64 --series 10 --bot-tuning {dossier}/reglages/boss.json --keep {dossier}/parties
 prudent-contre-gen5 | simulate --mode rift --a prudent --b gen5 --pairs 64 --series 11 --bot-tuning {dossier}/reglages/duels2.json --keep {dossier}/parties
 choix-reglages | python {dossier}/robots.py choose
+tt-nouveaux-contre-en-ligne | simulate --mode treeline --a new-treeline --b online-treeline --pairs 64 --series 1230 --minutes 60 --bot-tuning {dossier}/reglages/cartes.json --keep {dossier}/parties
+aram-nouveaux-contre-en-ligne | simulate --mode aram --a new-aram --b online-aram --pairs 64 --series 1231 --bot-tuning {dossier}/reglages/cartes.json --keep {dossier}/parties
+dominion-nouveaux-contre-en-ligne | simulate --mode dominion --a new-dominion --b online-dominion --pairs 64 --series 1232 --bot-tuning {dossier}/reglages/cartes.json --keep {dossier}/parties
+ancienne-tt-nouveaux-contre-en-ligne | simulate --mode oldtreeline --a new-oldtreeline --b online-treeline --pairs 64 --series 1233 --minutes 60 --bot-tuning {dossier}/reglages/cartes.json --keep {dossier}/parties
 apprentissage | python {dossier}/judge/cycle.py run {dossier}/boucle --one --profile {dossier}/boucle/bots-choisis.json --since 2 --free 10 --tool {outil} --jobs {jobs} | sans fin
+apprentissage-tt | python {dossier}/judge/cycle.py run {dossier}/boucle-tt --one --mode treeline --profile {dossier}/reglages/depart-tt.json --start "les robots de départ" --free 10 --tool {outil} --jobs {jobs} | sans fin
+apprentissage-aram | python {dossier}/judge/cycle.py run {dossier}/boucle-aram --one --mode aram --profile {dossier}/reglages/depart-aram.json --start "les robots de départ" --free 10 --tool {outil} --jobs {jobs} | sans fin
+apprentissage-dominion | python {dossier}/judge/cycle.py run {dossier}/boucle-dominion --one --mode dominion --profile {dossier}/reglages/depart-dominion.json --start "les robots de départ" --free 10 --tool {outil} --jobs {jobs} | sans fin

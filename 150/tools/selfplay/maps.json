@@ -1,0 +1,15 @@
+{
+  "profiles": {
+    "online-treeline": { "base": "hard", "Gen1": true, "Emboldens": true,
+      "TeamEngage": 0.0, "TeamKeep": -0.5, "TeamLeave": -0.8, "TeamStay": -0.5, "TeamJoin": 9.0, "TeamSpent": 0.2,
+      "AllinHealthFloor": 0.12, "RetreatLow": 0.12, "OutnumberedHealth": 0.35, "ThreatHealth": 0.25, "FightReach": 1100.0, "FightOdds": 1.7 },
+    "new-treeline": { "base": "hard", "FairEyes": true, "DodgeReaction": 0.2,
+      "TeamEngage": 0.0, "TeamKeep": -0.5, "TeamLeave": -0.8, "TeamStay": -0.5, "TeamJoin": 9.0, "TeamSpent": 0.2,
+      "AllinHealthFloor": 0.12, "RetreatLow": 0.12, "OutnumberedHealth": 0.35, "ThreatHealth": 0.25, "FightReach": 1100.0, "FightOdds": 1.7 },
+    "new-oldtreeline": { "base": "new-treeline", "TreelineHolds": true },
+    "online-aram": { "base": "hard", "Gen1": true, "Emboldens": true },
+    "new-aram": { "base": "hard", "FairEyes": true, "DodgeReaction": 0.2 },
+    "online-dominion": { "base": "hard", "Gen1": true, "Emboldens": true, "TeamEngage": 0.0, "TeamKeep": -0.5, "TeamLeave": -0.8, "TeamStay": -0.4 },
+    "new-dominion": { "base": "hard", "FairEyes": true, "DodgeReaction": 0.2, "TeamEngage": 0.0, "TeamKeep": -0.5, "TeamLeave": -0.8, "TeamStay": -0.4 }
+  }
+}

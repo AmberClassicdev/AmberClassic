@@ -97,5 +97,7 @@
     <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
     <!-- NOT RETAIL: the scripts written for Amberline (150/scripts), copied beside the binaries as authored-scripts (GameDataPaths). -->
     <None Include="..\..\scripts\**\*.lua" LinkBase="authored-scripts" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- NOT RETAIL: what the hard bots of Summoner's Rift learned from their own games (BotTuning.Advice). -->
+    <EmbeddedResource Include="Simulation\Bots\Brains\gen-5.json" LogicalName="team-advice/gen-5" />
   </ItemGroup>
 </Project>

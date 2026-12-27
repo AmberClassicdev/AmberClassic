@@ -5,8 +5,10 @@
 --   revision of 10 November 2012, says the same; the 150 client's game_item_tooltip_2040 still reads "20-40".)
 -- Written as the shipped 1.0.0.132 elixirs are (PotionOfBrilliance.luaobj): the amounts are fixed at the drink from the champion's level,
 -- added as permanent stats and taken back when the buff ends; a second drink renews the buff; it lasts through death.
--- Reconstruction: the straight line from 20 at level 1 to 42 at level 18 (no source gives the steps); the 15% is applied to every
--- damage the drinker deals to a turret.
+-- The amounts are Riot's: 19 + 1.19 per level, attack speed the same in percent (20.19 at level 1, 40.42 at level 18, the "20-40" of the client
+-- text). 1.0.0.151 replays, whose patch notes do not mention the Ichor: 38.04 and 38% at level 16, 40.42 and 40.4% at level 18 (Kha'Zix; Kog'Maw
+-- 40.42 on a first drink, 44.46 = 40.42 x 1.1 on a second one).
+-- Reconstruction: the 15% is applied to every damage the drinker deals to a turret.
 NotSingleTargetSpell = true
 DoesntTriggerSpellCasts = true
 BuffTextureName = "2040_Ichor_of_Rage.dds"
@@ -16,10 +18,8 @@ PersistsThroughDeath = true
 NonDispellable = true
 OnBuffActivateBuildingBlocks = {
   { Function = BBGetLevel, Params = { TargetVar = "Owner", DestVar = "Level" } },
-  { Function = BBMath, Params = { Src1Var = "Level", Src1Value = 0, Src2Value = 1, DestVar = "Steps", MathOp = MO_SUBTRACT } },
-  { Function = BBMath, Params = { Src1Var = "Steps", Src1Value = 0, Src2Value = 17, DestVar = "Steps", MathOp = MO_DIVIDE } },
-  { Function = BBMath, Params = { Src1Var = "Steps", Src1Value = 0, Src2Value = 22, DestVar = "BonusAD", MathOp = MO_MULTIPLY } },
-  { Function = BBMath, Params = { Src1Var = "BonusAD", Src1Value = 0, Src2Value = 20, DestVar = "BonusAD", DestVarTable = "InstanceVars", MathOp = MO_ADD } },
+  { Function = BBMath, Params = { Src1Var = "Level", Src1Value = 0, Src2Value = 1.19, DestVar = "BonusAD", MathOp = MO_MULTIPLY } },
+  { Function = BBMath, Params = { Src1Var = "BonusAD", Src1Value = 0, Src2Value = 19, DestVar = "BonusAD", DestVarTable = "InstanceVars", MathOp = MO_ADD } },
   { Function = BBMath, Params = { Src1Var = "BonusAD", Src1VarTable = "InstanceVars", Src1Value = 0, Src2Value = 0.01, DestVar = "BonusAS", DestVarTable = "InstanceVars", MathOp = MO_MULTIPLY } },
   { Function = BBIncPermanentStat, Params = { Stat = IncPermanentFlatPhysicalDamageMod, TargetVar = "Owner", DeltaVar = "BonusAD", DeltaVarTable = "InstanceVars", Delta = 0 } },
   { Function = BBIncPermanentStat, Params = { Stat = IncPermanentPercentAttackSpeedMod, TargetVar = "Owner", DeltaVar = "BonusAS", DeltaVarTable = "InstanceVars", Delta = 0 } },

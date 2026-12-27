@@ -136,14 +136,9 @@ public static partial class ChampionLiveRegressionChecks
                 match.Runtime.Spells.Tick(.3);
             }, resetMaxHealth: false);
 
-            // Warmog's growth and Force of Nature's percent heal share one second of sustain before the one
-            // incoming-heal stage: the growth is already inside itemRegen (the window's and the wound's own
-            // regeneration rows are too), while the heal is
-            // Spells/ForceofNature.luaobj's own BuffOnUpdateActions — a one-second BBExecutePeriodically of
-            // 0.0035 * max health (ExecuteImmediately false, so its first pulse lands a second after the row
-            // Items/3109.luaobj opens on activate). It is a heal from that hook and not a regeneration stat, so
-            // the second below is the spell clock's and the buff update's the way a match's steps run them, and
-            // BBIncHealth carries the one incoming-heal stage itself.
+            // Warmog's growth and Force of Nature's 0.35 % of maximum health are both regeneration: Riot's servers
+            // replicate the second in the Health Regen stat and Spirit Visage raises it there (Patches/ForceofNature.lua),
+            // so neither meets the incoming-heal stage.
             slots = hero.Inventory.ToArray();
             slots[4] = new(3083);
             slots[5] = new(3109);
@@ -156,24 +151,21 @@ public static partial class ChampionLiveRegressionChecks
             Advance(match, .12);
             match.Runtime.HeroStats.Refresh(hero);
             var itemRegen = hero.HealthRegen;
+            // The Force of Nature buff samples the holder's own maximum health on its stats pass.
+            TestAssert.True(itemRegen > (baseRegen + 1.75) * regenFactor + hero.MaxHealth * .0035 * regenFactor,
+                $"{team}/{visageCopies}/{woundSource}: Force of Nature's share is in the regeneration ({itemRegen})");
             hero.MaxHealth = 5000;
             hero.Health = 100;
             match.Runtime.Combat.CombatTick(1, regenerate: true);
             var regenerated = hero.Health;
-            // The pulse reads the holder's maximum health at its own run, and the buff tick's own stats sample (the window and
-            // the wound re-derive their payload there) refreshes the unit first, restoring the hero's computed maximum over
-            // the fixture's 5000. Refresh once here and take the maximum the pulse will read, so the assertion measures the
-            // pulse and the regeneration, not the fixture being reset under it.
-            match.Runtime.HeroStats.Refresh(hero);
-            var pulseHealth = hero.MaxHealth;
-            // 1.0.0.150: the pulse runs at the holder's quarter-second pass, so the second goes by in steps, up to the one pulse.
-            for (var step = 0; step < 8 && hero.Health <= regenerated + 1e-9; step++)
+            TestAssert.Near(100 + itemRegen, regenerated, 1e-6, $"{team}/{visageCopies}/{woundSource}: a second of that regeneration");
+            for (var step = 0; step < 4; step++)
             {
                 match.Runtime.Spells.Tick(.25);
                 match.Runtime.Buffs.TickBuffs(hero, .25);
             }
-            TestAssert.Near(regenerated + pulseHealth * .0035 * stage, hero.Health, 1e-6,
-                $"{team}/{visageCopies}/{woundSource}: one incoming-heal modifier (regeneration and the Force of Nature pulse at {pulseHealth:0} maximum health)");
+            TestAssert.Near(regenerated, hero.Health, 1e-6,
+                $"{team}/{visageCopies}/{woundSource}: Force of Nature sends no heal of its own");
             hero.Inventory = hero.Inventory.Select(slot => slot?.ItemId == 3109 ? null : slot).ToArray();
             hero.HealthRegen = 0;
             hero.Position = team == Team.Order ? new(26, 264) : new(13933.79, 14170.09);

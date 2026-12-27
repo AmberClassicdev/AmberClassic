@@ -58,7 +58,7 @@ public sealed record Trial(int Number, int Round, string Against, string For, st
         // While it is played, off its journal: a line a game.
         Count Live(string name)
         {
-            var games = new Journal(Path.Combine(folder, $"round-{round:000}", name + ".jsonl")).Read().Where(g => !g.Crashed).ToList();
+            var games = new Journal(Path.Combine(folder, $"round-{round:000}", name + ".jsonl")).Latest();
             return new Count(games.Count(g => g.AWon == true), games.Count(g => g.AWon == false), games.Count(g => g.AWon is null));
         }
         return new Trial(t["number"]!.GetValue<int>(), round, t["against"]!.GetValue<string>(), t["for"]!.GetValue<string>(), state,
@@ -67,21 +67,31 @@ public sealed record Trial(int Number, int Round, string Against, string For, st
 }
 
 /// <summary>Where the learning stands (judge/cycle.py's state.json and its games).</summary>
+/// <param name="Best">Empty: still the bots it began with.</param>
 /// <param name="Aim">Games before the next trial version; 0: the state does not tell.</param>
 public sealed record Learning(string Best, string Advice, JsonObject Settings, int Round, int Games, int Aim, IReadOnlyList<Trial> Trials, IReadOnlyList<Round> Past)
 {
     public int Total => Games + Past.Sum(r => r.Games);
 
-    public static Learning? Read(string work)
+    /// <summary>One learning a map, each in a folder of its own.</summary>
+    public static readonly (string Mode, string Name)[] Folders = [("rift", "boucle"), ("treeline", "boucle-tt"), ("aram", "boucle-aram"), ("dominion", "boucle-dominion")];
+
+    /// <summary>The line of file.txt that plays it.</summary>
+    public static string Line(string name) => name.Replace("boucle", "apprentissage", StringComparison.Ordinal);
+
+    /// <summary>All that have begun.</summary>
+    public static List<(string Mode, string Line, Learning State)> All(string work) =>
+        [.. Folders.Select(f => (f.Mode, Line(f.Name), State: Read(Path.Combine(work, f.Name)))).Where(f => f.State is not null).Select(f => (f.Mode, f.Item2, f.State!))];
+
+    public static Learning? Read(string folder)
     {
         try
         {
-            var folder = Path.Combine(work, "boucle");
             var state = JsonNode.Parse(File.ReadAllText(Path.Combine(folder, "state.json")))!;
             var round = state["round"]!.GetValue<int>();
-            var games = Path.Combine(folder, $"round-{round:000}", "games");
-            return new Learning(state["name"]!.GetValue<string>(), Path.Combine(folder, Path.GetFileName(state["best"]!.GetValue<string>())), state["profile"]?.AsObject() ?? new JsonObject(), round,
-                Directory.Exists(games) ? Directory.EnumerateFiles(games, "*.json.gz").Count() : 0, state["aim"]?.GetValue<int>() ?? 0,
+            var journal = Path.Combine(folder, $"round-{round:000}", "games.jsonl");
+            return new Learning(state["name"]?.GetValue<string>() ?? "", state["best"]?.GetValue<string>() is { } best ? Path.Combine(folder, Path.GetFileName(best)) : "", state["profile"]?.AsObject() ?? new JsonObject(), round,
+                new Journal(journal).Latest().Count, state["aim"]?.GetValue<int>() ?? 0,
                 (state["trials"]?.AsArray() ?? new JsonArray()).Select(t => Trial.Read(t!, folder)).ToList(),
                 state["history"]!.AsArray().Select(h => new Round(h!["round"]!.GetValue<int>(), h["games"]!.GetValue<int>(), h["kept"]!.GetValue<bool>(), h["name"]!.GetValue<string>())).ToList());
         }

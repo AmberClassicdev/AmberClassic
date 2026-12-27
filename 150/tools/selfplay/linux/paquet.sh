@@ -18,6 +18,11 @@ cp -r "$watch" "$p/regarder"
 cp "$saved"/refonte/profils/boss.json "$saved"/juge/reglages/{prudent,bots,bots-sans-reglages-boss}.json "$p/reglages/"
 cp "$saved"/juge/boucle/{gen-5,state}.json "$p/boucle/"
 sed 's#/CHEMIN/juge/prudent.json#/CHEMIN/reglages/prudent.json#; s#/CHEMIN/juge/boucle/#/CHEMIN/boucle/#' "$saved/juge/reglages/duels2.json" > "$p/modeles/duels2.json"
+cp "$here/../maps.json" "$p/reglages/cartes.json"
+# What each map's learning begins with: the new bots of that map.
+for carte in tt:treeline aram:aram dominion:dominion; do
+    "$python/bin/python3.12" -c 'import json, sys; json.dump(json.load(open(sys.argv[1]))["profiles"][sys.argv[2]], open(sys.argv[3], "w"), indent=1)' "$here/../maps.json" "new-${carte#*:}" "$p/reglages/depart-${carte%:*}.json"
+done
 echo "$version" > "$p/VERSION"
 find "$p" -name __pycache__ -prune -exec rm -rf {} +
 chmod -R u+rwX,go+rX,go-w "$p"; chmod +x "$p"/{robots.sh,jeu.sh,fenetre.sh,exehost/exehost,outil/Amberline.Tools,regarder/Amberline.Tools,fenetre/PartiesRobots,python/bin/python3.12}

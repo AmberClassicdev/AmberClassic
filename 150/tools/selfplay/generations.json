@@ -1,5 +1,5 @@
 {
-  "robots": 4,
+  "robots": 5,
   "reglages": {
     "old": 0,
     "fairold": 0,
@@ -166,7 +166,49 @@
         "e0724b29",
         "robots6",
         "bcdf95ed"
-      ]
+      ],
+      "niveaux": {
+        "difficile": {
+          "base": "hard",
+          "Rework": true,
+          "FairEyes": true,
+          "DodgeReaction": 0.2
+        },
+        "normal": {
+          "base": "hard",
+          "Rework": true,
+          "FairEyes": true,
+          "CalcError": 0.24,
+          "Misjudge": 0.13,
+          "AimError": 68.0,
+          "MoveSlop": 52.0,
+          "LastHitSlip": 0.3,
+          "DodgeChance": 0.45,
+          "DodgeReaction": 0.36,
+          "Teamwork": 0.65,
+          "FightRead": 0.65,
+          "Glance": 2.8,
+          "Hesitate": 2.3,
+          "Slower": 0.18
+        },
+        "facile": {
+          "base": "hard",
+          "Rework": true,
+          "FairEyes": true,
+          "CalcError": 0.35,
+          "Misjudge": 0.2,
+          "AimError": 100.0,
+          "MoveSlop": 70.0,
+          "LastHitSlip": 0.45,
+          "DodgeChance": 0.25,
+          "DodgeReaction": 0.45,
+          "Teamwork": 0.5,
+          "FightRead": 1.0,
+          "Glance": 4.0,
+          "Hesitate": 3.5,
+          "Slower": 0.3
+        }
+      }
     },
     {
       "numero": 5,
@@ -177,7 +219,7 @@
           "base": "hard",
           "FairEyes": true,
           "DodgeReaction": 0.2,
-          "Advice": "{dossier}/boucle/gen-5.json"
+          "Advice": "gen-5"
         }
       }
     }

@@ -1,4 +1,4 @@
-PARTIES DE ROBOTS SUR BAZZITE : MODE D'EMPLOI (version 4, jeu du serveur du 27/12)
+PARTIES DE ROBOTS SUR BAZZITE : MODE D'EMPLOI (version 5, jeu du serveur du 27/12)
 
 Installer, ou mettre à jour
 1. Télécharge parties-robots-bazzite.run avec le navigateur.
@@ -11,7 +11,7 @@ Il faut 13 Go libres : le programme en prend moins de 1, puis les parties s'ajou
 Se servir du logiciel
 Ouvre « Parties de robots » dans le menu des applications. Les onglets sont ceux de la version Windows.
 - Accueil : Reprendre (ou démarrer) et Arrêter les parties de fond, la série en cours, l'apprentissage, le nombre de parties en même temps.
-- Regarder : une partie de robots dans le jeu. La première fois, « Installer le jeu ».
+- Regarder : une partie de robots dans le jeu, sur la Faille, en TT, en ARAM ou en Dominion. Hors de la Faille : les nouveaux robots ou les robots en ligne. La première fois, « Installer le jeu ».
 - Nouvelle série : deux versions des robots l'une contre l'autre. Celle-là s'arrête si tu fermes le logiciel ; « Reprendre ta série » la continue.
 - Résultats : les scores, et « Préparer l'envoi des résultats », qui fait un fichier à glisser dans la discussion du projet. Rien ne part tout seul.
 Arrête les parties avant de jouer. Celles qui sont finies sont gardées, celles en cours sont rejouées.
@@ -32,7 +32,9 @@ Ce qui est joué en fond, dans l'ordre
 1. 256 parties : la Gen 5 contre la Gen 1 (les robots en ligne).
 2. 128 parties : les robots avec la correction Dragon et Baron contre les mêmes sans.
 3. 128 parties : le candidat à la Gen 6 (version prudente de la Gen 5) contre la Gen 5.
-4. L'apprentissage, à partir de la Gen 5, sans fin. Toutes les 150 parties, une version d'essai affronte les meilleurs robots (400 parties au plus). Si elle gagne, puis tient contre les robots de départ, elle devient la génération suivante. L'accueil montre l'essai en cours et les essais finis.
+4. 128 parties sur chacune de ces cartes : TT, ARAM, Dominion, ancienne TT. Les nouveaux robots contre les robots en ligne.
+5. L'apprentissage, sans fin, une carte après l'autre : Faille (à partir de la Gen 5), TT, ARAM, Dominion. Chaque carte garde ce qu'elle a appris dans son propre dossier. Toutes les 150 parties, une version d'essai affronte les meilleurs robots de sa carte (400 parties au plus). Si elle gagne, puis tient contre les robots de départ, elle les remplace. L'accueil montre l'essai en cours et les essais finis de chaque carte.
+Ce qui est déjà joué ne l'est pas de nouveau.
 
 Supprimer
 Arrête les parties, ferme le logiciel, puis supprime les dossiers « parties-robots » et .local/share/parties-robots-jeu, et le fichier .local/share/applications/parties-robots.desktop.

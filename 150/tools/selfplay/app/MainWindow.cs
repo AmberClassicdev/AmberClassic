@@ -11,8 +11,8 @@ namespace PartiesRobots;
 public sealed class MainWindow : Window
 {
     private static readonly (string Label, string Mode, int Side)[] Maps =
-        [("Faille (5 contre 5)", "rift", 5), ("Forêt torturée (3 contre 3)", "treeline", 3), ("ARAM", "aram", 5), ("Dominion", "dominion", 5)];
-    private static string MapName(string mode) => Maps.FirstOrDefault(m => m.Mode == mode).Label ?? mode;
+        [("Faille (5 contre 5)", "rift", 5), ("TT (3 contre 3)", "treeline", 3), ("ARAM", "aram", 5), ("Dominion", "dominion", 5)];
+    private static string MapName(string mode) => Maps.FirstOrDefault(m => m.Mode == mode).Label ?? Generations.MapNames.GetValueOrDefault(mode, mode);
 
     /// <summary>One series as the pages show it, whether the loop or this program plays it.</summary>
     private sealed record Series(string A, string B, string Mode, string When, Summary Score, int Planned, bool Mirror, bool Playing, bool AgainstOld);
@@ -113,7 +113,7 @@ public sealed class MainWindow : Window
         _jobs.Value = Machine.DefaultJobs(_set.Jobs);
 
         _nowBox = Ui.Box(Ui.Heading("Série en cours"), _now);
-        _versusBox = Ui.Box(Ui.Heading("Comparaison des générations"), _versus);
+        _versusBox = Ui.Box(Ui.Heading("Nouveaux robots contre anciens"), _versus);
         _choices = Ui.Box(Ui.Heading("Choisir la partie"), Ui.Halves(Field("Carte", _watchMap), Ui.Text("Une case vide est tirée au hasard. Clique dessus pour choisir un champion.", Ui.Soft, 13), 2, 3),
             Ui.Halves(Team("Équipe bleue", Ui.Blue, _oldA, _watchA, _blue, _changeA), Team("Équipe violette", Ui.Purple, _oldB, _watchB, _purple, _changeB)),
             _version, Ui.Row(_watchStart, Ui.Press("Vider les cases", () => { Array.Clear(_picks); Slots(); })), _watchProblem);
@@ -174,6 +174,7 @@ public sealed class MainWindow : Window
         };
         Open(Math.Clamp(tab, 0, _pages.Count - 1));
 
+        _map.SelectionChanged += (_, _) => Opponents();
         _watchMap.SelectionChanged += (_, _) => { Array.Clear(_picks); Slots(); };
         foreach (var box in new[] { _oldA, _oldB }) box.SelectionChanged += (_, _) => Changes();
         LoadGenerations();
@@ -275,20 +276,15 @@ public sealed class MainWindow : Window
     private void LoadGenerations()
     {
         // The learning of this machine may have found one more.
-        var learned = _kit is null ? default : File.GetLastWriteTime(Path.Combine(_set.Work, "boucle", "state.json"));
+        var learned = _kit is null ? default : Learning.Folders.Max(f => File.GetLastWriteTime(Path.Combine(_set.Work, f.Name, "state.json")));
         if (_robots == Update.Robots(_set.Folder) && learned == _learnedAt) return;
-        if (_robots >= 0 && _robots == Update.Robots(_set.Folder) && Generations.Of(_set, _robots).All.Count == _generations.All.Count) { _learnedAt = learned; return; }
+        if (_robots >= 0 && _robots == Update.Robots(_set.Folder) && Generations.Of(_set, _robots).Count == _generations.Count) { _learnedAt = learned; return; }
         (_robots, _learnedAt) = (Update.Robots(_set.Folder), learned);
         _generations = Generations.Of(_set, _robots);
         // The versions of reglages.json that hold settings of their own come after the generations.
         _versions = [.. _generations.Versions, .. _set.Versions.Where(v => v.Changes is not null)];
-        var names = _versions.Select(v => v.Name).ToList();
-        _a.ItemsSource = names;
-        _b.ItemsSource = names.ToList();
-        // The newest against the hardest of the one before it.
-        var newest = _generations.Playable[0].Name + " (";
-        (_a.SelectedIndex, _b.SelectedIndex) = (0, Math.Max(0, names.FindIndex(n => !n.StartsWith(newest, StringComparison.Ordinal))));
-        foreach (var box in new[] { _oldA, _oldB }) { box.ItemsSource = _generations.Playable.Select(g => g.Name).ToList(); box.SelectedIndex = 0; }
+        Opponents();
+        Bots();
         _list.Children.Clear();
         foreach (var g in _generations.All.Where(g => g.Change.Length > 0).OrderByDescending(g => g.Number))
             _list.Children.Add(Ui.Column(2, Ui.Text(g.Name + (g.Number == _generations.Package && _generations.Playable[0] == g ? " (celle des nouvelles parties)" : ""), Brushes.White, 14, true), Ui.Text(g.Change, Ui.Soft, 13)));
@@ -296,14 +292,36 @@ public sealed class MainWindow : Window
         Changes();
     }
 
-    private Generation Chosen(ComboBox box) => _generations.Playable[Math.Max(0, box.SelectedIndex)];
+    /// <summary>The versions that the map of a new series can be played with.</summary>
+    private List<Version> OnMap() => _versions.Where(v => v.Maps.Length == 0 || v.Maps.Contains(Maps[_map.SelectedIndex].Mode)).ToList();
 
-    /// <summary>The generation a team plays: outside the Rift there is only the package's own.</summary>
-    private Generation Team(ComboBox box) => Maps[_watchMap.SelectedIndex].Mode == "rift" ? Chosen(box) : _generations.Own;
+    private void Opponents()
+    {
+        var names = OnMap().Select(v => v.Name).ToList();
+        _a.ItemsSource = names;
+        _b.ItemsSource = names.ToList();
+        // The newest against the hardest of the one before it.
+        var newest = _generations.On(Maps[_map.SelectedIndex].Mode)[0].Name + " (";
+        (_a.SelectedIndex, _b.SelectedIndex) = (0, Math.Max(0, names.FindIndex(n => !n.StartsWith(newest, StringComparison.Ordinal))));
+    }
+
+    /// <summary>The bots that the map of a match to watch can be played with.</summary>
+    private void Bots()
+    {
+        var names = _generations.On(Maps[_watchMap.SelectedIndex].Mode).Select(g => g.Name).ToList();
+        foreach (var box in new[] { _oldA, _oldB })
+        {
+            if (box.ItemsSource is List<string> shown && shown.SequenceEqual(names)) continue;
+            box.ItemsSource = names;
+            box.SelectedIndex = 0;
+        }
+        _oldA.IsEnabled = _oldB.IsEnabled = names.Count > 1;
+    }
+
+    private Generation Team(ComboBox box) => _generations.On(Maps[_watchMap.SelectedIndex].Mode) is var own ? own[Math.Clamp(box.SelectedIndex, 0, own.Count - 1)] : null!;
 
     private void Changes()
     {
-        var rift = Maps[_watchMap.SelectedIndex].Mode == "rift";
         foreach (var (box, level) in new[] { (_oldA, _watchA), (_oldB, _watchB) })
         {
             var names = _generations.LevelsOf(Team(box)).Select(i => char.ToUpperInvariant(Generations.LevelNames[i][0]) + Generations.LevelNames[i][1..]).ToList();
@@ -311,7 +329,7 @@ public sealed class MainWindow : Window
             level.ItemsSource = names;
             level.SelectedIndex = 0;
         }
-        (_changeA.Text, _changeB.Text) = (rift ? Chosen(_oldA).Change : "", rift ? Chosen(_oldB).Change : "");
+        (_changeA.Text, _changeB.Text) = (Team(_oldA).Change, Team(_oldB).Change);
         (_changeA.IsVisible, _changeB.IsVisible) = (_changeA.Text.Length > 0, _changeB.Text.Length > 0);
         (_changeA.MinHeight, _changeB.MinHeight) = (36, 36);
     }
@@ -323,9 +341,7 @@ public sealed class MainWindow : Window
     private void Slots()
     {
         var side = Maps[_watchMap.SelectedIndex].Side;
-        // The generations differ on the Rift only: elsewhere there is one kind of robots.
-        _oldA.IsEnabled = _oldB.IsEnabled = Maps[_watchMap.SelectedIndex].Mode == "rift";
-        if (!_oldA.IsEnabled) _oldA.SelectedIndex = _oldB.SelectedIndex = Math.Max(0, _generations.Playable.IndexOf(_generations.Own));
+        Bots();
         Changes();
         foreach (var (panel, team, colour) in new[] { (_blue, 0, Ui.Blue), (_purple, 1, Ui.Purple) })
         {
@@ -455,7 +471,7 @@ public sealed class MainWindow : Window
         _load.Text = $"Processeur {(cpu is { } c ? $"{c:0} %" : "...")}   Mémoire libre {free:0.0} Go sur {total:0.0}   Disque libre {Files.FreeGB(_set.Work):0} Go";
         _update.Text = _updates.Said;
         LoadGenerations();
-        _version.Text = Watch.Version(_set, _generations) + (Maps[_watchMap.SelectedIndex].Mode == "rift" ? "" : " Les générations ne diffèrent que sur la Faille : ici il n'y a qu'une sorte de robots.");
+        _version.Text = Watch.Version(_set, _generations) + (Maps[_watchMap.SelectedIndex].Mode == "rift" ? "" : " Les générations sont celles de la Faille.");
 
         var running = LoopRunning;
         var loop = LoopSeries(running);
@@ -490,9 +506,9 @@ public sealed class MainWindow : Window
         if (playing is not null) Cards(_now, [playing], "");
         ShowLearning(running);
         // The series being played is shown just above.
-        var versus = own.Concat(loop).Where(s => s.AgainstOld && s.Score.Played > 0 && !s.Playing).Take(3).ToList();
+        var versus = own.Concat(loop).Where(s => s.AgainstOld && s.Score.Played > 0 && !s.Playing).Take(5).ToList();
         _versusBox.IsVisible = versus.Count > 0 || playing is not { AgainstOld: true };
-        Cards(_versus, versus, "Aucune génération n'a encore été comparée à une plus ancienne.");
+        Cards(_versus, versus, "Aucune comparaison n'a encore de parties.");
 
         // Results
         if (paused) Fill(_loopResults, string.Join('\n', loop.Select(Key)), () => [Ui.Box([Ui.Heading("Séries de ce PC"), .. loop.Select(s => (Control)Ui.Column(6, Card(s).ToArray()))])]);
@@ -531,7 +547,10 @@ public sealed class MainWindow : Window
     {
         int? Number(string version) => _set.Versions.FirstOrDefault(v => v.Name == version) is { Changes: null } known ? _generations.Older(known.Profile, null) ? -1 : Playing(c) ?? 0
             : _generations.All.FirstOrDefault(g => version.StartsWith(g.Name + " (", StringComparison.Ordinal))?.Number;
-        return Number(c.A) > Number(c.B);
+        // Elsewhere than on the Rift: the server's, then the new ones, then what was learned on this machine.
+        static int? Rank(string version) => version.StartsWith("Robots en ligne (", StringComparison.Ordinal) ? 0 : version.StartsWith("Nouveaux robots (", StringComparison.Ordinal) ? 1
+            : System.Text.RegularExpressions.Regex.Match(version, @"^Version (\d+) \(") is { Success: true } m ? 1 + int.Parse(m.Groups[1].Value) : null;
+        return c.Mode == "rift" ? Number(c.A) > Number(c.B) : Rank(c.A) > Rank(c.B);
     }
 
     private List<Series> LoopSeries(bool running)
@@ -554,7 +573,7 @@ public sealed class MainWindow : Window
     /// <summary>Games per hour, measured since the window was opened or the games were taken up again.</summary>
     private string LoopPace(List<Series> loop)
     {
-        var total = loop.Sum(s => s.Score.Played) + (_kit is null ? 0 : Learning.Read(_set.Work)?.Total ?? 0);
+        var total = loop.Sum(s => s.Score.Played) + (_kit is null ? 0 : Learning.All(_set.Work).Sum(l => l.State.Total));
         if (_loopPace is null || total < _loopPace.Value.Games) _loopPace = (DateTime.Now, total);
         var (at, games) = _loopPace.Value;
         return total > games && (DateTime.Now - at).TotalMinutes >= 5 ? $"Environ {(total - games) / (DateTime.Now - at).TotalHours:0} parties par heure." : "La vitesse s'affiche après 5 minutes.";
@@ -574,7 +593,7 @@ public sealed class MainWindow : Window
     private void Run((string Folder, Choice Choice)? old)
     {
         // A series taken up again keeps the robots it began with, and so their versions.
-        var versions = old is { } own ? PackageOf(own.Choice.Robots).Versions.Concat(_set.Versions).ToList() : _versions;
+        var versions = old is { } own ? PackageOf(own.Choice.Robots).Versions.Concat(_set.Versions).ToList() : OnMap();
         var names = versions.Select(v => v.Name).ToList();
         var (a, b) = old is { } o ? (names.IndexOf(o.Choice.A), names.IndexOf(o.Choice.B)) : (_a.SelectedIndex, _b.SelectedIndex);
         if (a < 0 || b < 0) throw new InvalidOperationException("Les versions de cette série ne sont plus dans reglages.json.");
@@ -582,7 +601,7 @@ public sealed class MainWindow : Window
         var mode = old?.Choice.Mode ?? Maps[_map.SelectedIndex].Mode;
         foreach (var version in new[] { versions[a], versions[b] })
             if (version.Maps.Length > 0 && !version.Maps.Contains(mode))
-                throw new InvalidOperationException($"La version « {version.Name} » ne change rien sur cette carte. Choisis : {string.Join(", ", Maps.Where(m => version.Maps.Contains(m.Mode)).Select(m => m.Label))}.");
+                throw new InvalidOperationException($"La version « {version.Name} » ne se joue pas sur cette carte. Choisis : {string.Join(", ", Maps.Where(m => version.Maps.Contains(m.Mode)).Select(m => m.Label))}.");
         if (LoopRunning) throw new InvalidOperationException("Des parties tournent déjà.");
         if (Files.SpaceProblem(_set) is { } problem) throw new InvalidOperationException($"Pas assez de place : {problem}.");
         var hours = (double)(_hours.Value ?? 1);
@@ -684,7 +703,7 @@ public sealed class MainWindow : Window
     private void RandomWatch()
     {
         var mode = Maps[Random.Shared.Next(Maps.Length)].Mode;
-        var profile = _generations.Profile(mode == "rift" ? _generations.Playable[0] : _generations.Own, 0);
+        var profile = _generations.Profile(_generations.On(mode)[0], 0);
         Watching(() => _watch.Start(_set, mode, profile, profile, null, null, _generations));
     }
 
@@ -750,30 +769,35 @@ public sealed class MainWindow : Window
     private void ShowLearning(bool running)
     {
         if (_kit is null) return;
-        var learned = Learning.Read(_set.Work);
-        if (learned is null) return;
-        var now = running && Loop.Program(_set.Work) == "apprentissage";
+        var all = Learning.All(_set.Work);
+        if (all.Count == 0) return;
+        var now = running ? Loop.Program(_set.Work) : null;
         var before = Loop.Queue(_set.Work).Any(q => !q.Done);
-        Fill(_learn, $"{now}|{before}|{running}|{learned.Best}|{learned.Round}|{learned.Games}|{learned.Past.Count}|{learned.Aim}|{string.Join(";", learned.Trials)}", () =>
+        // One map a round, in turn: the box tells each in a few lines.
+        Fill(_learn, $"{now}|{before}|{string.Join('|', all.Select(l => $"{l.Mode}{l.State.Best}{l.State.Round}/{l.State.Games}/{l.State.Past.Count}/{l.State.Aim}/{string.Join(";", l.State.Trials)}"))}", () =>
         {
-            var parts = new List<Control>
-            {
-                Ui.Text($"Tour {learned.Round}, {(now ? "en cours" : before ? "après les séries prévues" : "en pause")}", Brushes.White, 15, true),
-                Ui.Text($"Meilleurs robots pour l'instant : {learned.Best}."),
-            };
-            var trial = learned.Trials.LastOrDefault(t => t.Playing);
-            if (trial is { State: "duel" }) parts.Add(Ui.Text($"Essai {trial.Number}, candidat à la {trial.For}, contre {trial.Against} : {trial.Duel}."));
-            else if (trial is not null) parts.Add(Ui.Text($"Essai {trial.Number}, candidat à la {trial.For} : duel gagné contre {trial.Against} ({trial.Duel}). Dernier contrôle contre les robots de départ : {trial.Control}."));
-            else if (learned.Aim > 0) parts.Add(Ui.Text($"Prochain essai : {Math.Min(learned.Games, learned.Aim)} parties jouées sur {learned.Aim}."));
-            else if (learned.Games > 0) parts.Add(Ui.Text($"{learned.Games} parties jouées pour apprendre dans ce tour."));
-            var past = learned.Trials.Where(t => !t.Playing).Select(t => (t.Round, Words: $"Essai {t.Number} : {(t.State == "won" ? $"gagné, devenu {t.Generation}" : "écarté")}. Contre {t.Against} : {t.Duel}."
-                    + (t.State != "won" && t.Control is not null ? $" Battu par les robots de départ : {t.Control}." : "")))
-                // The rounds from before there were trials.
-                .Concat(learned.Past.Where(r => learned.Trials.All(t => t.Round != r.Number)).Select(r => (Round: r.Number, Words: $"Tour {r.Number} : {r.Games} parties, {(r.Kept ? $"{r.Name} gardée" : "pas de nouvelle génération")}.")));
-            parts.AddRange(past.OrderByDescending(p => p.Round).Take(6).Select(p => (Control)Ui.Text(p.Words, Ui.Soft, 13)));
-            parts.Add(Ui.Text($"Toutes les {(learned.Aim > 0 ? learned.Aim : 150)} parties, une version d'essai affronte les meilleurs robots. Elle ne devient une nouvelle génération que si elle gagne ce duel, puis tient contre les robots de départ.", Ui.Soft, 13));
+            var parts = new List<Control>();
+            foreach (var (mode, line, learned) in all.OrderByDescending(l => l.Line == now)) parts.Add(Ui.Column(6, Learned(mode, learned, line == now, now is not null, before, all.Count > 1 ? 3 : 6).ToArray()));
+            var aim = all.Max(l => l.State.Aim);
+            parts.Add(Ui.Text((all.Count > 1 ? "Chaque carte apprend à son tour. " : "") + $"Toutes les {(aim > 0 ? aim : 150)} parties, une version d'essai affronte les meilleurs robots de sa carte. Elle ne les remplace que si elle gagne ce duel, puis tient contre les robots de départ.", Ui.Soft, 13));
             return parts;
         });
+    }
+
+    private static IEnumerable<Control> Learned(string mode, Learning learned, bool now, bool other, bool before, int most)
+    {
+        yield return Ui.Text($"{Generations.MapNames[mode]}, tour {learned.Round} : {(now ? "en cours" : before ? "après les séries prévues" : other ? "attend son tour" : "en pause")}", Brushes.White, 15, true);
+        yield return Ui.Text($"Meilleurs robots pour l'instant : {(learned.Best.Length > 0 ? learned.Best : "ceux de départ")}.");
+        var trial = learned.Trials.LastOrDefault(t => t.Playing);
+        if (trial is { State: "duel" }) yield return Ui.Text($"Essai {trial.Number}, candidat à la {trial.For}, contre {trial.Against} : {trial.Duel}.");
+        else if (trial is not null) yield return Ui.Text($"Essai {trial.Number}, candidat à la {trial.For} : duel gagné contre {trial.Against} ({trial.Duel}). Dernier contrôle contre les robots de départ : {trial.Control}.");
+        else if (learned.Aim > 0) yield return Ui.Text($"Prochain essai : {Math.Min(learned.Games, learned.Aim)} parties jouées sur {learned.Aim}.");
+        else if (learned.Games > 0) yield return Ui.Text($"{learned.Games} parties jouées pour apprendre dans ce tour.");
+        var past = learned.Trials.Where(t => !t.Playing).Select(t => (t.Round, Words: $"Essai {t.Number} : {(t.State == "won" ? $"gagné, devenu {t.Generation}" : "écarté")}. Contre {t.Against} : {t.Duel}."
+                + (t.State != "won" && t.Control is not null ? $" Battu par les robots de départ : {t.Control}." : "")))
+            // The rounds from before there were trials.
+            .Concat(learned.Past.Where(r => learned.Trials.All(t => t.Round != r.Number)).Select(r => (Round: r.Number, Words: $"Tour {r.Number} : {r.Games} parties, {(r.Kept ? $"{r.Name} gardée" : "pas de nouvelle génération")}.")));
+        foreach (var (_, words) in past.OrderByDescending(p => p.Round).Take(most)) yield return Ui.Text(words, Ui.Soft, 13);
     }
 
     private void ShowWatch()

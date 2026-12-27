@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using Amberline.Core;
 using Amberline.Simulation.Spells.Bb;
 using static Amberline.Tests.BbM3;
@@ -130,12 +131,17 @@ public static class Authored150DravenChecks
         match.Advance(0.1);
         match.Foe.Position = match.Hero.Position + new Position2(540, 0);
         match.Hero.HeroAutoAcquire = true;
-        match.Advance(match.Hero.AttackWindup + 0.05);
+        match.Advance(match.Hero.AttackWindup + 0.15);
         TestAssert.Equal(0, HitsOn(match, "Foe").Count, "the axe attack is thrown, not landed yet");
         match.Hero.HeroAutoAcquire = false;
-        match.Hero.AttackTarget = null;
-        var route = match.Runtime.Movement.SetMoveOrder(match.Hero.NetId, match.Hero.Position + new Position2(0, 3000));
-        TestAssert.True(route.Count > 1, $"Draven walks north ({route.Count} points)");
+        // His player's own move order (wire order 2): it also ends the attack intent, which a route alone leaves to stop him.
+        var order = new byte[22];
+        order[0] = 0x76;
+        order[5] = 2;
+        BinaryPrimitives.WriteUInt32LittleEndian(order.AsSpan(1), match.Hero.NetId);
+        BinaryPrimitives.WriteSingleLittleEndian(order.AsSpan(6), (float)match.Hero.Position.X);
+        BinaryPrimitives.WriteSingleLittleEndian(order.AsSpan(14), (float)match.Hero.Position.Z + 3000);
+        match.Runtime.Session.DispatchGameplay(1, 1, order, match.Runtime.Dependencies.Gameplay);
         Position2? atHit = null;
         for (var i = 0; i < 40 && atHit is null; i++)
         {
