@@ -188,6 +188,7 @@ public sealed partial class CombatService
                 var castFrame = hit.WindupRemaining <= dt && hit.SourceKind == DamageSourceKind.Basic && hit.MissileNetId != 0;
                 if (castFrame && source is not null)
                 {
+                    _swingReleased.Add(source.NetId);
                     RevealAtCastFrame(source, target);
                     // Before the launch hooks: Spray and Pray's BuffOnLaunchMissile spends the attack and may end the override.
                     StartPierceLine(source, target, hit);

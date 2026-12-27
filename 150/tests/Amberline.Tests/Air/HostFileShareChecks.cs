@@ -128,20 +128,34 @@ public static partial class HostFileShareChecks
             // Batch 857 (the orchestrator, 17 November 2026): a game or AIR folder used where it is (no locked install holds it) stays shared. A file is
             // served whoever may change it (the player's side hashes every file against the list), and Settings warns while other Windows accounts can.
             var spells = expected[Release + "/DATA/Spells file.inibin"];
-            var users = new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.BuiltinUsersSid, null);
-            var write = new System.Security.AccessControl.FileSystemAccessRule(users, System.Security.AccessControl.FileSystemRights.Write,
-                System.Security.AccessControl.AccessControlType.Allow);
-            var writable = new FileInfo(spells).GetAccessControl();
-            writable.AddAccessRule(write);
-            new FileInfo(spells).SetAccessControl(writable);
+            // On Linux the same with the file's permissions: writable by every account, then as before.
+            Action open, close;
+            if (OperatingSystem.IsWindows())
+            {
+                var users = new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.BuiltinUsersSid, null);
+                var write = new System.Security.AccessControl.FileSystemAccessRule(users, System.Security.AccessControl.FileSystemRights.Write,
+                    System.Security.AccessControl.AccessControlType.Allow);
+                void Change(Action<System.Security.AccessControl.FileSecurity> change)
+                {
+                    var rules = new FileInfo(spells).GetAccessControl();
+                    change(rules);
+                    new FileInfo(spells).SetAccessControl(rules);
+                }
+                (open, close) = (() => Change(rules => rules.AddAccessRule(write)), () => Change(rules => rules.RemoveAccessRuleAll(write)));
+            }
+            else
+            {
+                var mode = File.GetUnixFileMode(spells);
+                void Set(UnixFileMode value) { if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(spells, value); }
+                (open, close) = (() => Set(mode | UnixFileMode.OtherWrite), () => Set(mode));
+            }
+            open();
             await StatusAsync(player, HttpStatusCode.OK, "a file others may change, with the listed bytes", Url(Release + "/DATA/Spells file.inibin"));
             await PostAsync(browser, Switch, Token(await browser.GetStringAsync(HostSettingsPage.PagePath)), HttpStatusCode.Redirect, ("on", "on"));
             await ManifestAsync(player);
-            TestAssert.True((await SettingsAsync(browser, "Settings, a file others may change")).Contains(HostFileShare.OpenWarning, StringComparison.Ordinal),
-                "Settings warns that other Windows accounts can change the shared files");
-            var restored = new FileInfo(spells).GetAccessControl();
-            restored.RemoveAccessRuleAll(write);
-            new FileInfo(spells).SetAccessControl(restored);
+            TestAssert.True((await SettingsAsync(browser, "Settings, a file others may change")).Contains(
+                OperatingSystem.IsWindows() ? HostFileShare.OpenWarning : HostFileShare.LinuxOpenWarning, StringComparison.Ordinal), "Settings warns that other accounts can change the shared files");
+            close();
             await StatusAsync(player, HttpStatusCode.OK, "private again", Url(Release + "/DATA/Spells file.inibin"));
 
             // Never anything but a manifest entry: traversal as it reaches the wire, the files the clients wrote, the AIR folder's other
@@ -257,7 +271,12 @@ public static partial class HostFileShareChecks
             var junction = false;
             try
             {
-                using (var mklink = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe")
+                if (!OperatingSystem.IsWindows())
+                {
+                    Directory.CreateSymbolicLink(img, elsewhere);
+                    junction = true;
+                }
+                else using (var mklink = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe")
                     { ArgumentList = { "/c", "mklink", "/J", img, elsewhere }, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true })
                     ?? throw new InvalidOperationException("cmd.exe did not start"))
                 {
@@ -512,12 +531,21 @@ public static partial class HostFileShareChecks
         File.WriteAllBytes(Path.Combine(game, "DATA", "Spells file.inibin"), RandomNumberGenerator.GetBytes(300));
         File.WriteAllBytes(Path.Combine(game, "LEVELS", "Map1", "empty.bin"), []);
         File.WriteAllText(Path.Combine(game, "client.ver"), "stand-in");
+        // The autumn and winter maps and the server scripts are there, so the host downloads neither; the list leaves the scripts out.
+        foreach (var map in Amberline.AirCompanion.RiftScenePack.Maps)
+        {
+            Directory.CreateDirectory(Path.Combine(game, "LEVELS", map));
+            File.WriteAllText(Path.Combine(game, "LEVELS", map, Amberline.AirCompanion.RiftScenePack.Marker), Amberline.AirCompanion.RiftScenePack.Version);
+        }
+        var scripts = Path.Combine(root, "host-game", "projects", "lol_game_client", "releases", "0.0.0.68", "DATA", "Spells");
+        Directory.CreateDirectory(scripts);
+        File.WriteAllText(Path.Combine(scripts, "SummonerHeal.luaobj"), "stand-in");
         if (big) using (var file = File.Create(Path.Combine(game, "DATA", "big.bin"))) file.SetLength(64L << 20);
         var language = Path.Combine(root, "host-game", "projects", "lol_game_client_en_us", "releases", "0.0.0.20", "DATA", "Menu");
         Directory.CreateDirectory(language);
         File.WriteAllText(Path.Combine(language, "fontconfig_en_US.txt"), "stand-in");
         foreach (var name in new[] { "lastCmd.log", "maestro-game_client.log", "Localization_Errors.txt", "2026-11-04_10-00-00_r3dlog.txt", "2026-11-04_10-00-00_netlog.txt", @"DATA\crash.dmp" })
-            File.WriteAllText(Path.Combine(game, name), "the host's own data");
+            File.WriteAllText(Path.Combine(game, name.Replace('\\', Path.DirectorySeparatorChar)), "the host's own data");
         var air = Path.Combine(root, "air");
         Directory.CreateDirectory(Path.Combine(air, "logs"));
         File.WriteAllText(Path.Combine(air, "logs", "host.log"), "the host's own login");
@@ -541,6 +569,7 @@ public static partial class HostFileShareChecks
         foreach (var file in Directory.EnumerateFiles(projects, "*", SearchOption.AllDirectories))
         {
             var relative = Path.GetRelativePath(projects, file).Replace('\\', '/');
+            if (relative.StartsWith("lol_game_client/releases/0.0.0.68/", StringComparison.Ordinal)) continue;
             if (!written.Any(name => relative == "lol_game_client/releases/0.0.0.51/" + name)) files["game/projects/" + relative] = file;
         }
         foreach (var file in Directory.EnumerateFiles(home.Air, "*", SearchOption.AllDirectories))
@@ -581,7 +610,7 @@ public static partial class HostFileShareChecks
     /// <summary>The entries a share lists for the 2011 launcher folder: each file of its release and its file list, by their paths under launcher/.</summary>
     private static Dictionary<string, string> LauncherExpected(string launcher)
     {
-        var files = ClassicLauncherFiles.Required.ToDictionary(file => "launcher/" + file.Replace('\\', '/'), file => Path.Combine(launcher, file), StringComparer.Ordinal);
+        var files = ClassicLauncherFiles.Required.ToDictionary(file => "launcher/" + file.Replace('\\', '/'), file => ClassicLauncherFiles.OnDisk(launcher, file), StringComparer.Ordinal);
         if (ClassicLauncherFiles.ManifestFor(launcher) is { } manifest) files["launcher/releasemanifest"] = manifest;
         return files;
     }

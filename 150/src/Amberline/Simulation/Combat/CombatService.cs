@@ -107,6 +107,8 @@ public sealed partial class CombatService : IEndOfGameEngine
     private readonly HashSet<uint> _plantedFromWalk = new();
     private readonly HashSet<uint> _walkStopDue = new();
     private readonly HashSet<uint> _walkStopNextStep = new();
+    // Patch 150: units whose basic attack reached its cast frame in this step (AfterSwing150 answers in the next one).
+    private readonly HashSet<uint> _swingReleased = new();
     private long _deathRecapGeneration;
     private double _lastHeroStatsSend;
     private double _time;
@@ -237,6 +239,31 @@ public sealed partial class CombatService : IEndOfGameEngine
     /// 01793f40, 1.0.0.151, 7433 attacks).
     /// </summary>
     public Action<Entity>? MinionSwingStop150 { get; set; }
+    /// <summary>
+    /// Patch 150: called one step after a unit's basic attack reached its cast frame, so a unit whose target walked out of reach during
+    /// the windup goes after it at once. Riot's servers sent that route 0.03 to 0.06 s after the end of the windup: 66 spectator replays
+    /// (1.0.0.150 and 1.0.0.151), 327 melee champion attacks (median 0.04 s) and 145 attacks of summoned units (median 0.03 s, 95 percent
+    /// under 0.07 s), whatever the distance to the target. The chase scans (0.2 s for a champion, 0.15 s for a pet) answered up to a
+    /// whole period later, on every attack.
+    /// </summary>
+    public Action<Entity>? AfterSwing150 { get; set; }
+
+    /// <summary>
+    /// Patch 150: how far inside its attack range a unit walks while it waits for its attack timer: Map1's ar_StopAttackRangeModifier.
+    /// In 66 spectator replays (1.0.0.150 and 1.0.0.151), a champion that walks into range of its target before its timer is ready goes on
+    /// (moving target: 279 of 282 still walk 0.2 s later; standing target: 53 of 58) and stops 100 to 140 inside: 647 of 1230 one-point
+    /// stops of melee champions on minions and monsters lie between 100 and 120 inside, 297 between 120 and 140. Pets, minions and monsters stop there too.
+    /// </summary>
+    public const double ChaseDepth150 = 100.0;
+
+    /// <summary>
+    /// Patch 150: whether a unit that is in range of its target still walks toward it: its attack timer runs, no swing of its own is
+    /// winding up and it is not yet <see cref="ChaseDepth150"/> inside. Buildings are left out: their approach is not measured.
+    /// </summary>
+    internal bool StillClosing150(Entity attacker, Entity target) =>
+        attacker.AttackCooldown > 0.0 && target.UnitType is not (UnitType.Turret or UnitType.Structure) &&
+        !HasCommittedWindup(attacker, target) && CanAttack(attacker, target) &&
+        DistanceSquared(attacker.Position, target.Position) > Math.Pow(Math.Max(0.0, AttackReach(attacker, target) - ChaseDepth150), 2.0);
 
     /// <summary>
     /// Restores the authoritative combat clock when a match snapshot or a
@@ -686,6 +713,7 @@ public sealed partial class CombatService : IEndOfGameEngine
         if (target.Kind == EntityKind.Hero && target.UnitType == UnitType.Hero)
             target.MatchStatistics.RecordDamageTaken(amount, damageType);
         RecordDamageCredit(source, spellOwner, target, amount);
+        RecordAssistDamage(ResolveHeroOwner(spellOwner ?? source), target, amount, damageType);
         if (_transport.IsWireReady(target)) _transport.SendHealth(target, Math.Max(0.0, target.Health));
         _hooks.OnUnitDamaged(source, target, amount, rawDamage, sourceKind, isReflect, sourceIsPeriodic);
         // A script may name a call-for-help attacker other than the credited
@@ -842,7 +870,13 @@ public sealed partial class CombatService : IEndOfGameEngine
                     becomesZombie);
             // Batch 690: the HUD's kill counter and kill callout count a champion's death only from OnChampionDie (CombatPackets.ChampionDie).
             if (unit.UnitType == UnitType.Hero && unit.OwnerNetId == 0)
+            {
+                // Riot's order: each assistant's event, then the death's.
+                if (championAssistants.Length > 0 && creditedKiller is not null && _transport is IAssistEventTransport150 assistEvents)
+                    assistEvents.SendDeathAssists(unit, creditedKiller, bounty,
+                        championAssistants.Select(assistant => AssistShare(unit, assistant)).ToArray());
                 _transport.SendChampionDie(unit, creditedKiller?.NetId ?? killerNetId, bounty, championAssistants);
+            }
         }
         if (unit.UnitType == UnitType.Hero && unit.Kind == EntityKind.Hero)
         {
@@ -1183,6 +1217,8 @@ public sealed partial class CombatService : IEndOfGameEngine
 
         // A pierce line started at this tick's launch moves from the next tick, as its swing's own missile does.
         ProcessPierceLines(dt);
+        uint[] releasedBefore = _swingReleased.Count > 0 ? [.. _swingReleased] : [];
+        _swingReleased.Clear();
         var resolved = ProcessPendingHits(dt);
         var deathsBefore = _world.Entities.Values.Count(entity => !entity.Alive);
         // The stop of a walk a swing cut leaves one step after the swing (Riot's most frequent spacing, HeroSwingStopPath150), unless
@@ -1191,6 +1227,8 @@ public sealed partial class CombatService : IEndOfGameEngine
             if (_world.Get(netId) is { Alive: true, Target: null, Waypoints.Count: 0 } stopped)
                 (stopped.UnitType == UnitType.Minion ? MinionSwingStop150 : HeroSwingStopPath150)?.Invoke(stopped);
         _walkStopNextStep.Clear();
+        foreach (var netId in releasedBefore)
+            if (!_gameOver && _world.Get(netId) is { Alive: true } swung) AfterSwing150?.Invoke(swung);
         foreach (var attacker in _world.Entities.Values.Where(entity => entity.Alive).ToArray())
         {
             if (_gameOver) break;
@@ -1347,5 +1385,32 @@ public sealed partial class CombatService : IEndOfGameEngine
     {
         public double ExpiresAt { get; set; }
         public double LastDamageAt { get; set; } = double.NegativeInfinity;
+
+        /// <summary>The hits of the last <see cref="AssistCreditSeconds"/>, for the damage <c>OnDeathAssist</c> carries.</summary>
+        public Queue<(double At, DamageType Type, double Amount)> Hits { get; } = new();
+    }
+
+    private void RecordAssistDamage(Entity? sourceHero, Entity target, double amount, DamageType type)
+    {
+        if (amount <= 0.0 || sourceHero is null || !WorldState.IsEnemy(sourceHero, target) ||
+            !_assistCredits.TryGetValue(target.NetId, out var credits) || !credits.TryGetValue(sourceHero.NetId, out var credit)) return;
+        while (credit.Hits.TryPeek(out var oldest) && oldest.At < _time - AssistCreditSeconds) credit.Hits.Dequeue();
+        credit.Hits.Enqueue((_time, type, amount));
+    }
+
+    private AssistShare150 AssistShare(Entity victim, Entity assistant)
+    {
+        if (_assistCredits.TryGetValue(victim.NetId, out var credits) && credits.TryGetValue(assistant.NetId, out var credit) &&
+            credit.ExpiresAt >= _time)
+        {
+            var hits = credit.Hits.Where(hit => hit.At >= _time - AssistCreditSeconds).ToArray();
+            double Sum(DamageType type) => hits.Where(hit => hit.Type == type).Sum(hit => hit.Amount);
+            return new(assistant, credit.ExpiresAt - AssistCreditSeconds,
+                Sum(DamageType.Physical), Sum(DamageType.Magic), Sum(DamageType.True));
+        }
+        // An ally's support alone: the mark is on the helped champion, not on the victim.
+        var marks = _supportCredits.Values
+            .Select(supporters => supporters.TryGetValue(assistant.NetId, out var expiresAt) ? expiresAt : double.NegativeInfinity);
+        return new(assistant, marks.DefaultIfEmpty(_time + AssistCreditSeconds).Max() - AssistCreditSeconds, 0.0, 0.0, 0.0);
     }
 }

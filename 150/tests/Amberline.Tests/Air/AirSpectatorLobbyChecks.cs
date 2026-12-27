@@ -51,7 +51,7 @@ public static class AirSpectatorLobbyChecks
             var created = rig.Create(owner, "Spectated", "pw", "ALL");
             var id = Id(created);
             TestAssert.Equal("ALL", created["spectatorsAllowed"]);
-            TestAssert.Equal((int)SpectatorGrid.Delay.TotalSeconds, created["spectatorDelay"], "AIR waits SpectatorGrid.Delay, in seconds (180 on 126, 0 on 132)");
+            TestAssert.Equal((int)AirLine.SpectatorStart.TotalSeconds, created["spectatorDelay"], "AIR waits AirLine.SpectatorStart, in seconds (180 on 126, 0 on 132)");
             TestAssert.Equal(0, Observers(created).Length);
             TestAssert.Equal(0, rig.Grid!.ListeningPort, "creating binds no spectator port");
             TestAssert.Equal("ALL", rig.Listed(owner, id)["allowSpectators"], "the browser's Spectate button needs ALL (canSpectate)");
@@ -228,7 +228,7 @@ public static class AirSpectatorLobbyChecks
             TestAssert.Equal((double)id, credentials["gameId"]);
             TestAssert.Equal("127.0.0.1", credentials["observerServerIp"]);
             TestAssert.Equal(SpectatorGrid.Port, credentials["observerServerPort"], "the client's fixed 8088");
-            TestAssert.Equal("", credentials["serverIp"], "no game server: a spectator downloads from the grid");
+            TestAssert.True(credentials["serverIp"] is null, "no game server: AIR 1.70 starts a grid spectator only when serverIp is null");
             var keys = new[] { "encryptionKey", "observerEncryptionKey" }
                 .Where(field => credentials.ContainsKey(field) && credentials[field] is string { Length: > 0 }).Select(field => (string)credentials[field]).ToArray();
             TestAssert.Equal(1, keys.Length, "one key field, the line's");

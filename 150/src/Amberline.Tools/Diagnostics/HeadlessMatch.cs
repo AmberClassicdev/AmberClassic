@@ -79,6 +79,9 @@ public sealed record HeadlessMatchOptions(
     public string? SpectatorStream { get; init; }
     public string? SpectatorKey { get; init; }
 
+    /// <summary>1.0.0.150: the stream holds the packets as the 1.0.0.150 client reads them (the server always writes it so).</summary>
+    public bool SpectatorWire150 { get; init; }
+
     /// <summary>
     /// DIAGNOSTICS (patch 150): the file that gets every packet the peers are sent as the 1.0.0.150 client would read it
     /// (<c>--wire150</c>): the plaintext after <c>Patch150Wire.ToClient</c>, which the headless match otherwise never runs. One line per
@@ -521,6 +524,7 @@ public static class HeadlessMatch
             Fork = fork,
             Reconnects = plans.Select(plan => new ReconnectPlan(plan.Seat, plan.At!.Value, plan.Drop, plan.Load, plan.When, plan.Prime, plan.Fault)).ToArray(),
             SpectatorStream = spectator is null ? null : Path.GetFullPath(spectator),
+            SpectatorWire150 = spectator is not null,
             Wire150 = wire150 is null ? null : Path.GetFullPath(wire150),
             Inject150 = inject150 is null ? null : Path.GetFullPath(inject150),
             SpectatorKey = spectator is null ? null : Environment.GetEnvironmentVariable(Amberline.Network.Spectator.SpectatorRecording.KeyVariable)
@@ -1003,7 +1007,8 @@ public static class HeadlessMatch
             // Batch 847: the production recorder, as the server attaches it for --spectator-stream (its chunk cadence runs on the virtual clock).
             if (options.SpectatorStream is { } stream)
                 Spectator = Amberline.Network.Spectator.SpectatorRecorder.Attach(Runtime, stream,
-                    options.SpectatorKey ?? throw new ArgumentException("A spectator stream needs its chunk key."), log);
+                    options.SpectatorKey ?? throw new ArgumentException("A spectator stream needs its chunk key."), log, options.SpectatorWire150,
+                    options.SpectatorWire150 ? TimeSpan.FromSeconds(4) : null);
             // DIAGNOSTICS (batch 563): seat 0 is the tutorial's player, released from the bot scripts before the first step (PilotTutorial,
             // which since batch 593 also answers the popups and audio events with the client's 0xD5 and 0x05).
             if (options.Tutorial && Runtime.Waves?.LevelScript is not null)
@@ -1052,6 +1057,7 @@ public static class HeadlessMatch
             var gameplay = Runtime.Dependencies.Gameplay;
             var navigation = Runtime.Navigation;
             var catalog = new ItemCatalog(GameData.Default.Paths);
+            var itemRules = MapItemRules.Load(GameData.Default.Paths);
             var participants = Runtime.Session.Participants;
             var brains = new BrainSeats(Runtime.World, Runtime.Combat, Runtime.Spells, Runtime.Waves, Runtime.Bots,
                 (seat, unit) => seat.View.Visible.Contains(unit.NetId))
@@ -1074,7 +1080,7 @@ public static class HeadlessMatch
                 Brush = BrainSeats.BrushPatches(navigation),
                 Walkable = point => navigation.IsPathingWalkable(point),
                 Say = (seat, line, all) => _log.Write("GAMEPLAY", "INFO", "bots.chat", new Dictionary<string, object?> { ["seat"] = seat.ChampionName, ["text"] = line, ["all"] = all }),
-                ShopFor = hero => new CatalogShop(catalog, hero, GameData.Default.Paths, GameMaps.ClientModeOf(options.MapId, options.GameMode ?? GameMaps.ModeOf(options.MapId)), options.MapId),
+                ShopFor = hero => new CatalogShop(catalog, hero, GameData.Default.Paths, GameMaps.ClientModeOf(options.MapId, options.GameMode ?? GameMaps.ModeOf(options.MapId)), options.MapId, itemRules),
                 CanShop = hero => MapDefinitions.TeamSpawn(hero.Team) is var spawn &&
                     Math.Sqrt(Math.Pow(hero.Position.X - spawn.X, 2) + Math.Pow(hero.Position.Z - spawn.Z, 2)) < 1000.0 || !hero.Alive,
                 // The seat's entry the production server uses for its bot seats (DuelSession.DispatchSeatGameplay and its shop),

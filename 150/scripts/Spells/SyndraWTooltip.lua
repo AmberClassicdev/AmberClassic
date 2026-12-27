@@ -13,6 +13,12 @@ OnBuffActivateBuildingBlocks = {
   { Function = BBGetGameTime, Params = { SecondsVar = "Now" } },
   { Function = BBMath, Params = { Src1Var = "Now", Src1Value = 0, Src2Value = 0.25, DestVar = "SyndraGrabEnd", DestVarTable = "CharVars", MathOp = MO_ADD } },
   { Function = BBSetVarInTable, Params = { DestVar = "Held", SrcVar = "SyndraHeld", SrcVarTable = "CharVars" } },
+  -- A held Dark Sphere is out of reach of her own Scatter the Weak (Riot 1.0.0.152 replay 5191ffaa: a sphere held right in front of her was neither struck
+  -- nor pushed; SyndraEMissile.lua reads this buff), and a push it was in is over: a throw may be pushed again.
+  { Function = BBSpellBuffRemove, Params = { TargetVar = "Held", AttackerVar = "Owner", BuffName = "SyndraEImmunity" } },
+  { Function = BBSpellBuffAdd, Params = { TargetVar = "Held", AttackerVar = "Owner", BuffName = "SyndraWHeld",
+      BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 6,
+      BuffVarsTable = "NextBuffVars", TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = true } },
   { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 190, OffsetAngle = 137, PositionVar = "Ride" } },
   { Function = BBDistanceBetweenObjectAndPoint, Params = { DestVar = "Gap", ObjectVar = "Held", PointVar = "Ride" } },
   { Function = BBMath, Params = { Src1Var = "Gap", Src1Value = 0, Src2Value = 4, DestVar = "Speed", MathOp = MO_MULTIPLY } },
@@ -75,6 +81,7 @@ OnBuffDeactivateBuildingBlocks = {
   -- Not thrown (the 5 s ran out, or Syndra died): the object is let go where it is.
   { Function = BBIf, Params = { Src1Var = "Thrown", Src1VarTable = "CharVars", Value2 = 0, CompareOp = CO_EQUAL }, SubBlocks = {
     { Function = BBSpellBuffRemove, Params = { TargetVar = "Held", AttackerVar = "Held", BuffName = "SyndraWBuff" } },
+    { Function = BBSpellBuffRemove, Params = { TargetVar = "Held", AttackerVar = "Owner", BuffName = "SyndraWHeld" } },
   } },
   { Function = BBGetSlotSpellInfo, Params = { DestVar = "Level", SpellSlotValue = 1, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
       OwnerVar = "Owner", Function = GetSlotSpellLevel } },

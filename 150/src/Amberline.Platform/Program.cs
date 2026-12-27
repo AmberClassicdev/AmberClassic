@@ -203,8 +203,9 @@ public static class Program
         // Owner, 21 December 2026: in home mode only the logins Settings' Cheat commands list ticks get the cheat commands.
         if (host is not null) games.MayCheat = HostSettingsPage.CheatRule(host.Paths.Settings);
         // 1.0.0.150 line: AIR 1.70's mastery pages, kept beside the accounts (PlatformMasteryBooks).
-        var services = new PlatformServices(accounts, sessions, games, settings.HttpPort, new PlatformMasteryBooks(home),
-            new PlatformKudos(home));
+        var kudos = new PlatformKudos(home);
+        games.HonorBadges = kudos.Badges;
+        var services = new PlatformServices(accounts, sessions, games, settings.HttpPort, new PlatformMasteryBooks(home), kudos);
         await using var chat = new AirXmppHost(accounts, sessions, Path.Combine(home, "social"), settings.XmppPort);
         chat.ActiveChampion = games.ActivePresenceChampion;
         chat.RoomAccess = games.MayEnterRoom;
@@ -229,7 +230,7 @@ public static class Program
         if (share is not null && riftScenes is not null) _ = riftScenes.ContinueWith(_ => share.FilesChanged(), TaskScheduler.Default);
         await using var rtmp = new AirRtmpHost(new IPEndPoint(IPAddress.Loopback, settings.RtmpPort),
             services.Route, sessions.AuthenticateChannel, sessions.AccountForConnection, services.Disconnect,
-            Console.Out, services.ResponseSent, sessions.Resume, services.ConnectionClosed,
+            Console.Out, services.ResponseSent, services.Resume, services.ConnectionClosed,
             (connection, peer) =>
             {
                 sessions.ObservePeer(connection, tunnelPeers.Resolve(settings.RtmpPort, peer));
@@ -238,6 +239,7 @@ public static class Program
                 // NOT RETAIL: the game address the friend's player tool reported on this tunnel, for that player's game start.
                 sessions.ObserveGameAddress(connection, tunnelPeers.GameAddress(settings.RtmpPort, peer));
             });
+        services.CloseConnection = rtmp.Close;
         games.Push = (account, body) => rtmp.Push(account, body);
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = [], ContentRootPath = AppContext.BaseDirectory });
         // Store entry grants are credentials in URLs. ASP.NET Core's own lines only from Warning up (batch 643: a line per request and

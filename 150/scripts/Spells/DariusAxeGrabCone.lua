@@ -1,5 +1,5 @@
 -- NOT RETAIL: written by hand for 1.0.0.150 (the 150 client ships this script with its PreLoad only).
--- Apprehend: Darius pulls every enemy in a 25 degree half-angle cone (CastConeAngle) up to 550 (CastRange) in front of him towards
+-- Apprehend: Darius pulls every enemy in the cone in front of him (the record's CastConeAngle 25 to each side, CastConeDistance 550) towards
 -- himself. A pulled unit cannot move, attack or cast while it flies (1800 units/s, as Rocket Grab's pull) and is released when it lands.
 -- The pulled unit's buff is this script (BuffName "Stun" in the 150 record), 1 s at most: the duration Riot's 150/151 servers put in its BuffAdd2
 -- (222 of 251; the rest shorter, tenacity).
@@ -9,22 +9,20 @@
 -- (165 of 175 pulled champions, 110 of 113 other units): a champion hops 30 units in 0.375 s with gravity 21, any other unit 120 in
 -- 0.5 s with gravity 15. The buff (the stun) leaves when the bump lands (median 0.05 s after). Riot's bump is longer when units crowd
 -- (champions up to ~120, minions up to ~290); that spreading is not reproduced: each unit takes the lone distance (choice, no rule found).
+-- TargetExecute runs once per unit of the engine's cone (Cone.Units, the unit's width included): those of the start of the cast, wherever they
+-- went during the 0.32 s windup, and those in it when the windup ends. Riot's servers (510 casts, 1.0.0.150 to 154): 642 of the 660 units
+-- in the cast answer's target list were pulled, and so were units that walked in during the windup.
 SelfExecuteBuildingBlocks = {
   { Function = BBGetCastSpellTargetPos, Params = { DestVar = "TargetPos" } },
   { Function = BBFaceDirection, Params = { TargetVar = "Owner", LocationVar = "TargetPos" } },
-  { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Owner", Range = 575, Flags = "AffectEnemies AffectNeutral AffectMinions AffectHeroes ", IteratorVar = "Unit" }, SubBlocks = {
-    { Function = BBGetOffsetAngle, Params = { UnitVar = "Owner", OffsetPointVar = "Unit", OutputAngleVar = "Angle" } },
-    { Function = BBIf, Params = { Src1Var = "Angle", Value2 = 25, CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
-      { Function = BBIf, Params = { Src1Var = "Angle", Value2 = -25, CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
-        { Function = BBIf, Params = { Src1Var = "Unit", CompareOp = CO_IS_NOT_TURRET }, SubBlocks = {
-          { Function = BBBreakSpellShields, Params = { TargetVar = "Unit" } },
-          { Function = BBSpellEffectCreate, Params = { EffectName = "darius_e_tar.troy", BindObjectVar = "Unit", TargetObjectVar = "Unit", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
-          { Function = BBSpellEffectCreate, Params = { EffectName = "darius_e_tar_02.troy", BindObjectVar = "Unit", TargetObjectVar = "Unit", BoneName = "chest", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Nothing" } },
-          { Function = BBSpellEffectCreate, Params = { EffectName = "darius_e_tar_unit_trail.troy", BindObjectVar = "Unit", TargetObjectVar = "Unit", BoneName = "C_BuffBone_Glb_Center_Loc", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
-          { Function = BBSpellBuffAdd, Params = { TargetVar = "Unit", AttackerVar = "Owner", BuffName = "DariusAxeGrabCone", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Stun, Duration = 1, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
-        } },
-      } },
-    } },
+}
+TargetExecuteBuildingBlocks = {
+  { Function = BBIf, Params = { Src1Var = "Target", CompareOp = CO_IS_NOT_TURRET }, SubBlocks = {
+    { Function = BBBreakSpellShields, Params = { TargetVar = "Target" } },
+    { Function = BBSpellEffectCreate, Params = { EffectName = "darius_e_tar.troy", BindObjectVar = "Target", TargetObjectVar = "Target", BoneName = "", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+    { Function = BBSpellEffectCreate, Params = { EffectName = "darius_e_tar_02.troy", BindObjectVar = "Target", TargetObjectVar = "Target", BoneName = "chest", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Nothing" } },
+    { Function = BBSpellEffectCreate, Params = { EffectName = "darius_e_tar_unit_trail.troy", BindObjectVar = "Target", TargetObjectVar = "Target", BoneName = "C_BuffBone_Glb_Center_Loc", Flags = 0, FOWTeam = TEAM_UNKNOWN, SpecificTeamOnly = TEAM_UNKNOWN, FOWVisibilityRadius = 0, SendIfOnScreenOrDiscard = true, FollowsGroundTilt = false, FacesTarget = false, UseSpecificUnit = false, SpecificUnitOnlyVar = "Owner" } },
+    { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Owner", BuffName = "DariusAxeGrabCone", BuffAddType = BUFF_REPLACE_EXISTING, BuffType = BUFF_Stun, Duration = 1, MaxStack = 1, NumberOfStacks = 1, StacksExclusive = true, CanMitigateDuration = false, BuffVarsTable = "NextBuffVars", TickRate = 0 } },
   } },
 }
 OnBuffActivateBuildingBlocks = {

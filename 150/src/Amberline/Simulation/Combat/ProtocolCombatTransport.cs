@@ -10,7 +10,7 @@ namespace Amberline.Simulation.Combat;
 /// ordering and state; this class owns the verified protocol builders and
 /// queues messages through the per-match replication delivery.
 /// </summary>
-public sealed class ProtocolCombatTransport : ICombatTransport, IScriptGoldTransport
+public sealed class ProtocolCombatTransport : ICombatTransport, IScriptGoldTransport, IAssistEventTransport150
 {
     private const uint SFlagNontargetableAll = 0x0180_0000u;
 
@@ -220,6 +220,14 @@ public sealed class ProtocolCombatTransport : ICombatTransport, IScriptGoldTrans
         => EnqueueLifecycle(victim.NetId, killerNetId,
             resolvedKiller => CombatPackets.ChampionDie(victim.NetId, resolvedKiller, Float(goldGiven),
                 assistants.Select(assistant => assistant.NetId).ToArray()));
+
+    // Riot sent every assist to every player, in sight or not (the lists of OnChampionDie match them one for one).
+    public void SendDeathAssists(Entity victim, Entity killer, double goldGiven, IReadOnlyList<AssistShare150> assists)
+    {
+        foreach (var share in assists)
+            Enqueue(CombatPackets.DeathAssist(share.Assistant.NetId, victim.NetId, killer.NetId, Float(share.LastAt), Float(share.Physical),
+                Float(share.Magical), Float(share.True), 1f / assists.Count, Float(goldGiven)), global: true);
+    }
 
     public void SendRespawn(Entity hero)
         => EnqueueLifecycle(hero.NetId, 0,
