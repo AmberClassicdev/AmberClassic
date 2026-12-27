@@ -19,6 +19,7 @@ internal sealed class TowersModule : ITowerDefenseModule
     private const double FusionGap = 200.0;
     /// <summary>How much bigger a fused tower stands, and for how long its buff holds: any game is shorter.</summary>
     private const double FusionGrowth = 0.35, FusionTime = 100000.0;
+    internal const double FusionScale = 1.0 + FusionGrowth;
     /// <summary>The reach the engine gets for a tower that strikes the whole map.</summary>
     private const double WholeMapRange = 25000.0;
     private const double BlastRadius = 200.0;
@@ -37,6 +38,8 @@ internal sealed class TowersModule : ITowerDefenseModule
     private ITowerDefenseGame _game = null!;
     private Afflictions _afflictions = null!;
     private TowerMenus _menus = null!;
+    private TowerTips _tips = null!;
+    private TowerShop _shop = null!;
     private TowerTrials? _trials;
     private bool _striking;
     private double _nextAura, _nextField;
@@ -47,7 +50,9 @@ internal sealed class TowersModule : ITowerDefenseModule
     {
         _game = game;
         _afflictions = new Afflictions(game, (tower, enemy, amount) => Strike(tower, enemy, amount));
-        _menus = new TowerMenus(game, this);
+        _shop = new TowerShop(game, this);
+        _menus = new TowerMenus(game, this, _shop);
+        _tips = new TowerTips(game, this);
         game.EnemyDamaged += OnDamaged;
         game.EnemyKilled += (enemy, killer) =>
         {
@@ -80,6 +85,8 @@ internal sealed class TowersModule : ITowerDefenseModule
         TickTraps(now);
         _afflictions.Tick();
         _menus.Tick(now);
+        _tips.Tick(now);
+        _shop.Tick(now);
         _trials?.Tick(now);
     }
 

@@ -43,10 +43,68 @@ public static class CardPanel
     public static string Bar(PanelStatus? status) => Line(status is null ? "bar" : string.Create(CultureInfo.InvariantCulture,
         $"bar|{status.Wave}|{status.Lives}|{status.Next}|{(status.Seconds is { } left ? Math.Max(0, (int)Math.Ceiling(left)) : -1)}|{status.Button}"));
 
+    /// <summary>
+    /// The tip beside the mouse: a title, a word at its right, then the lines, an empty one for a gap. It takes the place of the one shown.
+    /// The client reads one chat line per image, so the lines go together, "^" between them, in as few pieces as they fit in.
+    /// </summary>
+    public static IEnumerable<string> Tip(string title, string right, IEnumerable<string> lines)
+    {
+        yield return Line($"tip|{title}|{right}");
+        foreach (var piece in Pieces(string.Join('^', lines), LineBytes - Encoding.UTF8.GetByteCount($"{Mark}tiptext|")))
+            yield return Line($"tiptext|{piece}");
+        yield return Line("tipshow");
+    }
+
+    /// <summary>Tells the movie that the towers are there to be asked about: it says nothing of the mouse before.</summary>
+    public static string TipsOn() => Line("tipon");
+
+    public static string CloseTip() => Line("tip");
+
     /// <summary>The slot of a "!td pick n" line, or null for any other.</summary>
     public static int? Pick(string line) =>
         line.StartsWith("!td pick ", StringComparison.Ordinal) &&
         int.TryParse(line.AsSpan(9).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var slot) ? slot : null;
+
+    public static bool IsMouse(string line) => line.StartsWith("!td at", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Where a "!td at x y aspect" line (thousandths) puts the mouse on the screen: 0 to 1 from the left and from the top, with the screen's
+    /// width over its height. Null for "!td at" alone, the mouse is not on the map, and for anything else.
+    /// </summary>
+    public static (double Across, double Down, double Aspect)? Mouse(string line)
+    {
+        var words = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (!IsMouse(line) || words.Length != 5) return null;
+        Span<double> values = stackalloc double[3];
+        for (var index = 0; index < 3; index++)
+        {
+            if (!int.TryParse(words[2 + index], NumberStyles.None, CultureInfo.InvariantCulture, out var value)) return null;
+            values[index] = value / 1000.0;
+        }
+        return values[0] <= 1.0 && values[1] <= 1.0 && values[2] is > 0.2 and < 10.0 ? (values[0], values[1], values[2]) : null;
+    }
+
+    // The bar of the towers. The movie asks for the list from the first tower it misses on ("!td shop list n").
+    public static string ShopTower(int index, string icon, int cost) => Line(string.Create(CultureInfo.InvariantCulture, $"shop|{index}|../{icon}|{cost}"));
+    /// <summary>The bar is there; bit n of <paramref name="purse"/> says that the player can pay for tower n, of <paramref name="towers"/>.</summary>
+    public static string ShopPurse(int purse, int towers) => Line(string.Create(CultureInfo.InvariantCulture, $"purse|{purse}|{towers}"));
+    public static string ShopFlip() => Line("shopflip");
+    /// <summary>The circles under the mouse, in heights of the screen: the reach's half width, what it goes over and under the mouse, the tower's own half width.</summary>
+    public static string ShopRing(bool free, double across, double up, double down, double foot) => Line(string.Create(CultureInfo.InvariantCulture,
+        $"ring|{(free ? 1 : 0)}|{Math.Round(across * 1000)}|{Math.Round(up * 1000)}|{Math.Round(down * 1000)}|{Math.Round(foot * 1000)}"));
+    /// <summary>Why the tower was not built, beside the mouse; the movie keeps the tower in hand.</summary>
+    public static string ShopSay(string text) => Line("shopsay|" + text);
+    /// <summary>The tower stands: the movie lets go of it.</summary>
+    public static string ShopDone() => Line("shopdone");
+
+    /// <summary>A "!td shop verb [tower [x y aspect]]" line; null for any other.</summary>
+    public static (string Verb, int Tower, (double Across, double Down, double Aspect)? Mouse)? Shop(string line)
+    {
+        var words = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length < 3 || words[0] != "!td" || words[1] != "shop") return null;
+        var tower = words.Length > 3 && int.TryParse(words[3], NumberStyles.None, CultureInfo.InvariantCulture, out var index) ? index : -1;
+        return (words[2], tower, words.Length == 7 ? Mouse($"!td at {words[4]} {words[5]} {words[6]}") : null);
+    }
 
     private static string Line(string text) => Encoding.UTF8.GetByteCount(Mark + text) <= LineBytes ? Mark + text
         : throw new ArgumentException($"a panel line over {LineBytes} bytes: {text}", nameof(text));

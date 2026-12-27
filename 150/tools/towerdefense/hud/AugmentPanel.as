@@ -3,6 +3,25 @@
    // cards), "show", "close". A click sends "!td pick <slot>".
    // The bar at the top: "bar|wave|lives|next|seconds|button" (seconds -1: no countdown), "bar" alone takes it away. It counts down by
    // itself, and its button sends "!wave".
+   // The tip beside the mouse: "tip|title|right", "tiptext|text" (several, one after the other; "^" starts a new line), "tipshow"; "tip"
+   // alone takes it away. After "tipon" the movie sends where the mouse is, "!td at <x> <y> <aspect>" in thousandths of the screen, when it comes to
+   // rest and, while a tip is shown, as it moves; "!td at" alone when it is on nothing of the map. The server finds the tower.
+   // The bar of the towers at the bottom: "shop|n|icon|price" (one per tower, asked for with "!td shop list n", some from tower n on), "purse|bits|towers"
+   // (it is there, with so many towers, and bit n says that tower n can be paid), "shopflip" hides it or brings it back. The mouse on a tower sends "!td shop about n", answered by a tip.
+   // A click takes the tower: "!td shop aim n x y aspect" as the mouse moves, answered by "ring|free|across|up|down|foot" (thousandths of the
+   // screen's height), then "!td shop put n x y aspect", answered by "shopdone" or "shopsay|why not". A right click lets go of it.
+   static var tdShop;
+   static var tdShopHidden = false;
+   static var tdShopCount = 0;
+   static var tdShopTotal = 0;
+   static var tdShopAsked = -9999;
+   static var tdPurse = 0;
+   static var tdHot = -1;
+   static var tdHand = -1;
+   static var tdField;
+   static var tdAim;
+   static var tdRing = null;
+   static var tdSayEnd = 0;
    static var tdRoot;
    static var tdCards = [];
    static var tdTitle = "";
@@ -11,6 +30,14 @@
    static var tdBar;
    static var tdBarEnd = -1;
    static var tdBarNext = "";
+   static var tdTip;
+   static var tdTipNew = null;
+   static var tdTipOn = false;
+   static var tdMouseX = -1;
+   static var tdMouseY = -1;
+   static var tdMouseMoved = 0;
+   static var tdMouseSent = "";
+   static var tdMouseSentAt = 0;
    static var tdTiers = [10465470,13150830,12025824];
    static function tdInit()
    {
@@ -20,8 +47,413 @@
       {
          Riot.Hud.Main.tdPlace();
          Riot.Hud.Main.tdBarTick();
+         Riot.Hud.Main.tdMouseTick();
       };
       Riot.Hud.Main.tdBarMake();
+      Riot.Hud.Main.tdShopMake();
+      Riot.Hud.Main.tdTip = _root.createEmptyMovieClip("tdTip",_root.getNextHighestDepth());
+      Riot.Hud.Main.tdTip._visible = false;
+   }
+   // The mouse is on the map: not on the cards, the bar at the top, the panels at the bottom or the minimap.
+   static function tdOnMap(r, x, y)
+   {
+      if(Riot.Hud.Main.tdOpen || x < r.x || y < r.y || x > r.x + r.width)
+      {
+         return false;
+      }
+      var up = r.y + r.height - y;
+      if(up < r.height * 0.13 || (up < r.height * 0.3 && r.x + r.width - x < r.height * 0.3))
+      {
+         return false;
+      }
+      if(Riot.Hud.Main.tdOnShop(r,x,y))
+      {
+         return false;
+      }
+      return !(Riot.Hud.Main.tdBar._visible && y < r.y + 54 && Math.abs(x - r.x - r.width / 2) < 210);
+   }
+   static function tdMouseTick()
+   {
+      var now = getTimer();
+      var r = Stage.visibleRect;
+      var x = _root._xmouse;
+      var y = _root._ymouse;
+      if(Math.abs(x - Riot.Hud.Main.tdMouseX) + Math.abs(y - Riot.Hud.Main.tdMouseY) > 1)
+      {
+         Riot.Hud.Main.tdMouseX = x;
+         Riot.Hud.Main.tdMouseY = y;
+         Riot.Hud.Main.tdMouseMoved = now;
+      }
+      var on = Riot.Hud.Main.tdOnMap(r,x,y);
+      if(Riot.Hud.Main.tdTip._visible)
+      {
+         if(on || Riot.Hud.Main.tdHot >= 0)
+         {
+            Riot.Hud.Main.tdTipPlace(r,x,y);
+         }
+         else
+         {
+            Riot.Hud.Main.tdTip._visible = false;
+         }
+      }
+      // A line sent while the player types could disturb the chat.
+      if(!Riot.Hud.Main.tdTipOn || Riot.Hud.Main.hud.chatBox.txInputChat.visible)
+      {
+         return undefined;
+      }
+      if(Riot.Hud.Main.tdHand >= 0)
+      {
+         Riot.Hud.Main.tdAimTick(r,x,y,now,on);
+         return undefined;
+      }
+      // The tip of a tower of the bar stays until the mouse leaves it.
+      if(Riot.Hud.Main.tdHot >= 0)
+      {
+         return undefined;
+      }
+      var line = "!td at";
+      if(on)
+      {
+         if(now - (Riot.Hud.Main.tdTip._visible ? Riot.Hud.Main.tdMouseSentAt : Riot.Hud.Main.tdMouseMoved) < 120)
+         {
+            return undefined;
+         }
+         line += Riot.Hud.Main.tdSpot(r,x,y);
+      }
+      if(line == Riot.Hud.Main.tdMouseSent)
+      {
+         return undefined;
+      }
+      Riot.Hud.Main.tdMouseSent = line;
+      Riot.Hud.Main.tdMouseSentAt = now;
+      fscommand("Press_SendAll",line);
+   }
+   // Below and to the right of the mouse, on the other side where the screen ends, and above the panels at the bottom, which cover it.
+   static function tdTipPlace(r, x, y)
+   {
+      var tip = Riot.Hud.Main.tdTip;
+      // The client's own texts grow with the screen; this one was drawn for 800 lines.
+      var scale = Math.max(1,r.height / 800);
+      var wide = tip.wide * scale;
+      var high = tip.high * scale;
+      tip._xscale = tip._yscale = scale * 100;
+      var left = x + 18;
+      if(left + wide > r.x + r.width - 4)
+      {
+         left = x - 10 - wide;
+      }
+      var top = y + 18;
+      if(top + high > r.y + r.height * 0.83)
+      {
+         top = Math.max(r.y + 4,r.y + r.height * 0.83 - high);
+      }
+      if(Riot.Hud.Main.tdHot >= 0)
+      {
+         top = Math.max(r.y + 4,Riot.Hud.Main.tdShop._y - 6 - high);
+      }
+      tip._x = Math.round(left);
+      tip._y = Math.round(top);
+   }
+   static function tdTipHeard(part)
+   {
+      var tip = Riot.Hud.Main.tdTip;
+      var made = Riot.Hud.Main.tdTipNew;
+      if(part[0] == "tipon")
+      {
+         Riot.Hud.Main.tdTipOn = true;
+      }
+      else if(part[0] == "tip")
+      {
+         if(part.length < 3)
+         {
+            Riot.Hud.Main.tdTipNew = null;
+            tip._visible = false;
+         }
+         else
+         {
+            Riot.Hud.Main.tdTipNew = {title:part[1],right:part[2],text:""};
+         }
+      }
+      else if(made == null)
+      {
+         return undefined;
+      }
+      else if(part[0] == "tiptext")
+      {
+         made.text += part[1];
+      }
+      else if(part[0] == "tipshow")
+      {
+         for(var old in tip)
+         {
+            if(tip[old] instanceof TextField)
+            {
+               tip[old].removeTextField();
+            }
+         }
+         tip.clear();
+         tip.wide = 290;
+         Riot.Hud.Main.tdText(tip,made.title,10,7,190,24,15,13150830,"left");
+         Riot.Hud.Main.tdText(tip,made.right,200,10,80,20,12,14211288,"right");
+         var body = Riot.Hud.Main.tdText(tip,made.text.split("^").join("\n"),10,32,270,500,12,14211288,"left");
+         tip.high = body.textHeight + 46;
+         body._height = body.textHeight + 6;
+         Riot.Hud.Main.tdBox(tip,0,0,tip.wide,tip.high,460551,92,6968125,1);
+         Riot.Hud.Main.tdTipNew = null;
+         var r = Stage.visibleRect;
+         tip._visible = Riot.Hud.Main.tdHand < 0 && (Riot.Hud.Main.tdHot >= 0 || Riot.Hud.Main.tdOnMap(r,_root._xmouse,_root._ymouse));
+         Riot.Hud.Main.tdTipPlace(r,_root._xmouse,_root._ymouse);
+      }
+   }
+   static function tdSpot(r, x, y)
+   {
+      return " " + Math.round((x - r.x) * 1000 / r.width) + " " + Math.round((y - r.y) * 1000 / r.height) + " " + Math.round(r.width * 1000 / r.height);
+   }
+   static function tdOnShop(r, x, y)
+   {
+      var s = Riot.Hud.Main.tdShop;
+      if(!s._visible)
+      {
+         return false;
+      }
+      var scale = s._xscale / 100;
+      return y > s._y - 3 * scale && y < s._y + 117 * scale && Math.abs(x - s._x) < 189 * scale;
+   }
+   static function tdShopMake()
+   {
+      // Under the bar: takes the clicks on the map while a tower is in hand.
+      var f = _root.createEmptyMovieClip("tdField",_root.getNextHighestDepth());
+      Riot.Hud.Main.tdField = f;
+      f.beginFill(0,0);
+      f.moveTo(-4000,-4000);
+      f.lineTo(8000,-4000);
+      f.lineTo(8000,8000);
+      f.lineTo(-4000,8000);
+      f.lineTo(-4000,-4000);
+      f.endFill();
+      f.useHandCursor = false;
+      f._visible = false;
+      f.onRelease = function()
+      {
+         var r = Stage.visibleRect;
+         var x = _root._xmouse;
+         var y = _root._ymouse;
+         if(Riot.Hud.Main.tdOnMap(r,x,y))
+         {
+            fscommand("Press_SendAll","!td shop put " + Riot.Hud.Main.tdHand + Riot.Hud.Main.tdSpot(r,x,y));
+         }
+      };
+      // The field keeps the right click from the game: it only lets go of the tower.
+      Mouse.addListener({onMouseDown:function(button)
+      {
+         if(button == 2 && Riot.Hud.Main.tdHand >= 0)
+         {
+            Riot.Hud.Main.tdTake(-1);
+         }
+      }});
+      var a = _root.createEmptyMovieClip("tdAim",_root.getNextHighestDepth());
+      Riot.Hud.Main.tdAim = a;
+      a._visible = false;
+      a.say = Riot.Hud.Main.tdText(a," ",-130,24,260,20,14,16744576,"center");
+      var s = _root.createEmptyMovieClip("tdShop",_root.getNextHighestDepth());
+      Riot.Hud.Main.tdShop = s;
+      s._visible = false;
+      s.onEnterFrame = function()
+      {
+         Riot.Hud.Main.tdShopTick();
+      };
+   }
+   static function tdShopTick()
+   {
+      var s = Riot.Hud.Main.tdShop;
+      if(Riot.Hud.Main.tdShopCount < Riot.Hud.Main.tdShopTotal && getTimer() - Riot.Hud.Main.tdShopAsked > 1500)
+      {
+         Riot.Hud.Main.tdShopAsked = getTimer();
+         fscommand("Press_SendAll","!td shop list " + Riot.Hud.Main.tdShopCount);
+      }
+      s._visible = Riot.Hud.Main.tdShopTotal > 0 && Riot.Hud.Main.tdShopCount == Riot.Hud.Main.tdShopTotal && !Riot.Hud.Main.tdShopHidden;
+      var r = Stage.visibleRect;
+      var scale = Math.max(1,r.height / 800);
+      s._xscale = s._yscale = scale * 100;
+      s._x = Math.round(r.x + r.width / 2);
+      s._y = Math.round(r.y + r.height - 252 * scale);
+      // An icon has no size until it is there.
+      var i = 0;
+      while(i < Riot.Hud.Main.tdShopCount)
+      {
+         var img = s["tower" + i].holder.img;
+         if(img._width > 4 && Math.abs(img._width - 38) > 0.5)
+         {
+            img._width = 38;
+            img._height = 38;
+         }
+         i++;
+      }
+   }
+   static function tdShopFace(c)
+   {
+      var taken = c.slot == Riot.Hud.Main.tdHand;
+      var paid = (Riot.Hud.Main.tdPurse & 1 << c.slot) != 0;
+      c.clear();
+      Riot.Hud.Main.tdBox(c,0,0,44,55,taken || c.slot == Riot.Hud.Main.tdHot ? 2371649 : 1053720,94,taken ? 13150830 : 6968125,taken ? 2 : 1);
+      c.holder._alpha = paid ? 100 : 35;
+      if(c.paid !== paid)
+      {
+         c.paid = paid;
+         c.price.look.color = paid ? 13150830 : 12079424;
+         c.price.setTextFormat(c.price.look);
+      }
+   }
+   static function tdShopFaces()
+   {
+      var i = 0;
+      while(i < Riot.Hud.Main.tdShopCount)
+      {
+         Riot.Hud.Main.tdShopFace(Riot.Hud.Main.tdShop["tower" + i]);
+         i++;
+      }
+   }
+   static function tdShopAdd(slot, icon, price)
+   {
+      var s = Riot.Hud.Main.tdShop;
+      var c = s.createEmptyMovieClip("tower" + slot,10 + slot);
+      c.slot = slot;
+      c.createEmptyMovieClip("holder",1);
+      c.holder._x = 3;
+      c.holder._y = 2;
+      c.holder.createEmptyMovieClip("img",1);
+      loadMovie(icon,c.holder.img);
+      c.price = Riot.Hud.Main.tdText(c,price,0,39,44,16,11,13150830,"center");
+      c.onRollOver = function()
+      {
+         Riot.Hud.Main.tdHot = this.slot;
+         Riot.Hud.Main.tdMouseSent = "";
+         Riot.Hud.Main.tdShopFaces();
+         if(Riot.Hud.Main.tdHand < 0)
+         {
+            fscommand("Press_SendAll","!td shop about " + this.slot);
+         }
+      };
+      c.onRollOut = c.onReleaseOutside = function()
+      {
+         if(Riot.Hud.Main.tdHot == this.slot)
+         {
+            Riot.Hud.Main.tdHot = -1;
+            Riot.Hud.Main.tdTip._visible = false;
+         }
+         Riot.Hud.Main.tdShopFaces();
+      };
+      c.onRelease = function()
+      {
+         Riot.Hud.Main.tdTake(this.slot == Riot.Hud.Main.tdHand ? -1 : this.slot);
+      };
+      // Two rows of eight.
+      c._x = (slot % 8 - 4) * 46 + 1;
+      c._y = Math.floor(slot / 8) * 57;
+      Riot.Hud.Main.tdShopCount++;
+      // At once for the next ones.
+      if(Riot.Hud.Main.tdShopCount % 4 == 0)
+      {
+         Riot.Hud.Main.tdShopAsked = -9999;
+      }
+      Riot.Hud.Main.tdShopFaces();
+   }
+   // Takes a tower in hand; -1 lets go of it.
+   static function tdTake(slot)
+   {
+      Riot.Hud.Main.tdHand = slot;
+      Riot.Hud.Main.tdRing = null;
+      Riot.Hud.Main.tdSayEnd = 0;
+      Riot.Hud.Main.tdMouseSent = "";
+      Riot.Hud.Main.tdTip._visible = false;
+      Riot.Hud.Main.tdField._visible = slot >= 0;
+      Riot.Hud.Main.tdAim._visible = false;
+      Riot.Hud.Main.tdShopFaces();
+   }
+   static function tdOval(clip, y, w, h, line, thick, fill, alpha)
+   {
+      clip.lineStyle(thick,line,90);
+      clip.beginFill(fill,alpha);
+      clip.moveTo(w,y);
+      var i = 1;
+      while(i <= 16)
+      {
+         var a = i * Math.PI / 8;
+         var m = a - Math.PI / 16;
+         var k = Math.cos(Math.PI / 16);
+         clip.curveTo(Math.cos(m) * w / k,y + Math.sin(m) * h / k,Math.cos(a) * w,y + Math.sin(a) * h);
+         i++;
+      }
+      clip.endFill();
+   }
+   static function tdAimTick(r, x, y, now, on)
+   {
+      var a = Riot.Hud.Main.tdAim;
+      var ring = Riot.Hud.Main.tdRing;
+      a._visible = on && ring != null;
+      // Off the map, the clicks are for what is there.
+      Riot.Hud.Main.tdField._visible = on;
+      a._x = x;
+      a._y = y;
+      a.say._visible = now < Riot.Hud.Main.tdSayEnd;
+      if(!on || now - Riot.Hud.Main.tdMouseSentAt < 70)
+      {
+         return undefined;
+      }
+      // The camera may move under a still mouse, and other towers come: it asks again even then.
+      var line = "!td shop aim " + Riot.Hud.Main.tdHand + Riot.Hud.Main.tdSpot(r,x,y);
+      if(line == Riot.Hud.Main.tdMouseSent && now - Riot.Hud.Main.tdMouseSentAt < 300)
+      {
+         return undefined;
+      }
+      Riot.Hud.Main.tdMouseSent = line;
+      Riot.Hud.Main.tdMouseSentAt = now;
+      fscommand("Press_SendAll",line);
+   }
+   static function tdShopHeard(part)
+   {
+      if(part[0] == "shop")
+      {
+         // In their order, each once: a lost one is asked for again.
+         if(Number(part[1]) == Riot.Hud.Main.tdShopCount)
+         {
+            Riot.Hud.Main.tdShopAdd(Number(part[1]),part[2],part[3]);
+         }
+      }
+      else if(part[0] == "purse")
+      {
+         Riot.Hud.Main.tdPurse = Number(part[1]);
+         Riot.Hud.Main.tdShopTotal = Number(part[2]);
+         Riot.Hud.Main.tdShopFaces();
+      }
+      else if(part[0] == "shopflip")
+      {
+         Riot.Hud.Main.tdShopHidden = !Riot.Hud.Main.tdShopHidden;
+         Riot.Hud.Main.tdHot = -1;
+         Riot.Hud.Main.tdTake(-1);
+      }
+      else if(part[0] == "shopdone")
+      {
+         Riot.Hud.Main.tdTake(-1);
+      }
+      else if(part[0] == "shopsay")
+      {
+         Riot.Hud.Main.tdPut(Riot.Hud.Main.tdAim.say,part[1]);
+         Riot.Hud.Main.tdSayEnd = getTimer() + 2000;
+      }
+      else if(part[0] == "ring" && Riot.Hud.Main.tdHand >= 0)
+      {
+         var high = Stage.visibleRect.height / 1000;
+         var free = part[1] == "1";
+         var a = Riot.Hud.Main.tdAim;
+         var up = Number(part[3]) * high;
+         var down = Number(part[4]) * high;
+         var foot = Number(part[5]) * high;
+         Riot.Hud.Main.tdRing = part;
+         a.clear();
+         Riot.Hud.Main.tdOval(a,(down - up) / 2,Number(part[2]) * high,(up + down) / 2,free ? 8181888 : 14698560,2,free ? 8181888 : 14698560,12);
+         Riot.Hud.Main.tdOval(a,0,foot,foot * (up + down) / 2 / Number(part[2]) / high,free ? 8181888 : 14698560,2,free ? 8181888 : 14698560,45);
+      }
    }
    static function tdBarMake()
    {
@@ -140,9 +572,17 @@
          line = line.substring(0,line.length - 1);
       }
       var part = line.split("|");
-      if(part[0] == "bar")
+      if(part[0] == "purse" || part[0] == "ring" || part[0].substring(0,4) == "shop")
+      {
+         Riot.Hud.Main.tdShopHeard(part);
+      }
+      else if(part[0] == "bar")
       {
          Riot.Hud.Main.tdBarHeard(part);
+      }
+      else if(part[0].substring(0,3) == "tip")
+      {
+         Riot.Hud.Main.tdTipHeard(part);
       }
       else if(part[0] == "open")
       {

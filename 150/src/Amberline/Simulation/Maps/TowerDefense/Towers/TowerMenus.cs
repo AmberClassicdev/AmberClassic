@@ -7,8 +7,8 @@ using Amberline.Simulation.Spells;
 namespace Amberline.Simulation.Maps.TowerDefense.Towers;
 
 /// <summary>
-/// The player's side of the towers. The recall key opens the build menu, a click on one's own tower opens its menu: both borrow the champion's
-/// four spell slots in the client, which get their own spells back as soon as the menu closes. The server's own slots never change. The
+/// The player's side of the towers. The recall key hides or shows the bar of <see cref="TowerShop"/>, a click on one's own tower opens its menu, which
+/// borrows the champion's four spell slots in the client: they get their own spells back as soon as the menu closes. The server's own slots never change. The
 /// menu's spells, icons and texts are added to our copy of the client by 150/tools/towerdefense/pack.py.
 /// </summary>
 internal sealed class TowerMenus
@@ -25,13 +25,12 @@ internal sealed class TowerMenus
     /// <summary>The floating text over the champion: the client's plain message.</summary>
     private const byte MessageText = 9;
 
-    private enum Screen { Closed, Choice, Build, Branches, Orders }
+    private enum Screen { Closed, Branches, Orders }
 
     private sealed class Menu(TowerDefensePlayer player)
     {
         public TowerDefensePlayer Player { get; } = player;
         public Screen Screen;
-        public int Page;
         public Tower? Tower;
         public string?[] Shown = new string?[Buttons];
         public double NextLine;
@@ -43,19 +42,17 @@ internal sealed class TowerMenus
         public Tower[] Partners = [];
         /// <summary>The client drops its selection when the two old towers die: until then that does not close the menu.</summary>
         public double KeepUntil;
-        public List<TowerKind> Choice { get; } = [];
-        public bool Chosen;
     }
 
     private readonly ITowerDefenseGame _game;
     private readonly TowersModule _towers;
+    private readonly TowerShop _shop;
     private readonly List<Menu> _menus;
 
-    public TowerMenus(ITowerDefenseGame game, TowersModule towers)
+    public TowerMenus(ITowerDefenseGame game, TowersModule towers, TowerShop shop)
     {
-        (_game, _towers) = (game, towers);
+        (_game, _towers, _shop) = (game, towers, shop);
         _menus = game.Players.Select(player => new Menu(player)).ToList();
-        foreach (var menu in _menus) Invite(menu);
         game.Engine.Input += Read;
     }
 
@@ -90,7 +87,7 @@ internal sealed class TowerMenus
                 var slot = packet[5] >> 1;
                 if (slot == SpellSystem.RecallSlot) { Turn(menu); return true; }
                 if (menu.Screen == Screen.Closed || slot >= Buttons) return false;
-                Press(menu, slot, new Position2(Single(packet, 6), Single(packet, 14)));
+                Press(menu, slot);
                 return true;
             case OrderOpcode:
                 // A right click is for the champion: its spells come back and the order goes on to the game.
@@ -104,29 +101,21 @@ internal sealed class TowerMenus
         }
     }
 
-    private static double Single(byte[] packet, int at) =>
-        BinaryPrimitives.ReadSingleLittleEndian(packet.AsSpan(at)) is var value && float.IsFinite(value) ? value : 0.0;
-
-    /// <summary>The menu key: opens, turns the page, closes after the last one.</summary>
+    /// <summary>The menu key: the bar of the towers, or the other page of the open tower's menu.</summary>
     private void Turn(Menu menu)
     {
         switch (menu.Screen)
         {
-            case Screen.Closed: Open(menu, menu.Chosen ? Screen.Build : Screen.Choice); break;
-            case Screen.Choice: menu.Page = (menu.Page + 1) % PagesOf(TowerCatalog.All.Count); Show(menu); break;
-            case Screen.Build when menu.Page + 1 < PagesOf(menu.Choice.Count): menu.Page++; Show(menu); break;
-            case Screen.Build: Close(menu); break;
+            case Screen.Closed: _shop.Flip(menu.Player); break;
             case Screen.Branches when menu.Tower!.Fusion is not null: Close(menu); break;
             case Screen.Branches: menu.Screen = Screen.Orders; Show(menu); break;
             case Screen.Orders: menu.Screen = Screen.Branches; Show(menu); break;
         }
     }
 
-    private static int PagesOf(int towers) => (towers + Buttons - 1) / Buttons;
-
-    private void Open(Menu menu, Screen screen, Tower? tower = null)
+    private void Open(Menu menu, Screen screen, Tower tower)
     {
-        (menu.Screen, menu.Page, menu.Tower, menu.NextLine) = (screen, 0, tower, 0);
+        (menu.Screen, menu.Tower, menu.NextLine) = (screen, tower, 0);
         var hero = menu.Player.Champion;
         if (!hero.SpellSlotsLent)
         {
@@ -153,12 +142,10 @@ internal sealed class TowerMenus
         else if (menu.Tower is not null && _game.Now >= menu.KeepUntil) Close(menu);
     }
 
-    private void Press(Menu menu, int button, Position2 at)
+    private void Press(Menu menu, int button)
     {
         switch (menu.Screen)
         {
-            case Screen.Choice: Choose(menu, menu.Page * Buttons + button); break;
-            case Screen.Build: if (menu.Choice.ElementAtOrDefault(menu.Page * Buttons + button) is { } kind) Build(menu, kind, at); break;
             case Screen.Branches when menu.Tower is { Twin: { } twin } fused:
                 if (button < 2) Fire(menu, button == 0 ? fused : twin);
                 else Order(menu, button - 2);
@@ -203,24 +190,6 @@ internal sealed class TowerMenus
         else _game.Give(menu.Player, fusion.Cost);
     }
 
-    private void Choose(Menu menu, int index)
-    {
-        if (TowerCatalog.All.ElementAtOrDefault(index) is not { } kind) return;
-        if (!menu.Choice.Remove(kind)) menu.Choice.Add(kind);
-        menu.Chosen = menu.Choice.Count == TowerCatalog.PerGame;
-        Invite(menu);
-        if (menu.Chosen) Open(menu, Screen.Build);
-        else Show(menu);
-    }
-
-    private void Build(Menu menu, TowerKind kind, Position2 at)
-    {
-        if (_towers.Refusal(kind, at) is { } refusal) { Say(menu, refusal); return; }
-        if (!Pay(menu, kind.Cost)) return;
-        if (_towers.Build(menu.Player, kind, at) is null) { _game.Give(menu.Player, kind.Cost); return; }
-        Close(menu);
-    }
-
     private void Upgrade(Menu menu, Tower tower, int branch)
     {
         if (tower.Build.Next(branch) is not { } next) { Say(menu, "Branche au maximum"); return; }
@@ -240,21 +209,14 @@ internal sealed class TowerMenus
 
     // ---------------------------------------------------------------- What the client shows
 
-    /// <summary>Over the selected tower, where the player looks. Without one, over the champion and, as it may be out of sight, on the menu's line too.</summary>
-    private void Say(Menu menu, string text)
-    {
+    /// <summary>Over the selected tower, where the player looks.</summary>
+    private void Say(Menu menu, string text) =>
         _game.Engine.SendTo(menu.Player.Champion, DominionPackets.FloatingText((menu.Tower?.Unit ?? menu.Player.Champion).NetId, MessageText, 0, text));
-        if (menu.Tower is null) _game.ShowLine(LineKey + menu.Player.Index, text, only: menu.Player);
-    }
-
-    private void Invite(Menu menu) => _game.ShowLine(LineKey + menu.Player.Index,
-        menu.Chosen ? "" : $"B : choisis tes tours ({menu.Choice.Count} sur {TowerCatalog.PerGame})", only: menu.Player);
 
     private void Describe(Menu menu, Tower tower)
     {
-        var aim = tower.Aim switch { TowerAim.Last => "le dernier", TowerAim.Strongest => "le plus résistant", TowerAim.Nearest => "le plus proche", _ => "le premier" };
         _game.ShowLine(LineKey + menu.Player.Index, string.Create(CultureInfo.GetCultureInfo("fr-FR"),
-            $"{tower.Title}{(tower.Fusion is null ? " " + string.Join("-", tower.Build.Levels) : "")} | {tower.Damage:0}{(tower.Twin is { } twin ? $" et {twin.Damage:0}" : "")} dégâts | {tower.Speed(_game.Now):0.0#}/s | vise {aim} | {tower.Kills} tués | vente {tower.SellPrice}"), only: menu.Player);
+            $"{tower.Title}{(tower.Fusion is null ? " " + string.Join("-", tower.Build.Levels) : "")} | {tower.Damage:0}{(tower.Twin is { } twin ? $" et {twin.Damage:0}" : "")} dégâts | {tower.Speed(_game.Now):0.0#}/s | vise {TowerTipText.Aim(tower.Aim)} | {tower.Kills} tués | vente {tower.SellPrice}"), only: menu.Player);
     }
 
     private void Show(Menu menu)
@@ -307,13 +269,8 @@ internal sealed class TowerMenus
     /// <summary>The spell of a button; pack.py makes the same names.</summary>
     private static string Name(Menu menu, int button)
     {
-        var index = menu.Page * Buttons + button;
         switch (menu.Screen)
         {
-            case Screen.Choice:
-                return TowerCatalog.All.ElementAtOrDefault(index) is { } offered ? (menu.Choice.Contains(offered) ? "TDTowerTaken" : "TDTowerOffer") + offered.Id : "TDTowerNone";
-            case Screen.Build:
-                return menu.Choice.ElementAtOrDefault(index) is { } kind ? "TDTowerBuild" + kind.Id : "TDTowerNone";
             case Screen.Branches when menu.Tower is { Twin: { } twin } fused:
                 return button switch { 0 => "TDTowerUlti" + fused.Kind.Id, 1 => "TDTowerUlti" + twin.Kind.Id, 2 => "TDTowerAim" + fused.Aim, _ => "TDTowerSell" };
             case Screen.Branches when button < TowerCatalog.Branches:
@@ -347,7 +304,7 @@ internal sealed class TowerMenus
             _game.Engine.SendTo(hero, SpellPackets.UpgradeSpellAnswer(hero.NetId, slot, checked((byte)hero.SpellRanks.ElementAtOrDefault(slot)), checked((byte)hero.SkillPoints)));
             _game.Engine.SendTo(hero, SpellPackets.SetCooldown(hero.NetId, slot, (float)Math.Max(0.0, hero.SpellCooldowns.ElementAtOrDefault(slot))));
         }
-        Invite(menu);
+        _game.ShowLine(LineKey + menu.Player.Index, "", only: menu.Player);
     }
 
     private string? OwnSpell(Entity hero, int slot) => hero.ActiveSpellNames.ElementAtOrDefault(slot) is { Length: > 0 } live

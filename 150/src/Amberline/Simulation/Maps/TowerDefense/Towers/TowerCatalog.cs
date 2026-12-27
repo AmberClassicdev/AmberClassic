@@ -82,7 +82,7 @@ public sealed record TowerUltimate(string Name, double Cooldown, string Target, 
     public double this[string value] => Values.GetValueOrDefault(value);
 }
 
-public sealed record TowerKind(string Id, string Title, string Skin, int Cost, double Size, bool Magic, bool GroundOnly, TowerMode Mode,
+public sealed record TowerKind(string Id, string Title, string Text, string Skin, int Cost, double Size, bool Magic, bool GroundOnly, TowerMode Mode,
     IReadOnlyDictionary<string, double> Stats, IReadOnlyDictionary<string, string> Fx, TowerUltimate Ultimate, IReadOnlyList<TowerBranch> Branches)
 {
     public bool HasTraps => Fx.ContainsKey("trap") || Fx.ContainsKey("trapSkin");
@@ -130,8 +130,6 @@ public sealed record TowerFusion(TowerKind First, TowerKind Second, string Name,
 public static class TowerCatalog
 {
     public const int Branches = 3, Levels = 4;
-    /// <summary>How many kinds a player takes into a game.</summary>
-    public const int PerGame = 8;
 
     private static readonly Lazy<IReadOnlyList<TowerKind>> Loaded = new(() => Read(Open("towers.json")));
     private static readonly Lazy<IReadOnlyList<TowerFusion>> LoadedFusions = new(() => ReadFusions(Open("fusions.json"), All));
@@ -172,7 +170,7 @@ public static class TowerCatalog
         if (branches.Length != Branches || branches.Any(branch => branch.Levels.Count != Levels))
             throw new InvalidDataException($"{id}: a tower has {Branches} branches of {Levels} levels.");
         var ultimate = tower.GetProperty("ultimate");
-        return new TowerKind(id, Text(tower, "title"), Text(tower, "skin"), tower.GetProperty("cost").GetInt32(), Number(tower, "size", 65),
+        return new TowerKind(id, Text(tower, "title"), Text(tower, "text"), Text(tower, "skin"), tower.GetProperty("cost").GetInt32(), Number(tower, "size", 65),
             Text(tower, "type") == "magic", Number(tower, "ground", 0) != 0, Enum.Parse<TowerMode>(Text(tower, "mode"), ignoreCase: true),
             Stats(id, tower.GetProperty("stats")),
             tower.GetProperty("fx").EnumerateObject().ToDictionary(fx => fx.Name, fx => fx.Value.GetString()!),
