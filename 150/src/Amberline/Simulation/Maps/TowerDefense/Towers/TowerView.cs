@@ -37,15 +37,7 @@ public readonly record struct TowerView(double X, double Y, double Z, double Dir
     /// <param name="aspect">The screen's width over its height.</param>
     public double Miss(double across, double down, double aspect, Position2 foot, double ground, double height)
     {
-        // The screen's right is level, its up is square to both.
-        var level = Math.Sqrt(DirX * DirX + DirZ * DirZ);
-        var (rightX, rightZ) = (DirZ / level, -DirX / level);
-        var (upX, upY, upZ) = (-DirY * DirX / level, level, -DirY * DirZ / level);
-        var (right, up) = ((2.0 * across - 1.0) * HalfHeight * aspect, (1.0 - 2.0 * down) * HalfHeight);
-        var (x, y, z) = (DirX + right * rightX + up * upX, DirY + up * upY, DirZ + right * rightZ + up * upZ);
-        var length = Math.Sqrt(x * x + y * y + z * z);
-        (x, y, z) = (x / length, y / length, z / length);
-
+        var (x, y, z) = Sight(across, down, aspect);
         var (footX, footY, footZ) = (foot.X - X, ground - Y, foot.Z - Z);
         var along = footX * x + footY * y + footZ * z;
         // The point of the body nearest to the line; the line is never upright, the camera does not look straight down.
@@ -54,5 +46,49 @@ public readonly record struct TowerView(double X, double Y, double Z, double Dir
         along += rise * y;
         if (along <= 0.0) return double.PositiveInfinity;
         return Math.Sqrt(Math.Max(0.0, footX * footX + footY * footY + footZ * footZ - along * along));
+    }
+
+    /// <summary>The screen's right, which is level, and its up, square to both.</summary>
+    private (double RightX, double RightZ, double UpX, double UpY, double UpZ) Axes()
+    {
+        var level = Math.Sqrt(DirX * DirX + DirZ * DirZ);
+        return (DirZ / level, -DirX / level, -DirY * DirX / level, level, -DirY * DirZ / level);
+    }
+
+    /// <summary>The direction of the line of sight through a point of the screen.</summary>
+    private (double X, double Y, double Z) Sight(double across, double down, double aspect)
+    {
+        var (rightX, rightZ, upX, upY, upZ) = Axes();
+        var (right, up) = ((2.0 * across - 1.0) * HalfHeight * aspect, (1.0 - 2.0 * down) * HalfHeight);
+        var (x, y, z) = (DirX + right * rightX + up * upX, DirY + up * upY, DirZ + right * rightZ + up * upZ);
+        var length = Math.Sqrt(x * x + y * y + z * z);
+        return (x / length, y / length, z / length);
+    }
+
+    /// <summary>The ground under a point of the screen, null when it shows none. <paramref name="height"/> is the ground's under a point.</summary>
+    public Position2? Ground(double across, double down, double aspect, Func<Position2, double> height)
+    {
+        var (x, y, z) = Sight(across, down, aspect);
+        if (y > -0.05) return null;
+        var at = new Position2(X, Z);
+        var ground = 0.0;
+        // The ground is almost flat: a few steps from one height to the next settle on it.
+        for (var turn = 0; turn < 5; turn++)
+        {
+            var along = (ground - Y) / y;
+            if (along <= 0.0) return null;
+            at = new Position2(X + along * x, Z + along * z);
+            ground = height(at);
+        }
+        return at;
+    }
+
+    /// <summary>Where a point shows, from the middle of the screen, in heights of the screen.</summary>
+    public (double Right, double Up) Project(Position2 at, double ground)
+    {
+        var (rightX, rightZ, upX, upY, upZ) = Axes();
+        var (x, y, z) = (at.X - X, ground - Y, at.Z - Z);
+        var depth = Math.Max(1.0, x * DirX + y * DirY + z * DirZ) * 2.0 * HalfHeight;
+        return ((x * rightX + z * rightZ) / depth, (x * upX + y * upY + z * upZ) / depth);
     }
 }

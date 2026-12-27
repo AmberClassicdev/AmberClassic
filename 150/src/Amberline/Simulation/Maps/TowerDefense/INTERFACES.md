@@ -34,6 +34,8 @@ La logique pure (chiffres, tables, équilibrage) reste dans des classes sans dé
 - **Cartes à choisir** : `Ask(joueur, this, titre, 1 à 3 cartes, choix => …)` et `Withdraw`. Un seul panneau par écran : les questions des différentes parts attendent leur tour. Il faut le film du chat modifié (`150/tools/towerdefense/hud`, copie prête : `/mnt/project-files/tower-defense/champion/HudChat.gfx`, à poser dans `DATA/Menu` de la copie du client).
 - **Infobulle à la souris** : `Towers/TowerTips.cs`. Le film du chat envoie la place de la souris (`!td at x y format`, en millièmes de l'écran ; `!td at` seul hors de la carte), le client envoie sa caméra (paquet 0x30), et le serveur trouve la tour visée.
   Lignes envoyées au film : `[TDA]tipon` (il peut demander), `[TDA]tip|titre|mot à droite`, `[TDA]tiptext|texte` (plusieurs, mis bout à bout ; `^` va à la ligne), `[TDA]tipshow` ; `[TDA]tip` seul la retire. Il faut donc un `HudChat.gfx` refait avec `hud/build.py`.
+- **Barre des tours** : `Towers/TowerShop.cs` et `hud/AugmentPanel.as`. Clic sur une tour, clic au sol ; clic droit pour la lâcher, `B` cache la barre. Le film demande (`!td shop list n`, `about n`, `aim n x y format`, `put n x y format`) et le serveur répond : `[TDA]shop|n|icône|prix`, `purse|bits|nombre` (ce que le joueur peut payer), `ring|libre|largeur|haut|bas|pied` (millièmes de la hauteur de l'écran), `shopsay|refus`, `shopdone`, `shopflip`.
+  Le client perd des lignes au-delà d'environ huit à la fois : la liste part par quatre.
 - **Le reste du moteur** : `Engine` (monde, personnages, déplacement, combat, envoi de paquets, journal).
 
 Les deux joueurs sont dans l'équipe `Order`, les ennemis dans `Chaos`, en coop comme en 1v1.
