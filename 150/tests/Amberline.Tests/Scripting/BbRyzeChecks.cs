@@ -455,8 +455,8 @@ public static class BbRyzeChecks
         // own name, SpellFlux; the BuffName global "Spell Flux" (the same in 126) is the display name.
         TestAssert.True(Buff(match.Foe, "SpellFlux") is { Type: BuffType.Shred }, "the shred buff is named after the spell");
         TestAssert.Near(spellBlock + shred[1], match.Foe.SpellBlock, 1e-6, "spell block -15 for the duration");
-        TestAssert.True(match.Log.Effects.Count(line => line.Contains("SpellFlux_tar2.troy", StringComparison.OrdinalIgnoreCase)) >= 5,
-            "the hit effect plays on every hop, Ryze's included");
+        TestAssert.Equal(1, match.Log.Effects.Count(line => line.Contains("SpellFlux_tar2.troy", StringComparison.OrdinalIgnoreCase)),
+            "the hit effect plays on the first unit alone, as Riot's server sent it");
         match.Advance(5.0);
         TestAssert.True(Buff(match.Foe, "SpellFlux") is null, "the shred ends after five seconds");
         TestAssert.Near(spellBlock, match.Foe.SpellBlock, 1e-6, "resistance restored");

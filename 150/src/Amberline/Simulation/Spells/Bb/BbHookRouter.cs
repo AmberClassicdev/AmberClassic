@@ -536,7 +536,7 @@ internal sealed partial class BbHookRouter : IBbHookSink
         if (string.Equals(script.Name, "MonkeyKingDecoy", StringComparison.OrdinalIgnoreCase)) return;
         // 1.0.0.150, Ryze's Spell Flux bounces: the SpellFluxMissile record is a copy of Fiddlesticks's Dark Wind (DarkWind_tar.troy as its hit
         // effect, SpellFXOverrideSkins SurprisePartyFiddlesticks). Riot's 1.0.0.151 traffic sends no DarkWind_tar in the five games with Ryze and no
-        // Fiddlesticks (hundreds of bounces); the bounce's impact is SpellFlux_tar2, which the script draws.
+        // Fiddlesticks (hundreds of bounces), nor any other impact effect on a bounce.
         if (string.Equals(script.Name, "SpellFluxMissile", StringComparison.OrdinalIgnoreCase)) return;
         // 1.0.0.150, Vilemaw's Vile Stings: the TT_SpiderbossAttack2 and TT_SpiderbossAttack3 records name globalhit_bloodslash.troy as their hit
         // effect, and Riot's server never sent it (1.0.0.151 spectator replay 0b45a6be: two pairs of stings on Galio and Ryze, each with only the

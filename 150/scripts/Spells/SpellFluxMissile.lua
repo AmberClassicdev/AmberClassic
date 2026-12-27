@@ -31,10 +31,8 @@ TargetExecuteBuildingBlocks = {
   { Function = BBMath, Params = { Src1Var = "PAR", Src1Value = 0, Src2Value = 0.01, DestVar = "ManaDamage", MathOp = MO_MULTIPLY } },
   { Function = BBMath, Params = { Src1Var = "ManaDamage", Src1Value = 0, Src2Var = "Damage", Src2Value = 0, DestVar = "Damage", MathOp = MO_ADD } },
   { Function = BBMath, Params = { Src1Var = "Damage", Src1Value = 0, Src2Value = 0.5, DestVar = "UltDamage", MathOp = MO_MULTIPLY } },
-  { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Target", EffectName = "SpellFlux_tar2.troy", Flags = 0, EffectIDVar = "Hit",
-      TargetObjectVar = "Target", SpecificUnitOnlyVar = "Owner", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false, FOWTeam = TEAM_UNKNOWN,
-      FOWTeamOverrideVar = "TeamID", FOWVisibilityRadius = 10, SendIfOnScreenOrDiscard = true, PersistsThroughReconnect = false,
-      BindFlexToOwnerPAR = false, FollowsGroundTilt = false, FacesTarget = false } },
+  -- No SpellFlux_tar2.troy here: Riot's server sent it once per cast, on the first unit hit (SpellFlux.lua), and never on a bounce (1.0.0.151
+  -- replays, Ryze unchanged since 1.0.0.150: 152 casts with bounces).
   { Function = BBIf, Params = { Src1Var = "Target", Src2Var = "Owner", CompareOp = CO_NOT_EQUAL }, SubBlocks = {
     { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Attacker", BuffName = "SpellFlux", BuffAddType = BUFF_RENEW_EXISTING,
         StacksExclusive = true, BuffType = BUFF_Shred, MaxStack = 1, NumberOfStacks = 1, Duration = 5, BuffVarsTable = "NextBuffVars", TickRate = 0,
