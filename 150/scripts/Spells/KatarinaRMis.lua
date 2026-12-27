@@ -20,6 +20,10 @@ TargetExecuteBuildingBlocks = {
   {Function = BBApplyDamage, Params = {AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", TargetVar = "Target", Damage = 0,
     DamageVar = "Damage", DamageType = MAGIC_DAMAGE, SourceDamageType = DAMAGESOURCE_SPELLAOE, PercentOfAttack = 1, SpellDamageRatio = 0, SpellDamageRatioVar = "APRatio",
     PhysicalDamageRatio = 1, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false}},
+  -- The target's own, as in the 132 scripts: GrievousWound does nothing without it. Riot's daggers halved the regeneration (150/151).
+  {Function = BBSpellBuffAdd, Params = {TargetVar = "Target", AttackerVar = "Target", BuffName = "Internal_50MS", BuffAddType = BUFF_RENEW_EXISTING,
+    StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 3, BuffVarsTable = "NextBuffVars",
+    TickRate = 0, CanMitigateDuration = false}},
   {Function = BBSpellBuffAdd, Params = {TargetVar = "Target", AttackerVar = "Owner", BuffName = "GrievousWound", BuffAddType = BUFF_RENEW_EXISTING,
     StacksExclusive = true, BuffType = BUFF_CombatDehancer, MaxStack = 1, NumberOfStacks = 1, Duration = 3, BuffVarsTable = "NextBuffVars",
     TickRate = 0, CanMitigateDuration = false, IsHiddenOnClient = false}},
@@ -27,4 +31,5 @@ TargetExecuteBuildingBlocks = {
 PreLoadBuildingBlocks = {
   {Function = BBPreloadSpell, Params = {Name = "katarinaqmarkspellshieldcheck"}},
   {Function = BBPreloadSpell, Params = {Name = "grievouswound"}},
+  {Function = BBPreloadSpell, Params = {Name = "internal_50ms"}},
 }
