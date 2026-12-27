@@ -76,9 +76,8 @@ public static partial class ChampionLiveRegressionChecks
             // raises the pool by 15 percent the same way it raises life steal.
             var spellVampFactor = visage ? 1.15 : 1;
             // The one received-heal stage is the scripts' own too: the window's BuffOnHeal returns Health * 1.15 for a
-            // heal whose target is the holder, and the wound's own BuffOnHeal halves it. A life-steal heal
-            // carries this stage as well as the stat change above (1.15 raised then 1.15 amplified, 0.5 cut then 0.5
-            // reduced), kept as the scripts write it; regeneration carries the stat change alone, as on Riot's servers.
+            // heal whose target is the holder, and the wound's own BuffOnHeal halves it. Life steal, spell vamp
+            // and regeneration carry the stat change above alone, as on Riot's servers.
             var stage = (woundSource == "none" ? 1 : .5) * (visage ? 1.15 : 1);
             TestAssert.Near(baseRegen * regenFactor, hero.HealthRegen, 1e-8,
                 $"{team}/{visageCopies}/{woundSource}: the window and the shipped wound move regeneration in one accumulator");
@@ -105,13 +104,13 @@ public static partial class ChampionLiveRegressionChecks
             hero.MaxHealth = 5000;
             enemy.MaxHealth = enemy.Health = 50000;
             enemy.Armor = enemy.SpellBlock = 0;
-            Gain(1000 * baseLifesteal * lifeStealFactor * stage, () => match.Runtime.Combat.ApplyHit(
+            Gain(1000 * baseLifesteal * lifeStealFactor, () => match.Runtime.Combat.ApplyHit(
                 hero.NetId, enemy.NetId, 1000, DamageType.True, DamageSourceKind.Basic));
-            Gain(1000 * baseVamp * spellVampFactor * stage, () => match.Runtime.Combat.ApplyHit(
+            Gain(1000 * baseVamp * spellVampFactor, () => match.Runtime.Combat.ApplyHit(
                 hero.NetId, enemy.NetId, 1000, DamageType.True, DamageSourceKind.Spell));
             // playtest B4 / retail sweep, 27 Sept 2026: combat owns the shipped
             // 0.333 AoE ratio; spell callers no longer pre-scale it.
-            Gain(1000 * baseVamp * .333 * spellVampFactor * stage, () => match.Runtime.Combat.ApplyHit(
+            Gain(1000 * baseVamp * .333 * spellVampFactor, () => match.Runtime.Combat.ApplyHit(
                 hero.NetId, enemy.NetId, 1000, DamageType.True, DamageSourceKind.SpellAoe));
             // 1.0.0.150: the regeneration takes the stat change alone (see CombatService.Regeneration.cs).
             Gain(baseRegen * regenFactor, () => match.Runtime.Combat.CombatTick(1, regenerate: true));
@@ -228,6 +227,93 @@ public static partial class ChampionLiveRegressionChecks
             TestAssert.True(regen >= (buff == "GrievousWound" ? 5 : 10), $"{buff}: the potion is in the stat ({regen:0.00})");
             match.Runtime.Combat.CombatTick(1, regenerate: true);
             TestAssert.Near(100 + regen, hero.Health, 1e-6, $"{buff}: one second gains the regeneration sent to the client");
+        }
+    }
+
+    // Riot's 1.0.0.150/151 servers: life steal and spell vamp heal the damage times the replicated stat. A Grievous Wound halves the life
+    // steal in the stat, leaves the spell vamp whole and halves a script's heal, whichever source put it there.
+    [Check("items.line150-grievous-wounds-leave-spell-vamp-whole")]
+    public static void GrievousWoundsLeaveSpellVampWhole()
+    {
+        foreach (var source in new[] { "none", "SummonerDot", "3122", "3123", "3165" })
+        {
+            using var match = new Match("Nidalee", Team.Order);
+            var hero = match.Hero(0);
+            var enemy = match.Hero(1);
+            hero.Inventory = [new(1053), new(3145), null, null, null, null];
+            Advance(match, .12);
+            match.Runtime.HeroStats.Refresh(hero);
+            var (lifeSteal, vamp, regen) = (hero.LifeSteal, hero.SpellVamp, hero.HealthRegen);
+            TestAssert.True(lifeSteal > 0 && vamp > 0 && regen > 0, "the holder has all three before the wound");
+            hero.MaxHealth = 5000;
+            hero.Health = 1000;
+            if (source == "SummonerDot")
+            {
+                enemy.SummonerSpells[0] = source;
+                match.Cast(1, 0, hero, summoner: true);
+                match.Runtime.Buffs.RemoveBuff(hero, hero.Buffs.Single(b => b.Name == "SummonerDot").Slot);
+            }
+            else if (source != "none")
+            {
+                enemy.Inventory = [new(int.Parse(source)), null, null, null, null, null];
+                Advance(match, .12);
+                if (source == "3122")
+                    match.Runtime.Combat.ApplyHit(enemy.NetId, hero.NetId, 1, DamageType.True, DamageSourceKind.Basic);
+                else
+                    match.Cast(1, 4, hero);
+            }
+            Advance(match, .6);
+            match.Runtime.HeroStats.Refresh(hero);
+            var wound = source == "none" ? 1 : .5;
+            TestAssert.Equal(source != "none", hero.Buffs.Any(b => b.Name == "GrievousWound"));
+            TestAssert.Near(lifeSteal * wound, hero.LifeSteal, 1e-6, $"{source}: the life steal sent to the client");
+            TestAssert.Near(vamp, hero.SpellVamp, 1e-6, $"{source}: the spell vamp sent to the client");
+            TestAssert.Near(regen * wound, hero.HealthRegen, 1e-6, $"{source}: the regeneration sent to the client");
+            enemy.MaxHealth = enemy.Health = 50000;
+            Gains(1000 * lifeSteal * wound, "life steal", () => Hit(DamageSourceKind.Basic));
+            Gains(1000 * vamp, "single-target spell vamp", () => Hit(DamageSourceKind.Spell));
+            Gains(1000 * vamp * .333, "area spell vamp", () => Hit(DamageSourceKind.SpellAoe));
+            Gains(regen * wound, "one second of regeneration", () => match.Runtime.Combat.CombatTick(1, regenerate: true));
+            hero.SummonerSpells[0] = "SummonerHeal";
+            Gains(100 * wound, "a script's heal", () => match.Cast(0, 0, hero, summoner: true));
+
+            void Hit(DamageSourceKind kind) =>
+                match.Runtime.Combat.ApplyHit(hero.NetId, enemy.NetId, 1000, DamageType.True, kind);
+            void Gains(double expected, string what, Action action)
+            {
+                hero.MaxHealth = 5000;
+                hero.Health = 100;
+                action();
+                TestAssert.Near(100 + expected, hero.Health, 1e-4, $"{source}: {what}");
+            }
+        }
+    }
+
+    // Every champion's Grievous Wounds: the wounded champion's regeneration, life steal and script heals are halved, the spell vamp is not.
+    // GrievousWound works only beside an Internal_50MS of the holder's own, which each source has to add.
+    [Check("items.line150-every-champion-wound-cuts-healing")]
+    public static void EveryChampionWoundCutsHealing()
+    {
+        foreach (var (champion, slot, attack) in new[]
+                 { ("Varus", 2, false), ("Katarina", 3, false), ("Tristana", 2, false), ("MissFortune", 1, true), ("Fizz", 1, true) })
+        {
+            using var match = new Match(champion, Team.Order, enemyChampion: "Nidalee");
+            var holder = match.Hero(1);
+            holder.Inventory = [new(1053), new(3145), null, null, null, null];
+            Advance(match, .12);
+            match.Runtime.HeroStats.Refresh(holder);
+            var (lifeSteal, vamp, regen) = (holder.LifeSteal, holder.SpellVamp, holder.HealthRegen);
+            TestAssert.True(lifeSteal > 0 && vamp > 0 && regen > 0, $"{champion}: the holder has all three before the wound");
+            match.Cast(0, slot, holder);
+            if (attack) match.Attack(0, holder);
+            for (var i = 0; i < 90 && holder.Buffs.All(b => b.Name != "GrievousWound"); i++) match.Runtime.Tick(1.0 / 30.0);
+            TestAssert.True(holder.Buffs.Any(b => b.Name == "GrievousWound"), $"{champion}: the wound is on");
+            match.Runtime.Tick(1.0 / 30.0);
+            match.Runtime.HeroStats.Refresh(holder);
+            TestAssert.Near(.5, match.Runtime.Combat.HealingReceivedMultiplier(holder), 1e-9, $"{champion}: a script's heal");
+            TestAssert.Near(lifeSteal * .5, holder.LifeSteal, 1e-6, $"{champion}: the life steal");
+            TestAssert.Near(vamp, holder.SpellVamp, 1e-6, $"{champion}: the spell vamp");
+            TestAssert.Near(regen * .5, holder.HealthRegen, 1e-6, $"{champion}: the regeneration");
         }
     }
 
