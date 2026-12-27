@@ -41,7 +41,7 @@ public static class Package
 public sealed record Round(int Number, int Games, bool Kept, string Name);
 
 /// <summary>Where the learning stands (judge/cycle.py's state.json and its games).</summary>
-public sealed record Learning(string Best, string Advice, int Round, int Games, IReadOnlyList<Round> Past)
+public sealed record Learning(string Best, string Advice, JsonObject Settings, int Round, int Games, IReadOnlyList<Round> Past)
 {
     public int Total => Games + Past.Sum(r => r.Games);
 
@@ -53,7 +53,7 @@ public sealed record Learning(string Best, string Advice, int Round, int Games, 
             var state = JsonNode.Parse(File.ReadAllText(Path.Combine(folder, "state.json")))!;
             var round = state["round"]!.GetValue<int>();
             var games = Path.Combine(folder, $"round-{round:000}", "games");
-            return new Learning(state["name"]!.GetValue<string>(), Path.Combine(folder, Path.GetFileName(state["best"]!.GetValue<string>())), round,
+            return new Learning(state["name"]!.GetValue<string>(), Path.Combine(folder, Path.GetFileName(state["best"]!.GetValue<string>())), state["profile"]?.AsObject() ?? new JsonObject(), round,
                 Directory.Exists(games) ? Directory.EnumerateFiles(games, "*.json.gz").Count() : 0,
                 state["history"]!.AsArray().Select(h => new Round(h!["round"]!.GetValue<int>(), h["games"]!.GetValue<int>(), h["kept"]!.GetValue<bool>(), h["name"]!.GetValue<string>())).ToList());
         }

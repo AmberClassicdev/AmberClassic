@@ -57,6 +57,8 @@ public sealed class Generations
         {
             var plain = Path.Combine(work, "boucle", "bots-choisis.json");
             var changes = File.Exists(plain) ? JsonNode.Parse(File.ReadAllText(plain))!.AsObject() : new JsonObject { ["base"] = "hard", ["FairEyes"] = true, ["DodgeReaction"] = 0.2 };
+            // Its own settings, from the learning that tries them all at once, lie over those of the start.
+            foreach (var (name, value) in learned.Settings) changes[name] = value?.DeepClone();
             changes["Advice"] = learned.Advice;
             All.Add(new Generation(last, learned.Best, "Apprise sur ce PC, à partir des parties jouées.", new JsonObject { [LevelNames[0]] = changes }));
         }
