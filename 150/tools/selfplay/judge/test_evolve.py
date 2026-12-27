@@ -101,6 +101,19 @@ def main():
                   'PointHold' not in pairs[0][0] and all(evolve.sound(v) and all(k.least - 1e-9 <= v[k.name] <= k.most + 1e-9 for k in knobs) for p in pairs for v in p))
     good &= check('one that is off at its end is tried on against off', {round(p[0]['SallyLead'], 3) for p in pairs} == {3.0, 7.0})
     good &= check('both ways of each setting are as frequent', all(80 < sum(p[0][k.name] > p[1][k.name] for p in pairs) < 120 for k in knobs if not k.name.startswith('Team')))
+    # Each map learns what does something there; how an advice counts, only where there is one.
+    named = lambda mode, leans=False: {k.name for k in evolve.knobs_of({n: {'min': 0.0, 'max': 1.0, 'value': 0.5} for n in
+        ('FightOdds', 'TeamKeep', 'TeamJoin', 'AbyssKeep', 'AltarWalk', 'SiegeHold', 'PointHold', 'PressWalk', 'PressKeep', 'BaronEven', 'BaronAheadWorth', 'DragonEdge', 'GuardOdds', 'HomeGold', 'AimPatience', 'AdviceWeight')}, leans, mode)}
+    good &= check('each map learns its own settings', named('rift') == {'FightOdds', 'TeamKeep', 'TeamJoin', 'PressWalk', 'PressKeep', 'BaronEven', 'BaronAheadWorth', 'DragonEdge', 'GuardOdds', 'HomeGold', 'AdviceWeight'}
+                  and named('treeline') == {'FightOdds', 'TeamKeep', 'TeamJoin', 'AltarWalk', 'SiegeHold', 'PressWalk', 'BaronEven', 'HomeGold'}
+                  and named('oldtreeline') == {'FightOdds', 'TeamKeep', 'TeamJoin', 'SiegeHold', 'PressWalk', 'PressKeep', 'DragonEdge', 'HomeGold'}
+                  and named('aram') == {'FightOdds', 'AbyssKeep', 'PressWalk'} and named('dominion') == {'FightOdds', 'TeamKeep', 'TeamJoin', 'PointHold', 'HomeGold'} and 'AdviceWeight' in named('treeline', True))
+    # The Proving Grounds' own line holds too.
+    abyss = [evolve.Knob('AbyssEngage', -0.5, 1.2, 0.425), evolve.Knob('AbyssKeep', -1.2, 0.4, 0.4), evolve.Knob('AbyssLeave', -2.5, -0.2, 0.575)]
+    middle = {'AbyssEngage': 0.2, 'AbyssKeep': -0.5, 'AbyssLeave': -1.2}
+    met = [evolve.meeting(abyss, middle, random) for _ in range(100)]
+    lower = evolve.Belief(abyss, middle, [{'a': a, 'b': b, 'score': float(np.sign(b['AbyssEngage'] - a['AbyssEngage']) + np.sign(a['AbyssKeep'] - b['AbyssKeep'])) * 0.4} for a, b in met]).next(middle)
+    good &= check('and in the Proving Grounds a team that goes in stays in', all(v['AbyssEngage'] >= v['AbyssKeep'] + 0.05 and v['AbyssKeep'] >= v['AbyssLeave'] for v in [lower, *(v for p in met for v in p)]))
     belief = evolve.Belief(knobs, center, [{'a': a, 'b': b, 'score': float(np.sign(b['TeamEngage'] - a['TeamEngage'])) * 0.5} for a, b in pairs])
     good &= check('the version believed best makes sense too', evolve.sound(belief.next(center)))
 
@@ -142,6 +155,22 @@ def main():
             again.options.rounds = 7
             again.options.parts = 1
             good &= check('its folder can move', again.run() == 0 and again.state['best'].startswith(loop + '2'))
+            # Another map: from nothing, without an advice.
+            there = cycle.Cycle(os.path.join(root, 'points'), argparse.Namespace(**{**vars(options), 'mode': 'dominion', 'rounds': 3, 'next': None}))
+            code, s = there.run(), there.state
+            won = [t for t in s['trials'] if t['state'] == 'won']
+            good &= check(f'another map learns without an advice ({s["name"]}: {s.get("profile")})', code == 0 and s['mode'] == 'dominion' and s['best'] is None and won and s['name'] == won[-1]['gen'] == f'Version {len(won)}'
+                          and s['profile']['FightOdds'] > 1.45 and 'HomeHealth' not in s['profile'] and won[0]['control'] is None and all(t['control'] for t in won[1:]) and s['trials'][0]['for'] == 'Version 1')
+            with open(there.at(f'gen-{len(won)}-profile.json')) as file:
+                whole = json.load(file)
+            good &= check('what it keeps is all in its file of settings', 'Advice' not in whole and whole == {'base': 'hard', **s['profile']} and not os.path.exists(there.at('gen-1.json')))
+            again = cycle.Cycle(there.folder, argparse.Namespace(**{**vars(options), 'mode': None}))
+            try:
+                cycle.Cycle(there.folder, argparse.Namespace(**{**vars(options), 'mode': 'aram'}))
+                mixed = True
+            except SystemExit:
+                mixed = False
+            good &= check('a folder stays with its map', again.mode == 'dominion' and not mixed)
     print('all good' if good else 'SOMETHING IS WRONG')
     sys.exit(0 if good else 1)
 
