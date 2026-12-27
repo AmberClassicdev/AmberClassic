@@ -442,7 +442,7 @@ def main():
     one.add_argument('--folds', type=int, default=5, help='parts the draws are split in, each judged by what the others taught; fewer only for a trial of some twenty games')
     one.add_argument('--memory', type=int, default=4, help='rounds whose games are learned from')
     one.add_argument('--since', type=int, default=1, help='learn from no round before this one: the bots carry out their decisions differently since')
-    one.add_argument('--most', type=int, default=400, help='pairs of games at most in a duel')
+    one.add_argument('--most', type=int, default=200, help='pairs of games at most in a duel')
     one.add_argument('--edge', type=float, default=0.1, help='the difference of score a duel looks for (0.1: about 55 games won in 100)')
     one.add_argument('--profile', default='{"base":"hard","FairEyes":true,"DodgeReaction":0.2}', help='the bots of the start, or a file that holds their settings: those before the rework, told only what a player knows (Gen 4 lost to them, 107 to 142)')
     one.add_argument('--start', default='fair old bots', help='their name')
