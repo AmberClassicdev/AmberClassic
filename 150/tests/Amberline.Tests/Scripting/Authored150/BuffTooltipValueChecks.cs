@@ -1,5 +1,6 @@
 using Amberline.Core;
 using Amberline.Core.Buffs;
+using Amberline.Simulation;
 using static Amberline.Tests.BbM3;
 
 namespace Amberline.Tests;
@@ -93,6 +94,42 @@ public static class Authored150BuffTooltipValueChecks
             TestAssert.Near(3 + rank, Shown(match.Hero, "VladimirTidesofBloodCost").TooltipValue1, 1e-6, $"rank {rank}");
             // The regeneration takes the same percent: the record's, not 132's flat 8.
             TestAssert.Near(1.0 + 0.01 * (3 + rank), match.Hero.HealthRegen / before, 0.002, $"rank {rank}: regeneration");
+        }
+    }
+
+    /// <summary>The spell tooltips the 132 character scripts still computed with older ratios; Riot's replays (0x7D) and the patch notes give these.</summary>
+    [Check("scripting.authored150-spell-tooltips-show-the-ratios-of-150")]
+    public static void SpellRatios()
+    {
+        for (var rank = 1; rank <= 3; rank++)
+        {
+            using var jax = new Match("Jax");
+            Equip(jax, rank);
+            var hero = jax.Hero;
+            var bonus = hero.ScriptSpellTooltips[0][0];
+            TestAssert.True(bonus >= 45 && hero.AbilityPower >= 80, "a B. F. Sword and a Needlessly Large Rod");
+            var might = 15 + 10 * rank;
+            TestAssert.Near(0.5 * bonus, hero.ScriptSpellTooltips[2][1], 1e-6, $"Counter Strike rank {rank}");
+            TestAssert.Near(might + 0.2 * hero.AbilityPower, hero.ScriptSpellTooltips[3][0], 1e-6, $"Grandmaster's Might rank {rank}: magic resist");
+            TestAssert.Near(might + 0.3 * bonus, hero.ScriptSpellTooltips[3][1], 1e-6, $"Grandmaster's Might rank {rank}: armor");
+            // What the tooltip says is what the spell gives.
+            var (armor, resist) = (hero.Armor, hero.SpellBlock);
+            TestAssert.True(jax.Cast(3, hero), "Grandmaster's Might");
+            jax.Advance(0.6);
+            TestAssert.Near(hero.ScriptSpellTooltips[3][1], hero.Armor - armor, 0.01, $"rank {rank}: armor given");
+            TestAssert.Near(hero.ScriptSpellTooltips[3][0], hero.SpellBlock - resist, 0.01, $"rank {rank}: magic resist given");
+        }
+        using var malphite = new Match("Malphite");
+        Equip(malphite, 1);
+        TestAssert.Near(0.3 * malphite.Hero.Armor, malphite.Hero.ScriptSpellTooltips[2][0], 1e-6, "Ground Slam: armor");
+        TestAssert.Near(0.2 * malphite.Hero.AbilityPower, malphite.Hero.ScriptSpellTooltips[2][1], 1e-6, "Ground Slam: ability power");
+
+        static void Equip(Match match, int rank)
+        {
+            match.Hero.Inventory = [new InventorySlot(1038), new InventorySlot(1058), null, null, null, null];
+            match.Learn(rank);
+            match.Refill();
+            match.Advance(1.2);
         }
     }
 }
