@@ -141,11 +141,11 @@ public static class HeadlessMatchChecks
         var root = TempRoot();
         try
         {
-            // Five game minutes: the first wave fights have happened, and the seeds' first different roll is behind us
-            // (at three minutes seeds 1 and 2 still play the same match; batch 20 bounded the hero route planning,
-            // which moved the first different roll from before four minutes to after it).
-            var one = HeadlessMatch.Run(new HeadlessMatchOptions(1, Path.Combine(root, "one"), 5.0));
-            var two = HeadlessMatch.Run(new HeadlessMatchOptions(2, Path.Combine(root, "two"), 5.0));
+            // Seven game minutes: the first wave fights have happened, and the seeds' first different roll is behind us.
+            // Seeds 1 and 2 play the same match until that roll, and a change of the bots or minions moves it: it showed at 168 s in 0.1.36
+            // and at 302 s in 0.1.37, just past the five minutes played before.
+            var one = HeadlessMatch.Run(new HeadlessMatchOptions(1, Path.Combine(root, "one"), 7.0));
+            var two = HeadlessMatch.Run(new HeadlessMatchOptions(2, Path.Combine(root, "two"), 7.0));
             TestAssert.True(one.Teams["Order"] != two.Teams["Order"] || one.Teams["Chaos"] != two.Teams["Chaos"] ||
                 one.PacketsChecked != two.PacketsChecked,
                 "two seeds play two different matches (team activity or packet count differs)");
