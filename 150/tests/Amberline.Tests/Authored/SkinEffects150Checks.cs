@@ -1,5 +1,7 @@
+using Amberline.Core;
 using Amberline.Data;
 using Amberline.Scripting.BuildingBlocks;
+using static Amberline.Tests.BbM3;
 
 namespace Amberline.Tests;
 
@@ -63,6 +65,31 @@ public static class SkinEffects150Checks
         // The Gate marker's other team gets the skin's red marker.
         TestAssert.True(Blocks("Gate").Any(block => block.Function == "BBSpellEffectCreate" &&
             string.Equals(block.Text("EffectNameForOtherTeam"), "GateMarker_red_Underworld.troy", StringComparison.OrdinalIgnoreCase)), "red Underworld marker");
+    }
+
+    // swain_metamorph.troy draws a texture the client does not have for Grand Admiral Swain only (150/scripts/Patches/SwainMetamorphism.lua).
+    [Check("authored150.grand-admiral-swain-changes-form-without-the-broken-effect")]
+    public static void GrandAdmiralSwainChangesFormWithoutTheBrokenEffect()
+    {
+        foreach (var skin in new[] { 0, 3 })
+        {
+            using var match = new Match("Swain", foeChampion: "Orianna");
+            match.Hero.SkinId = skin;
+            match.Learn(1);
+            match.Hero.Position = new Position2(7000, 7000);
+            match.Foe.Position = new Position2(12000, 12000);
+            match.Refill();
+            match.Advance(0.5);
+            TestAssert.True(match.Cast(3, match.Hero), "Ravenous Flock is accepted");
+            match.Advance(1.0);
+            TestAssert.True(match.Cast(3, match.Hero), "the toggle-off press is accepted");
+            match.Advance(1.0);
+            int Sent(string name) => match.Log.EffectCalls.Count(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase));
+            TestAssert.Equal(skin == 3 ? 0 : 2, Sent("swain_metamorph.troy"), $"skin {skin}: swain_metamorph, once each way");
+            TestAssert.Equal(1, Sent("swain_metamorph_02.troy"), $"skin {skin}: swain_metamorph_02");
+            TestAssert.Equal(skin == 3 ? 1 : 0, Sent("swain_grand_metamorphism_demonform.troy"), $"skin {skin}: the skin's own effect on");
+            TestAssert.Equal(skin == 3 ? 1 : 0, Sent("swain_grand_metamorh_human.troy"), $"skin {skin}: the skin's own effect off");
+        }
     }
 
     [Check("authored150.every-spell-patch-applies")]
