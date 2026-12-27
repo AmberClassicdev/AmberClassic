@@ -116,7 +116,8 @@ internal sealed class BbSpellHost : IBbHost
     /// (DeathfireGrasp, HextechGunblade, Shurelyas) write their child into the owner's champion extra slot 7 with <c>BBSetSpell</c>, which is
     /// a champion's <c>ExtraSpell8</c> (Graves' GravesClusterShotSoundMissile, cast by every Buckshot): the champion then cast the item's
     /// child, failed and lost the rest of its hook. Null for a champion's host; an item host (<c>BbItemModule</c>) keeps the slot's earlier
-    /// name here and puts it back once the child has left (<see cref="RestoreItemSlots"/>).
+    /// name here and puts it back when the hook that renamed the slot ends (<see cref="Pop"/>), once every child it casts has left: Shurelya's
+    /// Reverie casts ShurelyasSpell at each ally around, and a slot put back after the first one failed the second and lost the rest of the hook.
     /// </summary>
     internal Dictionary<(Entity Unit, int Slot), string>? ItemSlotRestores { get; set; }
 
@@ -127,8 +128,19 @@ internal sealed class BbSpellHost : IBbHost
     /// </summary>
     internal string? OwnerChampion { get; set; }
 
+    // How many hooks were running when the first slot of ItemSlotRestores was renamed.
+    private int _itemSlotDepth;
+
+    /// <summary>Notes the name of an extra slot the running hook renames until it ends (<see cref="ItemSlotRestores"/>).</summary>
+    internal void KeepItemSlot(Entity unit, int slot)
+    {
+        if (ItemSlotRestores is not { } restores) return;
+        if (restores.Count == 0) _itemSlotDepth = _frames.Count;
+        restores.TryAdd((unit, slot), unit.ActiveSpellNames[slot]);
+    }
+
     /// <summary>Puts back every extra slot an item script renamed (<see cref="ItemSlotRestores"/>), with the slot's packet.</summary>
-    internal void RestoreItemSlots()
+    private void RestoreItemSlots()
     {
         if (ItemSlotRestores is not { Count: > 0 } restores) return;
         foreach (var ((unit, slot), previous) in restores)
@@ -139,6 +151,7 @@ internal sealed class BbSpellHost : IBbHost
             if (shown is { Length: > 0 } && Spells.Effects.IsReferenceReady(unit)) Spells.Effects.SendSpellData(unit, shown, slot);
         }
         restores.Clear();
+        _itemSlotDepth = 0;
     }
     /// <summary>The channelled spells this host's scripts run (<c>ChannelDuration</c> and the <c>Channeling*</c> hooks); the module ticks them.</summary>
     internal BbScriptChannels Channels { get; }
@@ -197,7 +210,12 @@ internal sealed class BbSpellHost : IBbHost
             .Concat(Buffs.Instances.SelectMany(instance => instance.Stacks.Select(stack => stack.Vars).Append(instance.InstanceVars)));
 
     public void Push(BbHookFrame frame) => _frames.Push(frame);
-    public void Pop() => _frames.Pop();
+
+    public void Pop()
+    {
+        _frames.Pop();
+        if (_frames.Count < _itemSlotDepth) RestoreItemSlots();
+    }
 
     /// <summary>A <c>BBExecutePeriodically</c> body is running on the hook that is running (see <see cref="BbHookFrame.PeriodicDepth"/>).</summary>
     public void EnterPeriodic()
