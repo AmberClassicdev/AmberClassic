@@ -142,8 +142,6 @@ public sealed partial class SpellSystem
     public MovementSystem Movement => _movement;
     public ISpellCombatService Combat => _combat;
     public ISpellEffectSink Effects => _effects;
-    /// <summary>NOT RETAIL, personal project (tower defense mode): a champion's cast of its own slot, as it begins.</summary>
-    public Action<Entity, int>? ChampionCast { get; set; }
     public ISpellBuffService Buffs => _buffs;
     /// <summary>Uses the owning match's team sight; standalone services retain their visibility flag.</summary>
     public bool CanSeeTarget(Entity viewer, Entity target) =>
@@ -1150,7 +1148,6 @@ public sealed partial class SpellSystem
             hero.HeldManaCosts = _heroStats.Snapshot(hero).ManaCosts;
         }
         if (invokeChampionHook) _championHooks.OnSpellCast(hero, slot, now);
-        ChampionCast?.Invoke(hero, slot);
         return new ChampionCastContext(data, rank, manaCost, cooldown, atCastFrame);
     }
 

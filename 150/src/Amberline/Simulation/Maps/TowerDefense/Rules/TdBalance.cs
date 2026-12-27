@@ -88,12 +88,18 @@ public static class TdBalance
         return 0.45 + 0.35 * progress;
     }
 
+    /// <summary>
+    /// On every wave since the players' units only build: their champions dealt about a quarter of the damage. Simulated on the spirals in
+    /// normal, one and two players win as often with it as they did with a champion.
+    /// </summary>
+    public const double WithoutChampion = 0.86;
+
     /// <summary>The whole health of a wave of ordinary enemies, for one field of <paramref name="players"/>; see <see cref="TdEnemyKind.HealthFactor"/>.</summary>
     public static double WaveHealth(int wave, TdDifficulty difficulty, int players)
     {
         double endless = Math.Pow(EndlessGrowth, Math.Max(0, wave - difficulty.Waves));
         return DamagePerGold(wave) * GoldBefore(wave) * Pressure(wave, difficulty) * difficulty.HealthFactor * endless
-            * HealthOfPlayers[players - 1];
+            * HealthOfPlayers[players - 1] * WithoutChampion;
     }
 
     public static double CountFactor(int players) => 1 + CountPerExtraPlayer * (players - 1);

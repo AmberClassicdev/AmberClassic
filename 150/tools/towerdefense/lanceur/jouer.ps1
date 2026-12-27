@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 $ici = $PSScriptRoot
 $client = Join-Path $ici 'client'
 $serveur = Join-Path $ici 'serveur'
-$jeuExe = Join-Path $client 'Tower Defense.exe'
+$jeuExe = Join-Path $client 'League of Legends.exe'
 $empreinte = '0F830C6438F24270FDFAEA9702D20E6692FC7AFEE94BA048AD264A2C2E3BA1F0'
 $port = 5487
 
@@ -24,15 +24,6 @@ function Choisir([string]$titre, [object[]]$choix, [int]$defaut) {
 function EstLeClient([string]$dossier) {
     $exe = Join-Path $dossier 'League of Legends.exe'
     (Test-Path -LiteralPath $exe) -and (Test-Path -LiteralPath (Join-Path $dossier 'DATA')) -and ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -eq $empreinte)
-}
-
-# Le client refuse la boutique à plus de 1250 d'un marchand : le jeu se lance avec une copie de l'exécutable où quatre octets changent
-# (champions/shop_range.py). L'original reste à côté, car le serveur le lit et vérifie son empreinte.
-function PreparerLExecutable {
-    $octets = [System.IO.File]::ReadAllBytes((Join-Path $client 'League of Legends.exe'))
-    if ([System.BitConverter]::ToString($octets, 0x7BA024, 4) -ne '20-BC-BE-49') { throw 'La copie du client ne correspond pas. Supprime le dossier « client » et relance.' }
-    [byte[]](0xA5, 0xD4, 0x68, 0x53) | ForEach-Object { $k = 0x7BA024 } { $octets[$k++] = $_ }
-    [System.IO.File]::WriteAllBytes($jeuExe, $octets)
 }
 
 function ALesProjets([string]$dossier) {
@@ -93,7 +84,6 @@ if (Test-Path -LiteralPath $carteVers) { Remove-Item -LiteralPath $carteVers -Re
 Copier $carteDe $carteVers
 Copier (Join-Path $ici 'ajouts\DATA') (Join-Path $client 'DATA')
 Copy-Item -LiteralPath (Join-Path $ici 'HudChat.gfx') -Destination (Join-Path $client 'DATA\Menu\HudChat.gfx') -Force
-if (-not (Test-Path -LiteralPath $jeuExe)) { PreparerLExecutable }
 if ($PreparerSeulement) { Write-Host 'Prêt.'; return }
 
 function LancerLeJeu([string]$hote, [int]$joueur) {

@@ -89,8 +89,8 @@ internal sealed class TowerDefenseMode : ITowerDefenseGame
     }
 
     /// <summary>
-    /// A champion with nothing to do shoots what comes in its range and stays where its player left it: the engine's idle champion would run
-    /// after the enemies down their path. The hold lasts until the player's next order.
+    /// A unit with nothing to do stays where its player left it: the engine's idle champion would run after the enemies down their path.
+    /// The hold lasts until the player's next order.
     /// </summary>
     private static void Stand(Entity champion)
     {
@@ -105,9 +105,11 @@ internal sealed class TowerDefenseMode : ITowerDefenseGame
             .Select((hero, index) => new TowerDefensePlayer(index, index % Map.Lanes.Count, hero)).ToList();
         // The whole map stays in sight: a tower defense hides nothing.
         Engine.World.AddTimedVisionBubble(Team.Order, new Position2(6477, 6424), 20000, 25000, revealStealth: true);
+        Engine.Combat.ExperienceHeld = true;
+        Engine.Input += (_, packet) => Hero.PlayerUnit.IsSummonerCast(packet);
         foreach (var player in _players)
         {
-            Hero.PlayerUnit.EmptySlots(Engine, player.Champion);
+            Hero.PlayerUnit.Settle(Engine, player.Champion);
             Place(player);
         }
         for (var lane = 0; lane < Map.Lanes.Count; lane++) ShowNexus(lane, 1);

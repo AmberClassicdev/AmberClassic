@@ -302,7 +302,7 @@ public sealed class MatchRuntime : IDisposable
         _nextShopEnabled += ShopEnabledPeriod * (Math.Floor((Combat.CurrentTime - _nextShopEnabled) / ShopEnabledPeriod) + 1);
         foreach (var participant in Session.Participants)
             if (participant.Hero is { } hero)
-                Delivery.Enqueue(ItemsPackets.SetShopEnabled(hero.NetId, enabled: true));
+                Delivery.Enqueue(ItemsPackets.SetShopEnabled(hero.NetId, enabled: !Amberline.Simulation.Maps.TowerDefense.TowerDefenseMode.Enabled));
     }
 
     private const double ShopEnabledPeriod = 60.0;

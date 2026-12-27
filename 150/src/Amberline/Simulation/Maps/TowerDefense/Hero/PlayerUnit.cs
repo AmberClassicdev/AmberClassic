@@ -1,11 +1,12 @@
 using Amberline.Core;
+using Amberline.Core.Buffs;
 using Amberline.Network.Protocol;
 using Amberline.Scripting.BuildingBlocks.Runtime;
 
 namespace Amberline.Simulation.Maps.TowerDefense.Hero;
 
 /// <summary>
-/// The plain unit every player moves, the same for all: no spells, no summoner spells, no levels. The client only seats a champion, so each seat loads
+/// The plain unit every player moves, the same for all: it only builds. No attack, no spells, no levels, no shop. The client only seats a champion, so each seat loads
 /// <see cref="Seat"/> and wears the unit from the first step on; 150/tools/towerdefense/unite.py gives that seat the unit's portrait and name.
 /// </summary>
 public static class PlayerUnit
@@ -15,6 +16,9 @@ public static class PlayerUnit
 
     /// <summary>The champion under it. Neither a tower nor an enemy shows it, and its passive does nothing without its spells.</summary>
     public const string Seat = "Lux";
+
+    /// <summary>What the unit is drawn larger by: 0.3 is 30 % more than the game's own minion.</summary>
+    public const double Growth = 0.3;
 
     /// <summary>The empty button of the towers' menu (pack.py), for the two summoner slots.</summary>
     private const string NoSpell = "TDTowerNone";
@@ -28,9 +32,11 @@ public static class PlayerUnit
         engine.Units.RunLevelBlock("BBPushCharacterData", new BbTable { ["TargetVar"] = "Seat", ["SkinName"] = Skin, ["OverrideSpells"] = true },
             new BbTable { ["Seat"] = seat }, seat);
 
-    /// <summary>Takes back the point of the first level and the summoner spells, once the client is in the game.</summary>
-    internal static void EmptySlots(TowerDefenseEngine engine, Entity seat)
+    /// <summary>Once the client is in the game: the unit's size, and what a champion has that it does not.</summary>
+    internal static void Settle(TowerDefenseEngine engine, Entity seat)
     {
+        engine.Spells.Buffs.Add(seat, "PlayerUnit", BuffType.Internal, 100000.0, seat.NetId, new BuffPayload { ScaleSkinCoef = Growth });
+        engine.Units.Buffs?.SetSpawnStatuses(seat, [BbSetStatus.SetCanAttack]);
         seat.SkillPoints = 0;
         // The client loads with two summoner spells: their slots are emptied here, and by the session for a client that comes back.
         seat.SummonerSpells = [NoSpell, NoSpell];

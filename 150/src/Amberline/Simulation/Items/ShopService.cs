@@ -99,11 +99,6 @@ public sealed class ShopService
         _syncItemScripts = syncItemScripts;
     }
 
-    /// <summary>NOT RETAIL, personal project (tower defense mode): a champion shops wherever it stands.</summary>
-    public bool OpenEverywhere { get; set; }
-    /// <summary>NOT RETAIL, personal project (tower defense mode): a purchase, with the gold it cost.</summary>
-    public Action<Entity, double>? Bought { get; set; }
-
     public bool IsOpen(Entity hero)
     {
         ArgumentNullException.ThrowIfNull(hero);
@@ -120,9 +115,10 @@ public sealed class ShopService
         return dx * dx + dz * dz <= ShopRange * ShopRange;
     }
 
+    // NOT RETAIL, personal project: the tower defense mode has no shop.
     // The stock check returns true for a dead player before checking shop range.
     public bool CanShop(Entity hero) => hero.UnitType == UnitType.Hero &&
-        _world.Get(hero.NetId) is not null && (OpenEverywhere || !hero.Alive || (InShopRange(hero) && !AramRules.HasLeft(hero)));
+        _world.Get(hero.NetId) is not null && !Maps.TowerDefense.TowerDefenseMode.Enabled && (!hero.Alive || (InShopRange(hero) && !AramRules.HasLeft(hero)));
 
     public void UpdateAccess(Entity hero)
     {
@@ -154,22 +150,18 @@ public sealed class ShopService
                 hero.Gold, (int)request.ItemId, _mapRules);
             if (!purchase.Ok) return Reject(purchase.Reason);
             if (!_consumeElixir(hero, purchase.ItemId)) return Reject("elixir_unavailable");
-            var paid = hero.Gold - purchase.Gold;
-            hero.MatchStatistics.RecordPurchase(paid, true);
+            hero.MatchStatistics.RecordPurchase(hero.Gold - purchase.Gold, true);
             hero.Gold = purchase.Gold;
             _temporaryItems[hero.NetId] = _temporaryItems.GetValueOrDefault(hero.NetId) + 1;
             _transport.SendConsumedPurchase(hero, purchase.ItemId);
             _heroStats.Refresh(hero);
             _heroStats.Push(hero);
-            Bought?.Invoke(hero, paid);
             return ShopOperationResult.Success;
         }
         if (!result.Ok) return Reject(result.Reason);
-        var spent = hero.Gold - result.Gold;
-        hero.MatchStatistics.RecordPurchase(spent, _catalog.Get(result.ItemId)!.Consumed);
-        var placed = Place(hero, result);
-        Bought?.Invoke(hero, spent);
-        return placed;
+        hero.MatchStatistics.RecordPurchase(hero.Gold - result.Gold,
+            _catalog.Get(result.ItemId)!.Consumed);
+        return Place(hero, result);
     }
 
     /// <summary>

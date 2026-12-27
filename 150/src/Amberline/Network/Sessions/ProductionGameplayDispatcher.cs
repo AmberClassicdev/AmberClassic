@@ -420,6 +420,8 @@ internal sealed partial class ProductionGameplayDispatcher
                 context.Hero.HeroPursuit = null;
                 context.Hero.HeroAutoAcquire = true;
                 context.Hero.HeroHold = false;
+                // NOT RETAIL, personal project: the tower defense's unit only builds, an attack order is a walk to the same place.
+                if (Amberline.Simulation.Maps.TowerDefense.TowerDefenseMode.Enabled && order is (3 or 7)) order = 2;
                 if (order == 7)
                 {
                     _heroOrders.StartAttackMove(context.Hero, destination);
