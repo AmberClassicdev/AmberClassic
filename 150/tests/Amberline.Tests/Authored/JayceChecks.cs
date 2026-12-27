@@ -1,6 +1,7 @@
 using Amberline.Core;
 using Amberline.Data;
 using Amberline.Simulation;
+using Amberline.Simulation.Combat;
 using static Amberline.Tests.BbM3;
 
 namespace Amberline.Tests;
@@ -99,6 +100,51 @@ public static class JayceChecks
         TestAssert.True(hits[0].Raw > 0 && hits[0].Dealt > 0, $"and deals damage ({hits[0].Dealt})");
         TestAssert.True(Buff(match.Foe, "JaycePassiveDebuff") is not null, $"the charged shot shreds ({Names(match.Foe)})");
         TestAssert.True(Buff(match.Hero, "JaycePassiveRangedAttack") is null, "the charge is spent");
+    }
+
+    [Check("authored150.jayce-every-cannon-attack-lands-when-its-shot-arrives")]
+    public static void CannonAttacksFly()
+    {
+        // A player's report of 27 December 2026: the damage came as the shot left. Only the charged shot after the transform flew; once an attack
+        // override ended (that charge, then Hyper Charge) the next shots took the hammer's record, which flies nothing.
+        var plain = GameData.Default.Spell("JayceRangedAttack").MissileSpeed;
+        TestAssert.True(plain > 0.0, "the cannon's attack has a missile speed");
+        using var match = Arena();
+        match.Foe.MaxHealth = match.Foe.Health = 50000.0;
+        void Shot(string who, double speed, double at)
+        {
+            match.Foe.Position = new Position2(match.Hero.Position.X + at, match.Hero.Position.Z);
+            match.Hero.AttackCooldown = 0.0;
+            var before = HitsOn(match, "Foe").Count(hit => hit.Kind == "Basic");
+            TestAssert.True(match.Runtime.Combat.QueueBasicAttack(match.Hero, match.Foe, new AttackRolls(1.0, 1.0, 1.0)), who + " starts");
+            var queued = match.Runtime.Combat.PendingHits.Single(hit => hit.SourceNetId == match.Hero.NetId);
+            TestAssert.Equal(speed, queued.MissileSpeed, who + ": missile speed");
+            var due = queued.WindupRemaining + (speed > 0.0 ? at / speed : 0.0);
+            var waited = 0.0;
+            for (; waited < 2.0 && HitsOn(match, "Foe").Count(hit => hit.Kind == "Basic") == before; waited += Step) match.Advance(Step);
+            TestAssert.Near(due, waited, 2.5 * Step, $"{who}: the hit waits for the shot, {at} away");
+            match.Advance(0.2);
+        }
+        ToCannon(match);
+        Shot("the charged shot", GameData.Default.Spell("JaycePassiveRangedAttack").MissileSpeed, 500.0);
+        Shot("a plain shot after the charge", plain, 500.0);
+        Shot("a plain shot from close", plain, 200.0);
+        TestAssert.True(match.Cast(1), "Hyper Charge casts");
+        match.Advance(0.2);
+        for (var shot = 1; shot <= 3; shot++)
+            Shot($"Hyper Charge's shot {shot}", GameData.Default.Spell("JayceHyperChargeRangedAttack").MissileSpeed, 500.0);
+        Shot("a plain shot after Hyper Charge", plain, 500.0);
+        match.Advance(6.0);
+        match.Refill();
+        TestAssert.True(match.Cast(3), "Transform back");
+        match.Advance(0.5);
+        Shot("the charged hammer attack", 0.0, 120.0);
+        Shot("a hammer attack", 0.0, 120.0);
+        match.Advance(6.0);
+        match.Refill();
+        ToCannon(match);
+        Shot("the charged shot of the next transform", GameData.Default.Spell("JaycePassiveRangedAttack").MissileSpeed, 500.0);
+        Shot("and the plain shot after it", plain, 500.0);
     }
 
     [Check("authored150.jayce-to-the-skies-leaps-to-the-target-and-damages-and-slows-around-it")]

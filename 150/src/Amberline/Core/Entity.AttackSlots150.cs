@@ -5,8 +5,10 @@ namespace Amberline.Core;
 /// numbering (0 base, 1-3 ExtraAttack1-3, 4 CritAttack, 7-9 ExtraCritAttack1-3; Patch150Wire writes 7-9 as the 150 bytes 0x45-0x47).
 /// Jayce's cannon plays ExtraAttack2/3 and ExtraCritAttack1 of his character data. The 1.0.0.150 client ignores SetAutocastSpellSlot -1, so
 /// an auto-attack override cannot be taken back on its wire; the 0x0D slot byte needs no undo.
+/// <c>MissileSpell</c>: the attack spell whose missile those swings fly (null: the character's own base attack). It is kept with the slots so
+/// that the end of an attack override goes back to it: Jayce's cannon flies JayceRangedAttack, his character's base attack is the hammer's.
 /// </summary>
-public sealed record AttackSlotChoice150(int[] Normal, int Critical);
+public sealed record AttackSlotChoice150(int[] Normal, int Critical, string? MissileSpell = null);
 
 public sealed partial class Entity
 {
