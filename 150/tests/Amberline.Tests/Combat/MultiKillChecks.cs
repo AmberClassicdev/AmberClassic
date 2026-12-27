@@ -64,6 +64,56 @@ public static partial class ChampionLiveRegressionChecks
         }
     }
 
+    /// <summary>
+    /// The HUD's assists only moved when the scoreboard was opened: the client counts them from OnDeathAssist, which the server never sent.
+    /// Riot's 1.0.0.150 replays: one event per assistant, before OnChampionDie, 38 bytes, to every player.
+    /// </summary>
+    [Check("network.death-assist-event-counts-hud-assists")]
+    public static void EachAssistSendsOnDeathAssistToEveryPlayer()
+    {
+        foreach (var team in new[] { Team.Order, Team.Chaos })
+        {
+            using var match = new Match("Annie", team, ally: true);
+            var runtime = match.Runtime; var hero = match.Hero(0); var enemy = match.Hero(1); var ally = match.Hero(2);
+            match.Clear();
+            var before = enemy.Health;
+            runtime.Combat.ApplyHit(ally.NetId, enemy.NetId, 10.0, DamageType.True);
+            var dealt = (float)(before - enemy.Health);
+            TestAssert.True(runtime.Combat.Kill(enemy, hero.NetId));
+            runtime.Combat.ScheduleRespawn(enemy);
+            runtime.Delivery.Flush();
+            foreach (var capture in match.Captures)
+            {
+                var index = capture.Packets.FindIndex(p => Opcode(p) == 0xAC && p.Plaintext.Span[5] == CombatPackets.DeathAssistEvent);
+                TestAssert.Equal(1, capture.Packets.Count(p => Opcode(p) == 0xAC && p.Plaintext.Span[5] == CombatPackets.DeathAssistEvent),
+                    "one OnDeathAssist per assistant, for each player");
+                var die = capture.Packets.FindIndex(IsChampionDie);
+                TestAssert.True(index < die, "the assists come before OnChampionDie");
+                var bytes = capture.Packets[index].Plaintext.ToArray();
+                uint Id(int at) => BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(at));
+                float Number(int at) => BinaryPrimitives.ReadSingleLittleEndian(bytes.AsSpan(at));
+                TestAssert.Equal(38, bytes.Length, "Riot's length");
+                TestAssert.Equal(ally.NetId, Id(1), "the assistant's own event");
+                TestAssert.Equal(enemy.NetId, Id(6), "the victim");
+                TestAssert.Equal(0f, Number(14), "physical");
+                TestAssert.Equal(0f, Number(18), "magical");
+                TestAssert.True(Math.Abs(dealt - Number(22)) < 0.01f, "true damage");
+                TestAssert.Equal(1f, Number(26), "one over the number of assistants");
+                TestAssert.Equal(BinaryPrimitives.ReadSingleLittleEndian(capture.Packets[die].Plaintext.Span[10..]), Number(30), "the kill's gold");
+                TestAssert.Equal(hero.NetId, Id(34), "the killer");
+                var wire = Patch150Wire.ToClient(3, bytes)!;
+                TestAssert.True(wire.Length == 38 && wire[0] == 0xA0 && wire[5] == 0x3E, "the 150 client's OnEvent and OnDeathAssist");
+            }
+            TestAssert.True(runtime.Combat.RespawnImmediately(enemy));
+            match.Clear();
+            TestAssert.True(runtime.Combat.Kill(enemy, hero.NetId));
+            runtime.Delivery.Flush();
+            foreach (var capture in match.Captures)
+                TestAssert.Equal(0, capture.Packets.Count(p => Opcode(p) == 0xAC && p.Plaintext.Span[5] == CombatPackets.DeathAssistEvent),
+                    "a kill without assistants sends none");
+        }
+    }
+
     [Check("protocol.multikill-events")]
     public static void MultiKillPacketsMatchTheStockEntityEventLayout()
     {

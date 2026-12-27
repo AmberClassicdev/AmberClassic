@@ -147,8 +147,9 @@ public static class BbZileanChecks
 
     /// <summary>
     /// Batch 690 (community report: "zilean bomb not visible when lost vision of target"): the bomb's particle names Zilean's team as its own
-    /// fog-of-war team (<c>TimeBomb</c> OnBuffActivate, <c>FOWTeamOverrideVar</c> TeamOfOwner), so it reaches Zilean's team even when the carrier
-    /// is out of that team's sight as it lands; the client shows it once the carrier is seen. The foe steps out of sight during the windup.
+    /// fog-of-war team (<c>TimeBomb</c> OnBuffActivate, <c>FOWTeamOverrideVar</c> TeamOfOwner), so Zilean's team keeps it when the carrier
+    /// leaves that team's sight; the client shows it once the carrier is seen again. 1.0.0.150: the foe steps out of sight once the bomb has landed,
+    /// because a target out of sight at the cast frame is lost, as on Riot's servers (spells-150-target-out-of-sight-or-untargetable-is-lost-at-the-cast-frame).
     /// </summary>
     private sealed class NullTransport : IReplicationTransport { public void Send(PlaintextPacket packet) { } }
 
@@ -167,8 +168,9 @@ public static class BbZileanChecks
         var heroView = match.Runtime.Session.Participants[0].View;
         var foeView = match.Runtime.Session.Participants[2].View;
         TestAssert.True(match.Cast(0, match.Foe), "Q casts");
+        match.Advance(match.CastFrameOf(0) + Step);
         match.Foe.Position = new Position2(11500, 3000);
-        match.Advance(0.5);
+        match.Advance(0.2);
         TestAssert.True(Of(match.Foe, "TimeBomb") is not null, "the bomb lands on the foe");
         TestAssert.True(heroView.Known.Contains(match.Foe.NetId) && !heroView.Visible.Contains(match.Foe.NetId), "Zilean's team holds the foe but cannot see it");
         var bomb = match.Log.EffectCalls.Single(call => string.Equals(call.Name, "TimeBomb_green.troy", StringComparison.OrdinalIgnoreCase));

@@ -44,6 +44,45 @@ public static partial class ChampionLiveRegressionChecks
         }
     }
 
+    /// <summary>
+    /// A player's report (24 December 2026): Teleport did not work on the second, inhibitor and nexus turrets of Summoner's Rift. A turret
+    /// behind a standing one is protected from the enemy only, so an ally may teleport to it: Riot's 1.0.0.151 replays teleport to
+    /// Turret_T2_C_04_A, Turret_T2_C_03_A and Turret_T2_L_01_A while the turret in front of each still stands.
+    /// </summary>
+    [Check("spells-live-teleport-reaches-protected-turrets")]
+    public static void TeleportReachesProtectedTurrets()
+    {
+        foreach (var team in new[] { Team.Order, Team.Chaos })
+        {
+            using var match = new Match("Annie", team);
+            var runtime = match.Runtime;
+            var hero = match.Hero(0);
+            var foe = match.Hero(1);
+            hero.SummonerSpells[0] = foe.SummonerSpells[0] = "SummonerTeleport";
+            runtime.Combat.EngageProtection();
+            var turrets = runtime.World.Entities.Values.Where(unit => unit.UnitType == UnitType.Turret && unit.Team == team &&
+                MapDefinitions.TurretTiers.TryGetValue(unit.Name, out var tier) && tier != TurretTier.Fountain).ToArray();
+            TestAssert.Equal(11, turrets.Length, "the lane and nexus turrets of one team");
+            TestAssert.Equal(8, turrets.Count(turret => turret.Protected), "every turret but the three outer ones is protected");
+            var start = hero.Position;
+            foreach (var turret in turrets)
+            {
+                TestAssert.False(match.TryCast(1, 0, turret, summoner: true), $"{turret.Name}: an enemy is refused");
+                TestAssert.Equal(0.0, foe.SummonerCooldowns[0], $"{turret.Name}: the refused cast spends no cooldown");
+
+                hero.Position = start;
+                hero.SummonerCooldowns[0] = 0.0;
+                TestAssert.True(match.TryCast(0, 0, turret, summoner: true), $"{turret.Name}: an ally teleports");
+                TestAssert.True(turret.Buffs.Any(buff => buff.Name == "Teleport_Turret"), $"{turret.Name}: the turret shows the channel");
+                for (var step = 0; step < 135; step++) runtime.Tick(1.0 / 30.0); // the 4 s channel at the server's own step
+                TestAssert.Equal("SummonerTeleport", hero.SummonerSpells[0], $"{turret.Name}: the channel completed");
+                TestAssert.True(hero.SummonerCooldowns[0] > 290.0, $"{turret.Name}: the completed cooldown, not the interrupted one");
+                var distance = Math.Sqrt(Math.Pow(hero.Position.X - turret.Position.X, 2) + Math.Pow(hero.Position.Z - turret.Position.Z, 2));
+                TestAssert.True(distance < 500.0, $"{turret.Name}: the hero lands beside it ({distance:0} units)");
+            }
+        }
+    }
+
     [Check("spells-live-teleport-ward-mixed-channel-duration")]
     public static void ShorterMasteredChannelCannotEndEarlierWardReveal()
     {

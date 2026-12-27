@@ -1,7 +1,7 @@
 -- Zyra, Vine Lasher: the plant's buff, on the plant, cast by Zyra (see ZyraQFissure.lua and ZyraGraspingRoots.lua). NOT RETAIL: written for
--- Amberline. The plant lives 10 seconds, takes 1 damage from any hit, and shoots the closest visible enemy in reach, half as fast again
--- inside Stranglethorns (ZyraPlantEnrage). Its reach, 400: the farthest unit a lasher of Riot's replays struck stood 395 away.
--- Reconstruction (release notes and RiotZed 4.17, MIT): the 10 s life, one damage per hit.
+-- Amberline. The plant lives 10 seconds, takes a set amount from each hit (BuffOnPreDamage), and shoots the closest visible enemy
+-- in reach, half as fast again inside Stranglethorns (ZyraPlantEnrage). Its reach, 400: the farthest unit a lasher of Riot's replays struck stood 395 away.
+-- Reconstruction (release notes and RiotZed 4.17, MIT): the 10 s life.
 -- Skin: where the 1.0.0.150 client has a "_hellvine" effect of the same name, Wildfire Zyra (skin 1 of the character file) gets it.
 BuffName = nil
 -- Birth effects as Riot's server sends them (replays 1.0.0.150 to 152): the burst on the ground, bound to no unit (192 of 192), and the voice on
@@ -32,10 +32,37 @@ OnBuffActivateBuildingBlocks = {
     { Function = BBSetVarInTable, Params = { DestVar = "FirstSlot", DestVarTable = "InstanceVars", SrcValue = 2 } },
   } },
 }
+-- What a hit takes from the plant's 6 health, as Riot's server took it (5 games of 1.0.0.150-152 with a Zyra, 287 plants; the 1.0.0.150 one,
+-- f71e8496, shows each of these but the monster's): a tower's shot is not cut down and kills it (35 plants of 35 dead within 1.1 s of the only
+-- shot, 15 of them at 6 health with no other attacker), a champion's basic attack takes 2, a minion's or a monster's 1, a spell on one target 4,
+-- a spell that hits an area 1.5 (each tick of it too), an on-hit effect or a tick of Sunfire Cape 0.5. It is a limit: a smaller hit is dealt as
+-- it is. The wiki of the time says the same: "three basic attacks or a single target spell and one basic attack". No replay shows a
+-- DAMAGESOURCE_SPELLPERSIST or DAMAGESOURCE_RAW hit: they keep the 1 of before (Reconstruction). 9000 and more is the plant's own end.
 BuffOnPreDamageBuildingBlocks = {
-  { Function = BBIf, Params = { Src1Var = "DamageAmount", Value2 = 1, CompareOp = CO_GREATER_THAN }, SubBlocks = {
+  { Function = BBIf, Params = { Src1Var = "Attacker", CompareOp = CO_IS_NOT_TURRET }, SubBlocks = {
     { Function = BBIf, Params = { Src1Var = "DamageAmount", Value2 = 9000, CompareOp = CO_LESS_THAN }, SubBlocks = {
-      { Function = BBSetVarInTable, Params = { DestVar = "DamageAmount", SrcValue = 1 } },
+      { Function = BBSetVarInTable, Params = { DestVar = "Most", SrcValue = 0.5 } },
+      { Function = BBIf, Params = { Value1 = DAMAGESOURCE_ATTACK, CompareOp = CO_DAMAGE_SOURCETYPE_IS }, SubBlocks = {
+        { Function = BBSetVarInTable, Params = { DestVar = "Most", SrcValue = 1 } },
+        { Function = BBIf, Params = { Src1Var = "Attacker", CompareOp = CO_IS_TYPE_HERO }, SubBlocks = {
+          { Function = BBSetVarInTable, Params = { DestVar = "Most", SrcValue = 2 } },
+        } },
+      } },
+      { Function = BBElseIf, Params = { Value1 = DAMAGESOURCE_SPELL, CompareOp = CO_DAMAGE_SOURCETYPE_IS }, SubBlocks = {
+        { Function = BBSetVarInTable, Params = { DestVar = "Most", SrcValue = 4 } },
+      } },
+      { Function = BBElseIf, Params = { Value1 = DAMAGESOURCE_SPELLAOE, CompareOp = CO_DAMAGE_SOURCETYPE_IS }, SubBlocks = {
+        { Function = BBSetVarInTable, Params = { DestVar = "Most", SrcValue = 1.5 } },
+      } },
+      { Function = BBElseIf, Params = { Value1 = DAMAGESOURCE_SPELLPERSIST, CompareOp = CO_DAMAGE_SOURCETYPE_IS }, SubBlocks = {
+        { Function = BBSetVarInTable, Params = { DestVar = "Most", SrcValue = 1 } },
+      } },
+      { Function = BBElseIf, Params = { Value1 = DAMAGESOURCE_RAW, CompareOp = CO_DAMAGE_SOURCETYPE_IS }, SubBlocks = {
+        { Function = BBSetVarInTable, Params = { DestVar = "Most", SrcValue = 1 } },
+      } },
+      { Function = BBIf, Params = { Src1Var = "DamageAmount", Src2Var = "Most", CompareOp = CO_GREATER_THAN }, SubBlocks = {
+        { Function = BBSetVarInTable, Params = { DestVar = "DamageAmount", SrcVar = "Most" } },
+      } },
     } },
   } },
 }

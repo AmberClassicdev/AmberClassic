@@ -115,7 +115,10 @@ internal static class ProductionMatchComposition
         var collisionTrace = CollisionDiagnosticSink.FromEnvironment(world, sessionLog,
             new NavigationBounds(navigation.MinX, navigation.MaxX, navigation.MinZ, navigation.MaxZ));
         var minionTrace = MinionTraceSink.FromEnvironment(world, sessionLog);
-        var lifecycle = new LifecycleMonitor(world);
+        var lifecycle = new LifecycleMonitor(world)
+        {
+            DeathTimerRunsInZombieLife = MapProgressionRules.Load(data.Paths).StartDeathTimerForZombies,
+        };
         var sync = new ReplicationSyncCounter();
         // DIAGNOSTICS (batch 297): inside a check a match without a random source takes the check's seed.
         var rng = random ?? (SeededRandomSource.CheckSeed is int checkSeed
@@ -666,11 +669,12 @@ internal static class ProductionMatchComposition
         var sessionMovement = new MovementSessionAdapter(movement);
         var sessionCombat = new CombatSessionAdapter(combat, world);
         var sessionEffects = new EffectSessionAdapter();
+        var itemRules = MapItemRules.Load(data.Paths);
         var shopModel = new ShopService(world, catalog, stats,
             new ProtocolShopTransport(delivery),
             // 1.0.0.150 ARAM: Map3's own rules (it_UseExplicitItemInclusion 0, and its UnpurchasableItemList: wards, Oracle's, Guardian Angel,
             // Mejai's, Wriggle's, Madred's, the Prospector's items ...), the store the client of an ARAM game shows.
-            MapItemRules.Load(data.Paths), items.ApplyPurchasedElixir,
+            itemRules, items.ApplyPurchasedElixir,
             // A shop mutation rebinds the item copies before the shop publishes (the copies' tooltip rows leave with
             // them); the item poll keeps doing the same for an inventory that changed outside the shop.
             hero => spells.ItemScripts?.SyncInventory(hero));
@@ -846,6 +850,12 @@ internal static class ProductionMatchComposition
             HeroOrderVisible, spellBuffs, data, rng, fidelityTrace);
         heroOrders.NoteWaypointIntent = (hero, route, reason) =>
             collisionTrace.NoteWaypointIntent(hero.NetId, reason, world.Clock.SyncId(), route);
+        // Patch 150: the chase resumes right after the hit (CombatService.AfterSwing150), not at the next scan of the attack order.
+        combat.AfterSwing150 = unit =>
+        {
+            if (unit.PetState is not null) pets.ResumeAfterSwing(unit);
+            else if (unit is { UnitType: UnitType.Hero, OwnerNetId: 0, AttackTarget: not null }) heroOrders.Engine.Continue(unit);
+        };
         // DIAGNOSTICS: tool-only (Amberline.Tools match). Retail runs the bot scripts only on bot seats;
         // a headless match runs them on all ten connected seats (see BotController.Controls and
         // DuelSession.AfkTrackingDisabled).
@@ -1067,7 +1077,8 @@ internal static class ProductionMatchComposition
                 People = session.Participants.Where(seat => !seat.IsBot).ToList(),
                 CanShop = shopModel.CanShop,
                 ShopFor = hero => new Amberline.Simulation.Bots.Brains.CatalogShop(catalog, hero, data.Paths,
-                    GameMaps.ClientModeOf(mapId, GameMaps.ModeOf(mapId)), mapId),
+                    // The match's own mode: Map3's is the tutorial, which gave ARAM's bots the Summoner's Rift lists.
+                    GameMaps.ClientModeOf(mapId, gameMode ?? GameMaps.ModeOf(mapId)), mapId, itemRules),
                 // NOT RETAIL (Amber Classic): a bot's team chat call goes to its team's clients as the seat's own line (channel 5, team).
                 Say = (seat, line, all) =>
                 {

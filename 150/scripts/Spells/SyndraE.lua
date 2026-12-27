@@ -1,7 +1,7 @@
 -- Syndra, Scatter the Weak (E), as of 1.0.0.150. NOT RETAIL: written for Amberline (150/scripts/README.md).
 -- A wave in a cone in front of Syndra: each enemy it reaches takes Effect1 + Coefficient * AP magic damage and is knocked back
--- (SyndraEMissile.lua). Dark Spheres in the cone are knocked forward (SyndraEMarker.lua); enemies in their path take the damage if the
--- wave did not already hit them, and are stunned for Effect2 seconds.
+-- (SyndraEMissile.lua). Each Dark Sphere a line of the wave reaches is knocked forward (SyndraEMissile.lua, SyndraEMarker.lua); enemies in its
+-- path take the damage if the wave did not already hit them, and are stunned for Effect2 seconds.
 -- Rank 5 (Transcendent) is another spell, SyndraE5 (SyndraE5.lua), named into the slot by CharScriptSyndra.
 -- Riot's traffic (97 casts, replays 1.0.0.1501 to 154, all alike): at the cast frame one SyndraESound line along the aim, then seven rays at
 -- 0, 4.7, 9.3 and 14 degrees either side, each ray three lines of 650: SyndraEMissile (2500/s, Syndra_E_Missile), SyndraEMissile2
@@ -11,14 +11,16 @@
 -- neighbour back.
 -- The lines leave her body, not the ground: none of the 3284 missile packets of the replays has the launch position bit (0x08 of the cast
 -- info), so the client starts each at its record's bone (spine). With the bit set they started at her feet, at ground height.
--- Choice: what SyndraEMissile2 and 3 do is not known (they are sent and do nothing).
+-- SyndraEMissile2 and 3 are there for the spheres (their records affect friendly minions only): Riot's hit lists (0x25) name the sphere for
+-- all three lines, and a sphere that lands behind the first line is pushed by a slower one (landings up to 0.20 s after the cast).
 SelfExecuteBuildingBlocks = {
   { Function = BBGetTeamID, Params = { TargetVar = "Owner", DestVar = "TeamID" } },
   { Function = BBGetSlotSpellInfo, Params = { DestVar = "Level", SpellSlotValue = 2, SpellbookType = SPELLBOOK_CHAMPION, SlotType = SpellSlots,
       OwnerVar = "Owner", Function = GetSlotSpellLevel } },
   { Function = BBGetCastSpellTargetPos, Params = { DestVar = "TargetPos" } },
   { Function = BBFaceDirection, Params = { TargetVar = "Owner", LocationVar = "TargetPos" } },
-  { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "OwnerPos" } },
+  -- Where the wave leaves from: the spheres it meets are pushed straight away from this point (SyndraEMissile.lua).
+  { Function = BBGetUnitPosition, Params = { UnitVar = "Owner", PositionVar = "SyndraEOrigin", PositionVarTable = "CharVars" } },
   { Function = BBPlayAnimation, Params = { AnimationName = "Spell3_cast", TargetVar = "Owner", ScaleTime = 0, Loop = false, Blend = false, Lock = false } },
   { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Owner", EffectName = "Syndra_ECast.troy", BoneName = "top", Flags = 0, EffectIDVar = "CastFx",
       TargetObjectVar = "Owner", SpecificUnitOnlyVar = "Nothing", SpecificTeamOnly = TEAM_UNKNOWN, UseSpecificUnit = false,
@@ -137,36 +139,4 @@ SelfExecuteBuildingBlocks = {
       OverrideCoolDownCheck = true, FireWithoutCasting = true, UseAutoAttackSpell = false, ForceCastingOrChannelling = false,
       UpdateAutoAttackTimer = false } },
   { Function = BBSetSpell, Params = { SlotNumber = 2, SlotType = ExtraSlots, SlotBook = SPELLBOOK_CHAMPION, SpellName = "SyndraEMissile2", TargetVar = "Owner" } },
-  { Function = BBGetSpellEffect, Params = { DestVar = "Half", DataField = "CastConeAngle" } },
-  { Function = BBMath, Params = { Src1Var = "Half", Src1Value = 0, Src2Value = -1, DestVar = "MinusHalf", MathOp = MO_MULTIPLY } },
-  { Function = BBGetSpellEffect, Params = { DestVar = "Reach", DataField = "CastConeDistance" } },
-  { Function = BBForEachUnitInTargetArea, Params = { AttackerVar = "Owner", CenterVar = "Owner", Range = 0, RangeVar = "Reach",
-      Flags = "AffectFriends AffectMinions AffectUntargetable ", IteratorVar = "Sphere", BuffNameFilter = "SyndraQSpell",
-      InclusiveBuffFilter = true }, SubBlocks = {
-    { Function = BBGetOffsetAngle, Params = { UnitVar = "Owner", OffsetPointVar = "Sphere", OutputAngleVar = "Angle" } },
-    { Function = BBIf, Params = { Src1Var = "Angle", Src2Var = "Half", CompareOp = CO_LESS_THAN_OR_EQUAL }, SubBlocks = {
-      { Function = BBIf, Params = { Src1Var = "Angle", Src2Var = "MinusHalf", CompareOp = CO_GREATER_THAN_OR_EQUAL }, SubBlocks = {
-        { Function = BBGetUnitPosition, Params = { UnitVar = "Sphere", PositionVar = "SpherePos" } },
-        -- Riot's spheres (same replay, 12 pushes whose cast is known) end on the line from Syndra through them: 1190 from her when they
-        -- start 420 or more away (6 on open ground), 836 from their start when nearer (the 2 at 193 and 264), the wall before that.
-        { Function = BBDistanceBetweenPoints, Params = { DestVar = "PushReach", Point1Var = "OwnerPos", Point2Var = "SpherePos" } },
-        { Function = BBMath, Params = { Src1Var = "PushReach", Src1Value = 0, Src2Value = 836, DestVar = "PushReach", MathOp = MO_ADD } },
-        { Function = BBMath, Params = { Src1Var = "PushReach", Src1Value = 0, Src2Value = 1190, DestVar = "PushReach", MathOp = MO_MIN } },
-        { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Owner", Distance = 0, DistanceVar = "PushReach", OffsetAngle = 0,
-            OffsetAngleVar = "Angle", PositionVar = "PushEnd" } },
-        -- Riot's spheres flew at 2000/s with no missile of their own (1.0.0.1501 traffic); SyndraEMarker stuns what they meet.
-        { Function = BBSetVarInTable, Params = { DestVar = "PushSpeed", SrcValue = 2000 } },
-        { Function = BBDistanceBetweenPoints, Params = { DestVar = "PushLength", Point1Var = "SpherePos", Point2Var = "PushEnd" } },
-        { Function = BBMath, Params = { Src1Var = "PushLength", Src2Var = "PushSpeed", Src1Value = 0, Src2Value = 0, DestVar = "PushTime", MathOp = MO_DIVIDE } },
-        { Function = BBMath, Params = { Src1Var = "PushTime", Src1Value = 0, Src2Value = 0.1, DestVar = "PushTime", MathOp = MO_ADD } },
-        { Function = BBSetVarInTable, Params = { DestVar = "PushEnd", DestVarTable = "NextBuffVars", SrcVar = "PushEnd" } },
-        { Function = BBSetVarInTable, Params = { DestVar = "PushSpeed", DestVarTable = "NextBuffVars", SrcVar = "PushSpeed" } },
-        { Function = BBSetVarInTable, Params = { DestVar = "Level", DestVarTable = "NextBuffVars", SrcVar = "Level" } },
-        { Function = BBSetVarInTable, Params = { DestVar = "TeamID", DestVarTable = "NextBuffVars", SrcVar = "TeamID" } },
-        { Function = BBSpellBuffAdd, Params = { TargetVar = "Sphere", AttackerVar = "Owner", BuffName = "SyndraEMarker",
-            BuffAddType = BUFF_REPLACE_EXISTING, StacksExclusive = true, BuffType = BUFF_CombatDehancer, MaxStack = 1, NumberOfStacks = 1, Duration = 0,
-            DurationVar = "PushTime", BuffVarsTable = "NextBuffVars", TickRate = 0.03, CanMitigateDuration = false, IsHiddenOnClient = true } },
-      } },
-    } },
-  } },
 }
