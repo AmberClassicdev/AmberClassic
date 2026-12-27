@@ -182,6 +182,36 @@ public sealed record BotTuning
     /// hold it against those who may come; the others stay with their waves. Off: all who can be there go, four or five of them. Being measured.
     /// </summary>
     public bool SmallParty { get; init; }
+    /// <summary>
+    /// 1.0.0.150 (27 December 2026): on the Rift after the lane phase, with nothing to take or hold, the whole team goes out along the group's lane at once,
+    /// nobody kept for the side waves nor waited for, when its men up, and a share of one more for the time until the first of theirs is back (one for a minute),
+    /// come to this. In 1,198 games played to learn from, 58 of 100 fights won outright were won in a team's own third of the map, and 6 of 100 of those cost the enemy a structure
+    /// within a minute. 7: never. Being measured.
+    /// </summary>
+    [Tunable(1.0, 7.0)] public double SallyLead { get; init; } = 7.0;
+    /// <summary>
+    /// 1.0.0.150 (27 December 2026): the team's lines that stood in the code, as they were, for self-play to move together. With what was learned
+    /// (<see cref="Advice"/>): the odds short of the rules' at which it may still take an option, and how much its word weighs between two options.
+    /// </summary>
+    [Tunable(0.0, 1.0)] public double AdviceBolder { get; init; } = 0.4;
+    [Tunable(0.0, 25.0)] public double AdviceWeight { get; init; } = 10.0;
+    /// <summary>A siege: seconds of walk from which one is still sent to it, the part of a structure's worth its fight may be expected to lose by, the odds four
+    /// want without a wave, how long after ours one of theirs may come and still be of the same fight, and how long a plan stands that no longer looks good.</summary>
+    [Tunable(10.0, 45.0)] public double PressWalk { get; init; } = 20.0;
+    [Tunable(0.0, 1.0)] public double PressStake { get; init; } = 0.45;
+    [Tunable(0.0, 1.2)] public double PressOpen { get; init; } = 0.5;
+    [Tunable(0.0, 20.0)] public double PressSoon { get; init; } = 8.0;
+    [Tunable(2.0, 25.0)] public double PressGrace { get; init; } = 10.0;
+    /// <summary>A defence on the Rift: the odds from which those sent are enough.</summary>
+    [Tunable(-0.2, 0.8)] public double GuardOdds { get; init; } = 0.25;
+    /// <summary>The group on the Rift: how far along its lane it goes before it stands together, how far one of it goes for a side wave with none, one or more of theirs out of
+    /// sight (this much farther or less far than 0.75, 0.6 and 0.48), and what a wave may be expected to cost each of those who take it, in heroes' worth.</summary>
+    [Tunable(0.25, 0.7)] public double GroupApart { get; init; } = 0.45;
+    [Tunable(-0.2, 0.2)] public double SideDepth { get; init; }
+    [Tunable(0.0, 0.6)] public double WaveRisk { get; init; } = 0.22;
+    /// <summary>The gold with which it goes home to spend it, where nothing keeps it, and, the lane phase over, the health under which it goes home to heal.</summary>
+    [Tunable(600.0, 3000.0)] public double HomeGold { get; init; } = 1300.0;
+    [Tunable(0.2, 0.6)] public double HomeHealth { get; init; } = 0.4;
     /// <summary>1.0.0.150 (23 December 2026): the same for a team of three on the Twisted Treeline, where it has its own numbers (TeamMind.Treeline.cs).</summary>
     public bool TreelineWins { get; init; } = true;
     /// <summary>

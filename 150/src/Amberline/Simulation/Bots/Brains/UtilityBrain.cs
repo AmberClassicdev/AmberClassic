@@ -1766,12 +1766,12 @@ public sealed partial class UtilityBrain : IBrain
             healAt = 0.55;
         // The lane phase over, a bot too hurt for the team's sieges and fights (0.4, as the team's mind counts it) goes home at once rather than
         // hang about its lane until it is under 30%.
-        else if (Minded(o) && !o.Mind!.Laning && o.Map != CrystalScar) healAt = 0.4;
+        else if (Minded(o) && !o.Mind!.Laning && o.Map != CrystalScar) healAt = Tuning.HomeHealth;
         // An objective trip waits for no mana trip; a lost turret defence commits to the ordinary trip home.
         // Sundial RiftPolicy::sustain: a shopping trip with 1300 gold and a purchase to make, 35 s after the last trip (not on an
         // objective trip, nor holding Baron's buff).
         var purchase = false;
-        if (o.Shop is { } shop && o.Self.Gold >= 1300.0 && !o.Self.Buffs.Contains("ExaltedWithBaronNashor"))
+        if (o.Shop is { } shop && o.Self.Gold >= Tuning.HomeGold && !o.Self.Buffs.Contains("ExaltedWithBaronNashor"))
         {
             _build ??= BrainBuilds.Build(o.Self.Class, shop, o.Self.Champion);
             purchase = BrainBuilds.Next(BuildNow(o, shop), o.Self.Items, o.Self.Gold, shop) != 0;
