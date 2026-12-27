@@ -161,6 +161,14 @@ public sealed class AirRtmpHost : IAsyncDisposable
         return queued;
     }
 
+    /// <summary>Closes the connection of this id, if it is still open.</summary>
+    public void Close(string connection)
+    {
+        RtmpClient? client;
+        lock (_gate) client = _connections.FirstOrDefault(pair => pair.Value.Id == connection).Key;
+        client?.Close();
+    }
+
     public async ValueTask DisposeAsync()
     {
         await _server.DisposeAsync().ConfigureAwait(false);
