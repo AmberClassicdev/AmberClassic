@@ -505,7 +505,16 @@ internal sealed class BbLineMissile : ISharedSpellProjectile, ILaunchAnnouncer
 
     private bool Admissible(SpellSystem system, Entity unit) =>
         BbSpellTargeting.Admits(Caster, unit, _flags) && system.Combat.IsTargetable(unit, null) &&
-        ChampionSpellSupport.ScriptCollisionAllows(system, Caster, unit) || MeetsOwnUntargetable(unit);
+        ChampionSpellSupport.ScriptCollisionAllows(system, Caster, unit) || MeetsOwnUntargetable(unit) || LeavesItsCaster(system, unit);
+
+    /// <summary>
+    /// A line whose flags carry <c>AlwaysSelf</c> strikes the caster it leaves from. Riot's servers named Nocturne in the hit list (0x25) of his
+    /// Duskbringer in the frame it left him, 94 casts of 95 in the 1.0.0.151 replays, and the script's Target == Owner branch lays the first piece of the
+    /// Dusk Trail under his feet. The other shipped line with the flag, <c>AhriOrbReturn</c>, tracks its caster (<see cref="ReachesItsCaster"/>).
+    /// </summary>
+    private bool LeavesItsCaster(SpellSystem system, Entity unit) =>
+        ReferenceEquals(unit, Caster) && _tracked is null && _flags.Contains("AlwaysSelf") && unit.Alive &&
+        BbSpellTargeting.Targetable(Caster, Caster, _flags) && system.Combat.IsTargetable(Caster, null);
 
     /// <summary>
     /// NOT RETAIL: a script written for Amberline (150/scripts) may name in <c>LineMissileMeetsBuff150</c> a buff of the line's caster whose holders
