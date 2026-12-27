@@ -260,10 +260,26 @@ public sealed partial class MinionAiSystem
         minion.MinionState = MinionAiState.March;
     }
 
+    /// <summary>
+    /// 1.0.0.150 copy: what is left of the unit's own lane in a saved route. A way back to the lane starts with connector points; a minion that
+    /// was drawn off again before it had walked them saved them with its lane, and its next return went to them first, back over ground it had
+    /// already left behind. The way back is planned from where the minion stands, so the old one is dropped. Its last connector point stood
+    /// in for a lane point (PlanLaneConnector's join): that point is taken back, and <see cref="RestoreLaneRoute"/> drops it when it is passed. A
+    /// route that holds no point of the lane (none was recorded) is kept as it is.
+    /// </summary>
+    private static List<Position2> LaneOnly(Entity minion, IReadOnlyList<Position2> route)
+    {
+        for (var first = 0; first < route.Count; first++)
+            for (var at = 0; at < minion.LaneRoute.Count; at++)
+                if (DistanceSquared(minion.LaneRoute[at], route[first]) <= 1.0)
+                    return first > 0 && at > 0 ? route.Skip(first).Prepend(minion.LaneRoute[at - 1]).ToList() : route.Skip(first).ToList();
+        return route.ToList();
+    }
+
     private IReadOnlyList<Position2> RestoreLaneRoute(Entity minion,
         IReadOnlyList<Position2>? route = null)
     {
-        var lane = (route ?? minion.LaneWaypoints).ToList();
+        var lane = LaneOnly(minion, route ?? minion.LaneWaypoints);
         if (lane.Count == 0) return Array.Empty<Position2>();
         while (lane.Count >= 2 && DistanceSquared(lane[0], minion.Position) <= 1.0)
             lane.RemoveAt(0);
@@ -375,6 +391,9 @@ public sealed partial class MinionAiSystem
         }
     }
 
+    // The longest way round a standing body HeroLaneLead takes. Choice, not read from Riot's files: more than half way round a nexus.
+    private const double AroundBodyDetour = 1000.0;
+
     // Hero-planned connector to the lane head plus the unchanged suffix. It
     // still passes the ordinary connector validation; FindHeroPath honours
     // FindPathOverride like the minion planner.
@@ -394,7 +413,10 @@ public sealed partial class MinionAiSystem
             lead = _navigation.FindPathAroundUnits(minion.Position, lane[0], obstacles,
                 preservePhysicalGaps: true, authoritativeStart: minion.Position,
                 turnClearance: margin * minion.Speed * MovementSystem.FixedTickSeconds, heroPathing: true);
-            if (lead.Count == 0) continue;
+            // 1.0.0.150 copy: the planner's corners stand round the twelve nearest structures of the map, and beside a turret that has just
+            // fallen its only way can lead past one at the other end of the lane. That is no way round a body: the engine's planner
+            // (EngineLaneLead) plans it instead.
+            if (lead.Count == 0 || RouteLength(lead) > Distance(minion.Position, lane[0]) + AroundBodyDetour) continue;
             candidate = Deduplicate(lead.Concat(lane.Skip(1)));
             if (LaneConnectorClear(minion, candidate)) return candidate;
         }

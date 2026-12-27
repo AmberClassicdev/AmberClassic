@@ -536,6 +536,7 @@ public sealed partial class BehaviorTreeQuestHost : IDominionControl
         }
         OdinWaves.Birth(unit, lane.Reverse ? OdinWaves.BackwardScript : OdinWaves.ForwardScript, route,
             new NavigationBounds(Navigation.MinX, Navigation.MaxX, Navigation.MinZ, Navigation.MaxZ), Minions);
+        unit.LaneRoute = route;
     }
 
     /// <summary>
