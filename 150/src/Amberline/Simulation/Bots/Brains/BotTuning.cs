@@ -297,9 +297,9 @@ public sealed record BotTuning
     /// <summary>How near our side, as a share of the lane, another lane's wave has to be for one to leave the group for it.</summary>
     [Tunable(0.2, 0.6)] public double SideCatch { get; init; } = 0.42;
     /// <summary>How much better another act must look before a bot leaves the one it is at.</summary>
-    [Tunable(0.0, 0.3)] public double OptionKeep { get; init; } = 0.12;
+    [Tunable(0.04, 0.3)] public double OptionKeep { get; init; } = 0.12;
     /// <summary>Health below which it leaves any fight it is not about to win.</summary>
-    [Tunable(0.08, 0.35)] public double LowHealth { get; init; } = 0.2;
+    [Tunable(0.12, 0.35)] public double LowHealth { get; init; } = 0.2;
     /// <summary>How many times its side the enemies near must be worth for it to leave, hurt.</summary>
     [Tunable(1.1, 2.5)] public double Outpowered { get; init; } = 1.6;
     /// <summary>The same a little less hurt.</summary>
@@ -317,7 +317,7 @@ public sealed record BotTuning
     /// <summary>How far beyond its reach an all-in begins.</summary>
     [Tunable(100.0, 800.0)] public double AllinReach { get; init; } = 400.0;
     /// <summary>Share of its health an all-in may cost.</summary>
-    [Tunable(0.5, 1.2)] public double AllinTaken { get; init; } = 0.85;
+    [Tunable(0.5, 1.0)] public double AllinTaken { get; init; } = 0.85;
     /// <summary>Heroes' worth by which its own reading of an even fight sends it in.</summary>
     [Tunable(0.1, 1.2)] public double EvenIn { get; init; } = 0.55;
     /// <summary>And sends it away.</summary>
