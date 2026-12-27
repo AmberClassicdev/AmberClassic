@@ -406,7 +406,7 @@ public sealed class MainWindow : Window
 
     private static IEnumerable<Control> Card(Series s)
     {
-        yield return Ui.Text($"{s.A} contre {(s.B.StartsWith("Gen ", StringComparison.Ordinal) ? s.B : char.ToLowerInvariant(s.B[0]) + s.B[1..])}", Brushes.White, 15, true);
+        yield return Ui.Text($"{(s.Mode == "rift" || s.A.Contains(Generations.MapNames.GetValueOrDefault(s.Mode, s.Mode)) ? "" : Generations.MapNames.GetValueOrDefault(s.Mode, s.Mode) + " : ")}{s.A} contre {(s.B.StartsWith("Gen ", StringComparison.Ordinal) ? s.B : char.ToLowerInvariant(s.B[0]) + s.B[1..])}", Brushes.White, 15, true);
         if (s.Score.Pairs >= Summary.EnoughPairs && !s.Mirror)
         {
             var (share, margin) = (s.Score.Share!.Value, s.Score.Margin!.Value);
