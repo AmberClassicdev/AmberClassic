@@ -53,5 +53,8 @@ public static class ItemShopSearchChecks
         foreach (var pointer in GameShopKeyboard.Pointers)
             TestAssert.True(GameShopKeyboard.Code[pointer.Entry] == 0xE9, "each address leads to one of our entries, a jump");
         TestAssert.Equal(0x8991F0u, GameShopKeyboard.Pointers[^1].Stock, "the shop's frame is written last");
+        // Windows writes only the low byte of the game's characters: movzx eax, byte [edi], never movzx eax, word [edi].
+        TestAssert.True(GameShopKeyboard.Code.AsSpan().IndexOf((ReadOnlySpan<byte>)[0x0F, 0xB6, 0x07]) >= 0, "a character is read as one byte");
+        TestAssert.True(GameShopKeyboard.Code.AsSpan().IndexOf((ReadOnlySpan<byte>)[0x0F, 0xB7, 0x07]) < 0, "a character is never read as two bytes");
     }
 }
