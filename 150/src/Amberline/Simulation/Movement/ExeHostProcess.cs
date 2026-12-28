@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Amberline.Data;
@@ -74,8 +75,8 @@ internal sealed class ExeHostProcess : IDisposable
         });
     }
 
-    /// <summary>Starts the helper on the match's grid and stamps the movement view's blocked cells (the turret stamps) into it.</summary>
-    internal ExeHostProcess(string helper, string exe, string gridPath, NavigationGrid grid)
+    /// <summary>Starts the helper on the match's grid with the client's collision settings and stamps the movement view's blocked cells (the turret stamps) into it.</summary>
+    internal ExeHostProcess(string helper, string exe, string gridPath, NavigationGrid grid, IReadOnlyList<uint> collisionSettings)
     {
         var info = new ProcessStartInfo(helper)
         {
@@ -84,6 +85,7 @@ internal sealed class ExeHostProcess : IDisposable
         };
         info.ArgumentList.Add(exe);
         info.ArgumentList.Add(gridPath);
+        foreach (var bits in collisionSettings) info.ArgumentList.Add(bits.ToString("x8", CultureInfo.InvariantCulture));
         try { _process = Process.Start(info) ?? throw new ExeHostException("exehost did not start"); }
         catch (System.ComponentModel.Win32Exception failure) { throw new ExeHostException("exehost did not start: " + failure.Message); }
         _in = _process.StandardInput.BaseStream;
@@ -96,6 +98,9 @@ internal sealed class ExeHostProcess : IDisposable
             var height = BitConverter.ToInt32(ready.Span[12..]);
             if (width != grid.CountX || height != grid.CountY)
                 throw new ExeHostException($"exehost loaded a {width}x{height} grid, the server a {grid.CountX}x{grid.CountY} one");
+            // An exehost of an earlier build ignores the settings and answers without this word. It still moves the units (on the executable's
+            // fallbacks), which is far closer to the client than the server's own mover: the match goes on and its log says 0.
+            CollisionSettingsTaken = ready.Length >= 20 ? BitConverter.ToInt32(ready.Span[16..]) : 0;
             var stamped = Call(2, grid.WalkableMovement.Span);
             if (BitConverter.ToUInt32(stamped.Span[4..]) != 0)
                 throw new ExeHostException("the movement view does not block a cell the grid file blocks");
@@ -108,6 +113,32 @@ internal sealed class ExeHostProcess : IDisposable
     }
 
     internal int ProcessId => _process.Id;
+
+    /// <summary>How many of the client's collision settings the helper stored: 12, or 0 when it runs on the executable's fallbacks.</summary>
+    internal int CollisionSettingsTaken { get; }
+
+    /// <summary>
+    /// The [Collision] settings as the 1.0.0.150 client's loader (0x8f3ea0) leaves them in its memory, as 32-bit words in the loader's order: the
+    /// value of <c>DATA/CFG/defaults/NSEAI.cfg</c>, else the loader's fallback. Read in the running client (28 December 2026): the cells
+    /// hold the shipped file's values. Empty without the file; the executable then keeps its fallbacks, as the client would.
+    /// </summary>
+    internal static IReadOnlyList<uint> CollisionSettings(string path)
+    {
+        if (!File.Exists(path)) return [];
+        var file = ClientTextConfig.Load(path);
+        uint Real(string key, float fallback) => BitConverter.SingleToUInt32Bits((float)file.Float("Collision", key, fallback));
+        // The loader hands its fallback over in milliseconds and stores the answer times 0.001f.
+        uint Seconds(string key, float fallback) => BitConverter.SingleToUInt32Bits((float)file.Float("Collision", key, fallback * 1000f) * 0.001f);
+        uint Whole(string key, int fallback) => unchecked((uint)(int)file.Float("Collision", key, fallback));
+        return
+        [
+            Real("MinSpeedRatioBeforeStuck", 0.2f), Real("ExtraSeparationSpeed", 0.1f), Seconds("StuckDelayInMS", 0.05f),
+            Whole("CanActorsSlideIntoOccupiedGridSquares", 1), Whole("CanActorsPathDiagonallyBetweenOccupiedSquares", 0),
+            Real("MinionMaxCollisionAvoidanceRatio", 1.5f), Real("MinCollisionAvoidanceDist", 500f), Real("MaxCollisionAvoidanceDist", 2000f),
+            Seconds("TimeBetweenRepathsInMS", 0.25f), Real("AvoidanceRadiusIncrease", 100f), Real("MaxAvoidanceRadiusCost", 100f),
+            Real("MaxAvoidanceRadiusFixedCost", 50f),
+        ];
+    }
 
     /// <summary>One request and its reply. The reply is valid until the next call.</summary>
     internal ReadOnlyMemory<byte> Call(uint op, ReadOnlySpan<byte> payload)

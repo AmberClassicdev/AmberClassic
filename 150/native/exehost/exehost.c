@@ -12,7 +12,7 @@
  * and two of its routines are called directly. Its entry point and C runtime start-up never run, nothing is written back
  * to disk, and no Riot bytes live in this source: it holds only addresses and the file's SHA-256.
  *
- * Usage: exehost <League of Legends.exe> <AIPath.aimesh_ngrid>, then binary requests on stdin (see Serve below).
+ * Usage: exehost <League of Legends.exe> <AIPath.aimesh_ngrid> [collision settings, see StoreSettings], then binary requests on stdin (see Serve below).
  * Windows x86 (build.ps1) and Linux i386 (build.sh, static musl): on Linux exehost_linux.h stands in for the Win32 calls (batch 609).
  */
 #ifdef _WIN32
@@ -305,6 +305,37 @@ static void PrepareClientState(void)
     /* The client runs its game code with the x87 at 24-bit precision (Direct3D 9 sets it at device creation). */
     unsigned int cw;
     _controlfp_s(&cw, _PC_24, _MCW_PC);
+}
+
+/* The [Collision] settings the client's loader (0x8f3ea0) reads from DATA/CFG/defaults/NSEAI.cfg at start-up, in its order. The image holds the
+   loader's fallbacks (0.2, 0.1, 0.05 s, 1, 0, 1.5, 500, 2000, 0.25 s, 100, 100, 50); the running client holds the shipped file's values. */
+static const uint32_t SettingCells[] = {
+    0xbbb674u,  /* MinSpeedRatioBeforeStuck, float */
+    0xbbb678u,  /* ExtraSeparationSpeed, float */
+    0xbbb67cu,  /* StuckDelayInMS, float seconds */
+    0xbbb680u,  /* CanActorsSlideIntoOccupiedGridSquares, int */
+    0xe71d00u,  /* CanActorsPathDiagonallyBetweenOccupiedSquares, int */
+    0xbbb684u,  /* MinionMaxCollisionAvoidanceRatio, float */
+    0xbbb688u,  /* MinCollisionAvoidanceDist, float */
+    0xbbb68cu,  /* MaxCollisionAvoidanceDist, float */
+    0xbbb690u,  /* TimeBetweenRepathsInMS, float seconds */
+    0xbbb694u,  /* AvoidanceRadiusIncrease, float */
+    0xbbb698u,  /* MaxAvoidanceRadiusCost, float */
+    0xbbb69cu}; /* MaxAvoidanceRadiusFixedCost, float */
+#define SETTING_COUNT (sizeof SettingCells / sizeof SettingCells[0])
+
+/* Stores the caller's settings, one argument per cell: its 32 bits in hexadecimal. Without them the image keeps the loader's fallbacks. */
+static uint32_t StoreSettings(int argc, wchar_t **argv)
+{
+    if (argc == 0) return 0;
+    if (argc != (int)SETTING_COUNT) Fail("wrong number of collision settings", NULL);
+    for (int i = 0; i < argc; i++)
+    {
+        wchar_t *end;
+        *(uint32_t *)Va(SettingCells[i]) = (uint32_t)wcstoul(argv[i], &end, 16);
+        if (end == argv[i] || *end) Fail("bad collision setting", NULL);
+    }
+    return (uint32_t)argc;
 }
 
 /* ------------------------------------------------------------------ calls */
@@ -1537,7 +1568,7 @@ static void Serve(void)
 
 int wmain(int argc, wchar_t **argv)
 {
-    if (argc < 3) Fail("usage: exehost <League of Legends.exe> <AIPath.aimesh_ngrid>", NULL);
+    if (argc < 3) Fail("usage: exehost <League of Legends.exe> <AIPath.aimesh_ngrid> [the 12 collision settings]", NULL);
     in = GetStdHandle(STD_INPUT_HANDLE);
     out = GetStdHandle(STD_OUTPUT_HANDLE);
     AddVectoredExceptionHandler(1, OnException);
@@ -1545,10 +1576,11 @@ int wmain(int argc, wchar_t **argv)
     int relocated = MapImage(argv[1]);
     executed = calloc(imageSize / 32 + 1, 4);
     PrepareClientState();
+    uint32_t settings = StoreSettings(argc - 3, argv + 3);
     LoadGrid(argv[2]);
     InitPlanner();
     InitMirrors();
-    uint32_t ready[4] = {(uint32_t)(uintptr_t)image, (uint32_t)relocated, (uint32_t)width, (uint32_t)height};
+    uint32_t ready[5] = {(uint32_t)(uintptr_t)image, (uint32_t)relocated, (uint32_t)width, (uint32_t)height, settings};
     Reply(ready, sizeof ready);
     Serve();
     return 0;
