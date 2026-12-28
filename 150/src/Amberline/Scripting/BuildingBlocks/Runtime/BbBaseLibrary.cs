@@ -33,6 +33,10 @@ public static class BbBaseLibrary
         ["BBIfNotHasBuff"] = IfNotHasBuff,
         ["BBIfPARTypeEquals"] = c => Branch(c, c.Host.HasPARType(Slot(c, "OwnerVar", "Owner"), BbRuntime.NumberOrNull(c.Value("PARType")))),
         ["BBIfPARTypeNotEquals"] = c => Branch(c, !c.Host.HasPARType(Slot(c, "OwnerVar", "Owner"), BbRuntime.NumberOrNull(c.Value("PARType")))),
+        // 1.0.0.150 only (its BuildingBlocksBase.luaobj has the pair, 1.0.0.132's does not): the hook's own EmoteId against the parameter, compared as
+        // numbers with Lua's ==.
+        ["BBIfEmoteIs"] = c => Branch(c, BbRuntime.RawEquals(c.Scope.Vars["EmoteId"], c.Value("EmoteId"))),
+        ["BBIfEmoteIsNot"] = c => Branch(c, !BbRuntime.RawEquals(c.Scope.Vars["EmoteId"], c.Value("EmoteId"))),
         ["BBWhile"] = While,
         ["BBMath"] = MathBlock,
         ["BBKnockback"] = Knockback,

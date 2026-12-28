@@ -2551,6 +2551,18 @@ internal sealed class BbBuffRuntime
     }
 
     /// <summary>
+    /// <c>BuffOnEmote</c> of the script buffs of a champion that plays an emote: Owner, Target and Attacker are the champion, <c>EmoteId</c> the emote
+    /// (0 dance, 1 taunt, 2 laugh, 3 joke), which <c>BBIfEmoteIs</c> tests. Reconstruction: 1.0.0.150's BuildingBlocksBase.luaobj reads <c>EmoteId</c>
+    /// off the hook's variables, but no 1.0.0.150 file names the hook; TreelineMasterBuff, the buff of every Twisted Treeline champion, preloads
+    /// TTSpiderDanceToken, so the champion's own buffs are where it runs.
+    /// </summary>
+    public void OnEmote(Entity hero, uint emote)
+    {
+        foreach (var instance in WithHook(hero, "BuffOnEmote"))
+            _router.RunBuffHook(instance, "BuffOnEmote", hero, prepare: scope => scope.Vars["EmoteId"] = (double)emote);
+    }
+
+    /// <summary>
     /// Script buffs of a unit that have <paramref name="hook"/>, a snapshot safe against the hooks changing the unit's buffs, in the order of the
     /// unit's buff list (the older buff first, as the stock buff manager walks it): YorickSpectral's hit reads the <c>DamageAmount</c> the passive
     /// <c>YorickUnholySymbiosis</c> left, and the instance table reuses the slot of a removed buff, so its own order is not the buffs'.
