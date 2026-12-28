@@ -432,6 +432,15 @@ public sealed partial class PlatformAccounts : IDisposable
     /// </summary>
     internal static long SummonerIdFor(long accountId) => checked(1_000_000 + accountId);
 
+    /// <summary>
+    /// NOT RETAIL: whether the host suspended the login for now (the 1.0.0.150 line's user page); such a login is refused as a wrong password is,
+    /// and keeps its password. Null (the other lines): nobody is.
+    /// </summary>
+    public Func<long, bool>? Suspended { get; set; }
+
+    /// <summary>NOT RETAIL: runs once a login is deleted (<see cref="UserRemoval"/>), so what a line keeps beside the store goes with it. Null: nothing.</summary>
+    public Action<PlatformAccount>? Forget { get; set; }
+
     public PlatformAccount? Authenticate(string username, string password)
     {
         if (username.Length > 24 || password.Length > 128) return null;
@@ -441,15 +450,17 @@ public sealed partial class PlatformAccounts : IDisposable
         var actual = Derive(password, account is null ? new byte[16] : Convert.FromHexString(account.Salt));
         var expected = account is null ? new byte[32] : Convert.FromHexString(account.PasswordHash);
         // A removed login's password is one nobody knows; the marker refuses it as well.
-        return CryptographicOperations.FixedTimeEquals(actual, expected) && account is { AccessRemovedAt: null } ? account : null;
+        return CryptographicOperations.FixedTimeEquals(actual, expected) && account is { AccessRemovedAt: null } &&
+            Suspended?.Invoke(account.Id) != true ? account : null;
     }
 
     /// <summary>
     /// NOT RETAIL (Amber Classic, 18 December 2026): the account as stored, as <see cref="Authenticate"/> returns it (no rune pages or spells
-    /// completed, nothing written), for a login by "stay signed in" token (<see cref="StaySignedIn"/>); null when there is none.
+    /// completed, nothing written), for a login by "stay signed in" token (<see cref="StaySignedIn"/>); null when there is none or it is suspended.
     /// </summary>
     public PlatformAccount? Stored(long id)
     {
+        if (Suspended?.Invoke(id) == true) return null;
         lock (_gate) return _state.Accounts.FirstOrDefault(a => a.Id == id);
     }
 
