@@ -93,8 +93,6 @@ Il faut une file qui trouve une partie (un ami, ou deux comptes).
 
 - Les 15 nouveaux champions peuvent être invisibles en partie : correction en cours.
 
-- Déplacement des unités par le serveur en C# (l'aide `exehost` n'est pas encore portée au 150) : de petits écarts de trajectoire
-  sont possibles.
 - Lanceur 2011 coupé sur le 150 : **Play** ouvre toujours le client AIR directement.
 - Rien de tout ça n'a été lancé sur Windows avant toi : la construction s'est faite sous Linux. La pose des scripts serveur par
   l'installateur a un test Windows (`server.p150-client-zip-brings-the-server-scripts`) qui n'a pas pu tourner ici.

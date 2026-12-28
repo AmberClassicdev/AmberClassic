@@ -94,7 +94,8 @@ public sealed partial class MovementSystem
             UseFallback(reason);
             return;
         }
-        _startHelper = () => new ExeHostProcess(helper!, exe, gridPath, _navigation);
+        var collisionSettings = ExeHostProcess.CollisionSettings(paths.Data("CFG/defaults/NSEAI.cfg"));
+        _startHelper = () => new ExeHostProcess(helper!, exe, gridPath, _navigation, collisionSettings);
         _mapId = mapId;
         Engine = MovementEngine.Helper;
     }
@@ -120,7 +121,10 @@ public sealed partial class MovementSystem
         try
         {
             _helper = _startHelper!();
-            _engineLog?.Invoke("INFO", "exehost.started", new Dictionary<string, object?> { ["map"] = _mapId });
+            _engineLog?.Invoke("INFO", "exehost.started", new Dictionary<string, object?>
+            {
+                ["map"] = _mapId, ["collision_settings"] = _helper.CollisionSettingsTaken,
+            });
             return true;
         }
         catch (ExeHostException failure)

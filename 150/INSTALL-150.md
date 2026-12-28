@@ -35,9 +35,6 @@ lancer le 132 et le 150 en même temps sur son PC.
 
 ### Ce qui n'est pas encore prêt
 
-- Le déplacement des unités utilise la version C# du serveur. L'aide `exehost` (qui exécute le code de déplacement du jeu) a encore
-  les adresses du 132 : elle reconnaît l'exe 150 mais refuse de s'en servir tant que ses adresses ne sont pas portées. Le jeu
-  marche sans elle, avec de petits écarts de trajectoire possibles.
 - Le lancement « classique » (lanceur 2011) est coupé sur le 150 : il partage le dossier RADS du registre avec le 132 et
   supprimerait sa disposition. Le 150 démarre toujours de la façon habituelle.
 - Rien n'a été lancé en vrai ici : la compilation et les tests ont tourné sous Linux. L'installation et la partie sont à vérifier
