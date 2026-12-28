@@ -17,7 +17,9 @@ This folder keeps only our own code; nothing of the client is stored here.
 2. In `__Packages/Riot/ItemShop/Main.as`, add `Riot.ItemShop.Main.searchInit();` after `Riot.ItemShop.Main.itemShop.cmpBroker.gold = 0;` in
    `main()`, and paste `ItemShopSearch.as` before the class's closing brace.
 3. Put only that file (same folders) in a new folder and run `-importScript ItemShop.gfx <new movie> <that folder>`.
-4. Compare the tags: only tag 402 may change. Copy its body and the SHA-256 of the new uncompressed movie into `ItemShopSearch.cs`.
+4. Compare the tags: only tag 402 may change. Its body holds the client's own class, so it never goes into the repository: put it on the file host as
+   `150-v2/parts/item-shop-search-<n>.bin` before the version that asks for it, and write its name, its SHA-256 and the SHA-256 of the new
+   uncompressed movie into `ItemShopSearch.cs`. The older file stays on the host for the versions that ask for it.
    A player who has an earlier changed movie keeps it unless `Apply` learns to start again from `ItemShop.gfx.before-search`.
 
 ## To build the game's side

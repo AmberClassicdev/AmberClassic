@@ -158,7 +158,7 @@ internal static class CompanionLine
         string hud;
         try { hud = "hud: " + HudChatRestore.Apply(gameRelease); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { hud = "hud: HudChat.gfx not restored (" + exception.Message + ")"; }
-        // Owner, 27 December 2026: a search box in the item shop. Never stops a start.
+        // Owner, 27 December 2026: a search box in the item shop; its piece comes from the file host the first time. Never stops a start.
         string shop;
         try { shop = "shop: " + ItemShopSearch.Apply(gameRelease); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
