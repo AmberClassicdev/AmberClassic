@@ -388,6 +388,19 @@ on). Below them, the **Invite link** box shows the link, or why there is none ye
   summoner name become free for others, and past games and results keep the old names. Delete is refused while the user is in a
   queue, a lobby or a running game. The page says why. Wait until the game ends, then try again.
 
+The **Ribbons** column gives the four Honor ribbons: **L** Great Leader, **M** Great Mentor, **T** Great Teammate, **H** Honorable
+Opponent. One click gives a ribbon, another takes it back. Your own login has its ribbons above the list.
+
+Click a username to open the user's page. It shows their level, IP and RP, what they own, honor, leaves and last games. There you can:
+
+- change the username or the summoner name;
+- give or take IP and RP, raise the level, give a champion or a skin, or unlock everything (this cannot be undone);
+- suspend the user for 1 hour to 30 days, or end the suspension. They are logged out and cannot log in until it ends;
+- write a private note, which only you see;
+- log the user out, or forgive their leaves.
+
+A change that logs the user out is refused while they are in a queue, a lobby or a game, except the suspension and **Log out**.
+
 ## Advanced
 
 **Advanced** is the server's full management page. Logins are managed on [Users](#users). Its **Online now** table updates every
