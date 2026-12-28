@@ -11,7 +11,7 @@ namespace Amberline.Platform;
 /// login the host created (<see cref="AirRemoteTunnel.MapSignIn"/>) and the companion sends the 64-hex token as
 /// <c>Authorization: Bearer</c> before any tunnel opens. Only SHA-256 digests are stored. A token expires after
 /// <see cref="TokenLifetime"/>, a new sign-in replaces the account's token, and the host can revoke it. Failed attempts
-/// are throttled per address.
+/// are throttled per address, and password attempts on one login per login too (<see cref="Begin"/>).
 /// </summary>
 public sealed class AirRemoteAccess
 {
@@ -19,6 +19,8 @@ public sealed class AirRemoteAccess
     private static readonly TimeSpan FailureWindow = TimeSpan.FromMinutes(15);
     private const int MaxFailures = 10;
     private const int PruneAbove = 1024;
+    private static readonly TimeSpan AccountWindow = TimeSpan.FromHours(1);
+    private const int MaxAccountFailures = 30;
 
     public sealed record Entry(long AccountId, string TokenHash, DateTimeOffset Expires);
 
@@ -27,6 +29,10 @@ public sealed class AirRemoteAccess
     private readonly object _gate = new();
     private readonly List<Entry> _entries;
     private readonly Dictionary<IPAddress, (int Count, DateTimeOffset Since)> _failures = new();
+    // Failed passwords per login name, from every address together.
+    private readonly Dictionary<string, (int Count, DateTimeOffset Since)> _accountFailures = new(StringComparer.Ordinal);
+    // The addresses a login's password was right from: a flood of wrong passwords from elsewhere does not hold them back.
+    private readonly Dictionary<(IPAddress Address, string Name), DateTimeOffset> _known = new();
 
     public AirRemoteAccess(string directory, TimeProvider? clock = null)
     {
@@ -120,6 +126,58 @@ public sealed class AirRemoteAccess
                 _failures.Remove(stale);
         }
     }
+
+    /// <summary>
+    /// Counts one sign-in attempt before its password or token is checked, so attempts sent at the same time cannot all pass before the first
+    /// failure counts. Zero lets the attempt go on, and <see cref="Succeeded"/> takes the count back; anything else is the wait, with nothing
+    /// counted. A login that failed <see cref="MaxAccountFailures"/> times in an hour from all addresses together waits too, except from an
+    /// address its password was right from (<see cref="Known"/>).
+    /// </summary>
+    /// <param name="username">The login name as typed, or null for a token.</param>
+    public TimeSpan Begin(IPAddress? address, string? username)
+    {
+        lock (_gate)
+        {
+            if (RetryAfter(address) is var wait && wait > TimeSpan.Zero) return wait;
+            var now = _clock.GetUtcNow();
+            if (NameOf(username) is { } name)
+            {
+                var current = _accountFailures.GetValueOrDefault(name);
+                var left = AccountWindow - (now - current.Since);
+                if (left <= TimeSpan.Zero) current = (0, now);
+                if (current.Count >= MaxAccountFailures && !Known(address, name, now)) return left;
+                _accountFailures[name] = (current.Count + 1, current.Since);
+                if (_accountFailures.Count > PruneAbove)
+                    foreach (var stale in _accountFailures.Where(pair => now - pair.Value.Since >= AccountWindow).Select(pair => pair.Key).ToArray())
+                        _accountFailures.Remove(stale);
+            }
+            Failed(address);
+            return TimeSpan.Zero;
+        }
+    }
+
+    /// <summary>The attempt <see cref="Begin"/> counted was right: it is no failure, and the address is known for that login.</summary>
+    public void Succeeded(IPAddress? address, string? username)
+    {
+        lock (_gate)
+        {
+            var key = KeyOf(address);
+            if (_failures.TryGetValue(key, out var failures)) _failures[key] = (Math.Max(0, failures.Count - 1), failures.Since);
+            if (NameOf(username) is not { } name) return;
+            if (_accountFailures.TryGetValue(name, out var tried)) _accountFailures[name] = (Math.Max(0, tried.Count - 1), tried.Since);
+            var now = _clock.GetUtcNow();
+            _known[(key, name)] = now;
+            if (_known.Count <= PruneAbove) return;
+            foreach (var stale in _known.Where(pair => now - pair.Value >= TokenLifetime).Select(pair => pair.Key).ToArray()) _known.Remove(stale);
+        }
+    }
+
+    private bool Known(IPAddress? address, string name, DateTimeOffset now) =>
+        _known.TryGetValue((KeyOf(address), name), out var since) && now - since < TokenLifetime;
+
+    // PlatformAccounts.Authenticate's own reading of a name; a longer one is no login and is refused without a check.
+    private static string? NameOf(string? username) =>
+        username is { Length: > 0 and <= 24 } && username.Trim().ToLowerInvariant() is { Length: > 0 } name ? name : null;
 
     private static IPAddress KeyOf(IPAddress? address) =>
         address is null ? IPAddress.None : address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;

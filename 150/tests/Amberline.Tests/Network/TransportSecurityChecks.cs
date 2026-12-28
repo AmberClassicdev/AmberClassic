@@ -292,6 +292,32 @@ public static class TransportSecurityChecks
             "timeout cleanup cannot detach the authenticated seat");
     }
 
+    [Check("network.pending-connections-per-address", Serial = true)]
+    public static void SilentConnectionsLeaveRoomForThePlayers()
+    {
+        var runtime = MatchRuntime.CreateProduction(NavigationGrid.LoadDefault(), solo: true, readySettleSeconds: 0.0);
+        using var network = new MatchRuntimeNetwork(runtime,
+            new LeagueEnetHost(0, Amberline.Server.ServerOptions.DefaultPeerLimit, 8, bindHost: "127.0.0.1"), ownsHost: true);
+        using var silent = new LeagueEnetHost(0, 80, 8, bindHost: "127.0.0.1");
+        for (var index = 0; index < 80; index++)
+        {
+            _ = silent.Connect("127.0.0.1", network.Port, 8);
+            for (var step = 0; step < 4; step++)
+            {
+                network.Pump(1, flushDelivery: false);
+                Drain(silent);
+            }
+        }
+        TestAssert.True(network.ConnectionIds.Count is > 0 and <= 10, $"silent connections of one address are held to ten: {network.ConnectionIds.Count}");
+        using var client = new LeagueEnetHost(0, 1, 8, bindHost: "127.0.0.1");
+        var before = network.ConnectionIds.ToHashSet();
+        var peer = client.Connect("127.0.0.1", network.Port, 8);
+        PumpUntil(network, client, () => network.ConnectionIds.Any(id => !before.Contains(id)));
+        peer.Send(0, runtime.Session.BuildKeyCheck(1), LeagueEnetPacketFlags.Reliable);
+        client.Flush();
+        PumpUntil(network, client, () => runtime.Session.Participants.Single().ConnectionId is not null);
+    }
+
     private static LeagueEnetEvent Receive(LeagueEnetHost host, int timeoutMilliseconds)
     {
         var deadline = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 5;

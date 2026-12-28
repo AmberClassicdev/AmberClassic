@@ -68,11 +68,26 @@ public sealed class HostAccountPage(HostLoop loop, PlatformAccounts accounts, Pl
         var username = form["username"].ToString();
         var password = form["password"].ToString();
         return form["action"].ToString() == "delete"
-            ? Delete(token, username, password, form["confirm"].ToString() == "yes")
-            : Change(token, username, password, form["new"].ToString(), form["again"].ToString());
+            ? Delete(context, token, username, password, form["confirm"].ToString() == "yes")
+            : Change(context, token, username, password, form["new"].ToString(), form["again"].ToString());
     }
 
-    private IResult Change(string token, string username, string password, string next, string again)
+    /// <summary>
+    /// The password check; on the friends' port it counts toward the sign-in limits (<see cref="AirRemoteAccess.Begin"/>), as the client's own
+    /// sign-in does. False when those hold it back: nothing was checked.
+    /// </summary>
+    private bool Check(HttpContext context, string username, string password, out PlatformAccount? user)
+    {
+        user = null;
+        var access = context.Request.IsHttps ? remoteAccess : null;
+        var address = context.Connection.RemoteIpAddress;
+        if (access is not null && access.Begin(address, username) > TimeSpan.Zero) return false;
+        user = accounts.Authenticate(username, password);
+        if (user is not null) access?.Succeeded(address, username);
+        return true;
+    }
+
+    private IResult Change(HttpContext context, string token, string username, string password, string next, string again)
     {
         // The form's own problems first, which need no password check; then the check, the same for every name.
         var rule = PlatformAccounts.Refusals(username, next, username).Password;
@@ -80,7 +95,8 @@ public sealed class HostAccountPage(HostLoop loop, PlatformAccounts accounts, Pl
             return Shown(FormPage(token, "password", username, rule is null ? ("Type the same new password twice.", "pw-again") : (HostPages.LoginProblem(rule).Text, "pw-new")),
                 StatusCodes.Status400BadRequest);
         // A host Disable between the password check and the change wins (ChangeOwnPassword refuses it under the store's lock): the same message.
-        if (accounts.Authenticate(username, password) is not { } user || !accounts.ChangeOwnPassword(user.Id, next))
+        if (!Check(context, username, password, out var checkedUser)) return TooMany;
+        if (checkedUser is not { } user || !accounts.ChangeOwnPassword(user.Id, next))
             return Shown(FormPage(token, "password", username, (NoMatch, "pw-username")), StatusCodes.Status400BadRequest);
         // A revoke that could not be saved is gone from memory only: after a restart the old token would work again, so the page says so (as the
         // host's New password does) and a second change runs the revoke again. Public sheet: .problem (the host sheet's .warn is not in it).
@@ -89,12 +105,13 @@ public sealed class HostAccountPage(HostLoop loop, PlatformAccounts accounts, Pl
             : "<p class=problem role=alert>Amberline could not sign you out everywhere. Change your password again in a minute.</p>"));
     }
 
-    private IResult Delete(string token, string username, string password, bool confirmed)
+    private IResult Delete(HttpContext context, string token, string username, string password, bool confirmed)
     {
         if (!confirmed)
             return Shown(FormPage(token, "delete", username, ("Tick the box to confirm that you want to delete your account.", "del-confirm")),
                 StatusCodes.Status400BadRequest);
-        if (accounts.Authenticate(username, password) is not { } user)
+        if (!Check(context, username, password, out var checkedUser)) return TooMany;
+        if (checkedUser is not { } user)
             return Shown(FormPage(token, "delete", username, (NoMatch, "del-username")), StatusCodes.Status400BadRequest);
         try
         {

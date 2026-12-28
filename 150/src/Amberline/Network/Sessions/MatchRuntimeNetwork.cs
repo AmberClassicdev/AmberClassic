@@ -15,6 +15,11 @@ namespace Amberline.Network.Sessions;
 public sealed partial class MatchRuntimeNetwork : IDisposable
 {
     public const double AuthenticationTimeoutSeconds = 10.0;
+    /// <summary>
+    /// NOT RETAIL: connections one address may hold open without a key check. One more closes the oldest of them, so a single machine cannot
+    /// take every connection of the port and keep the players out. Ten players behind one router still connect together.
+    /// </summary>
+    public const int MaxPendingPerAddress = 10;
 
     // Keep input dispatch below roughly a quarter of the 30 Hz source step;
     // one event may still run past this bound when its handler is expensive.
@@ -260,6 +265,7 @@ public sealed partial class MatchRuntimeNetwork : IDisposable
                     RecordAuthenticationOutcome("connection.opened", "connect", peer.ConnectionId);
                     _peers[peer.ConnectionId] = peer;
                     _lastReceiveAt[peer.ConnectionId] = _monotonicTimestamp();
+                    DropExcessPending(peer);
                     StartAuthenticationDeadline(peer.ConnectionId, _monotonicTimestamp());
                     break;
                 case LeagueEnetEventType.Receive when @event.Peer is { } receivePeer:
@@ -277,8 +283,7 @@ public sealed partial class MatchRuntimeNetwork : IDisposable
                             break;
                         // The 150 client's key check is 32 bytes; the checks below read the 132 one (Patch150Wire.KeyCheckFromClient).
                         var keyCheck = Patch150Wire.KeyCheckFromClient(@event.Payload);
-                        if (!SessionKeyCheck.TryReadPlayerId(
-                                keyCheck, _runtime.Cipher, out _))
+                        if (!_runtime.Session.TryReadKeyCheck(keyCheck, out _))
                         {
                             RejectPendingAuthentication(receivePeer, "invalid");
                             break;
@@ -315,8 +320,8 @@ public sealed partial class MatchRuntimeNetwork : IDisposable
                     {
                         var participant = _runtime.Session.Participant(receivePeer.ConnectionId);
                         if (participant is null ||
-                            !SessionKeyCheck.TryReadPlayerId(
-                                Patch150Wire.KeyCheckFromClient(@event.Payload), _runtime.Cipher, out var playerId) ||
+                            !_runtime.Session.TryReadKeyCheck(
+                                Patch150Wire.KeyCheckFromClient(@event.Payload), out var playerId) ||
                             participant.PlayerId != playerId)
                             break;
                         Send(_runtime.Session.Receive(
@@ -329,7 +334,7 @@ public sealed partial class MatchRuntimeNetwork : IDisposable
                         LogIncomingOpcode(@event);
                     var plain = Patch150Wire.FromClient((byte)@event.Channel,
                         @event.Channel == 1 && @event.Payload.Length >= LegacyBlowfishCipher.BlockSize
-                            ? _runtime.Cipher.Decrypt(@event.Payload) : @event.Payload);
+                            ? _runtime.Session.CipherFor(receivePeer.ConnectionId).Decrypt(@event.Payload) : @event.Payload);
                     if (@event.Channel == 1 && plain.Length != 0 && plain[0] == ClientReplicationStore.WaypointAccOpcode)
                         _runtime.Session.Participant(receivePeer.ConnectionId)?.View.Store.ConfirmTeleports(plain);
                     if (@event.Channel == 1 && plain.Length >= 5 && plain[0] == 0x95 &&
@@ -562,6 +567,17 @@ public sealed partial class MatchRuntimeNetwork : IDisposable
         peer.DisconnectNow();
     }
 
+    private void DropExcessPending(LeagueEnetPeer arrived)
+    {
+        if (_authenticationDeadlines.Count < MaxPendingPerAddress) return;
+        var address = arrived.Stats.AddressHost;
+        var pending = _authenticationDeadlines.OrderBy(pair => pair.Value)
+            .Where(pair => _peers.TryGetValue(pair.Key, out var peer) && peer.IsUsable && peer.Stats.AddressHost == address)
+            .Select(pair => pair.Key).ToArray();
+        foreach (var connectionId in pending.Take(pending.Length - MaxPendingPerAddress + 1))
+            RejectPendingAuthentication(_peers[connectionId], "too-many-pending");
+    }
+
     private void ExpirePendingAuthentications(long now)
     {
         foreach (var (connectionId, deadline) in _authenticationDeadlines.ToArray())
@@ -592,7 +608,7 @@ public sealed partial class MatchRuntimeNetwork : IDisposable
     {
         var session = _runtime.Session;
         if (session.Participant(connectionId) is not null ||
-            !SessionKeyCheck.TryReadPlayerId(keyCheck, _runtime.Cipher, out var playerId)) return;
+            !session.TryReadKeyCheck(keyCheck, out var playerId)) return;
         if (!session.CanReplaceConnection(connectionId, playerId)) return;
         var participant = session.Participants.FirstOrDefault(seat => seat.PlayerId == playerId);
         if (participant?.ConnectionId is not long previousId) return;
@@ -713,7 +729,7 @@ public sealed partial class MatchRuntimeNetwork : IDisposable
             var payload = @event.Payload;
             var plaintext = Patch150Wire.FromClient((byte)@event.Channel,
                 @event.Channel is 1 or 5 && payload.Length >= LegacyBlowfishCipher.BlockSize
-                    ? _runtime.Cipher.Decrypt(payload) : payload);
+                    ? _runtime.Session.CipherFor(@event.Peer?.ConnectionId ?? 0).Decrypt(payload) : payload);
             var decoded = WirePacketDecoder.Decode(plaintext, checked((byte)@event.Channel));
             var fullTrace = Environment.GetEnvironmentVariable("AMBERLINE_PACKET_TRACE") == "1";
             var previewLength = fullTrace ? payload.Length : Math.Min(payload.Length, 32);
@@ -767,7 +783,7 @@ public sealed partial class MatchRuntimeNetwork : IDisposable
         var payload = @event.Payload;
         var plaintext = Patch150Wire.FromClient((byte)@event.Channel,
             @event.Channel is 1 or 5 && payload.Length >= LegacyBlowfishCipher.BlockSize
-                ? _runtime.Cipher.Decrypt(payload)
+                ? _runtime.Session.CipherFor(@event.Peer?.ConnectionId ?? 0).Decrypt(payload)
                 : payload);
         if (plaintext.Length == 0)
             return;
@@ -840,8 +856,8 @@ public sealed partial class MatchRuntimeNetwork : IDisposable
     // Per connection: the peer and its channel-3 packets (150 layout, not yet encrypted) held for the next batch.
     private readonly Dictionary<long, (LeagueEnetPeer Peer, List<byte[]> Packets)> _batches = new();
 
-    private byte[] Encrypted(byte[] plaintext) =>
-        plaintext.Length < LegacyBlowfish.BlockSize ? plaintext : _runtime.Cipher.Encrypt(plaintext);
+    private byte[] Encrypted(long connectionId, byte[] plaintext) =>
+        plaintext.Length < LegacyBlowfish.BlockSize ? plaintext : _runtime.Session.CipherFor(connectionId).Encrypt(plaintext);
 
     /// <summary>The held channel-3 packets of one connection, as batches (a packet left alone as it was).</summary>
     private void SendBatch(long connectionId)
@@ -850,7 +866,7 @@ public sealed partial class MatchRuntimeNetwork : IDisposable
         var packets = Patch150Batch.Build(held.Packets);
         held.Packets.Clear();
         foreach (var packet in packets)
-            held.Peer.TrySend(LeagueProtocolConstants.CombatChannel, Encrypted(packet), LeagueEnetPacketFlags.Reliable);
+            held.Peer.TrySend(LeagueProtocolConstants.CombatChannel, Encrypted(connectionId, packet), LeagueEnetPacketFlags.Reliable);
     }
 
     /// <summary>Every connection's held channel-3 packets, before the native flush.</summary>
@@ -901,7 +917,7 @@ public sealed partial class MatchRuntimeNetwork : IDisposable
                 return;
             }
             SendBatch(peer.ConnectionId);
-            wire = Encrypted(plaintext);
+            wire = Encrypted(peer.ConnectionId, plaintext);
         }
         else
         {
@@ -913,7 +929,7 @@ public sealed partial class MatchRuntimeNetwork : IDisposable
             if (packet.Channel == LeagueProtocolConstants.CombatChannel ||
                 _batches.TryGetValue(peer.ConnectionId, out var before) && Patch150Batch.HeldBeforeRoute(packet, before.Packets))
                 SendBatch(peer.ConnectionId);
-            wire = packet.ToWireBytes(_runtime.Cipher, _units150);
+            wire = packet.ToWireBytes(_runtime.Session.CipherFor(peer.ConnectionId), _units150);
         }
         // Patch 150: a packet the 150 client does not have (Patch150Wire) is not sent.
         if (wire.Length == 0 && packet.Plaintext.Length != 0) return;

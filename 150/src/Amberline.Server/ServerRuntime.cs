@@ -95,6 +95,10 @@ public sealed class BuiltinServerMatchFactory : IServerMatchFactory
             // Batch 222 (item 7): the shipped server's os.time is the wall clock, as retail's. A seeded tool or check match (a seed given
             // to the factory) keeps its seed as the script clock, the labelled test seam of ProductionMatchComposition.Build.
             scriptClock: _rngSeed is null ? () => DateTimeOffset.UtcNow.ToUnixTimeSeconds() : null);
+        // NOT RETAIL: the host gave each client its own seat's key (GameManager.SeatKeys).
+        if (Environment.GetEnvironmentVariable(SeatKey.Variable) == "1")
+            runtime.Session.UseSeatKeys(Environment.GetEnvironmentVariable("AMBERLINE_MATCH_KEY")
+                ?? throw new ArgumentException($"{SeatKey.Variable} needs AMBERLINE_MATCH_KEY."));
         // Batch 617: the movement helper starts now, while the players load, not on the first movement frame of the game.
         runtime.Movement.PrewarmEngine();
         MatchFilesAhead.Read(data, runtime.Session.Participants);
