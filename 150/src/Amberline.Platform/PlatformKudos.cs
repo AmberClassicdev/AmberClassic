@@ -39,11 +39,6 @@ public sealed class PlatformKudos
 
     /// <summary>The crests given by the host, beside the accounts: summoner name to crest names, e.g. <c>{"Name": ["HonorableOpponent"]}</c>.</summary>
     public const string BadgesFile = "honor-badges.json";
-    /// <summary>The crest bits AIR 1.70 reads (KudosChampSelectBadgeRendererEnabled.displayAppropriateBadge, KudosBadgeDialogCommandEnabled).</summary>
-    private static readonly Dictionary<string, int> BadgeBits = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["GreatLeader"] = 1 << 0, ["GreatMentor"] = 1 << 1, ["GreatTeammate"] = 1 << 2, ["HonorableOpponent"] = 1 << 3,
-    };
 
     private readonly object _gate = new();
     private readonly string? _path;
@@ -111,6 +106,69 @@ public sealed class PlatformKudos
         }
     }
 
+    /// <summary>One crest: its name in <see cref="BadgesFile"/>, the name the pages show, and the bit AIR 1.70 reads
+    /// (KudosChampSelectBadgeRendererEnabled.displayAppropriateBadge, KudosBadgeDialogCommandEnabled).</summary>
+    public sealed record Crest(string Id, string Name, int Bit);
+    /// <summary>The four crests, in the order the client looks for the one it shows.</summary>
+    public static readonly IReadOnlyList<Crest> Crests =
+    [
+        new("GreatLeader", "Great Leader", 1 << 0), new("GreatMentor", "Great Mentor", 1 << 1),
+        new("GreatTeammate", "Great Teammate", 1 << 2), new("HonorableOpponent", "Honorable Opponent", 1 << 3),
+    ];
+
+    /// <summary>
+    /// Gives or takes back one crest from the host's page. <see cref="BadgesFile"/> stays the one place crests are kept: it is read, changed and
+    /// written, so what the host wrote there by hand stays. A file that cannot be read is refused rather than written over.
+    /// </summary>
+    public void SetBadge(string summoner, string crest, bool worn)
+    {
+        var known = Crests.FirstOrDefault(c => c.Id == crest) ?? throw new ArgumentException("Choose one of the four ribbons.");
+        ChangeBadges(badges => badges[summoner] = worn ? badges.GetValueOrDefault(summoner) | known.Bit : badges.GetValueOrDefault(summoner) & ~known.Bit);
+    }
+
+    /// <summary>The file names summoners, so a renamed login's crests move to its new name; null (a deleted login) drops them, or the next owner of the name would wear them.</summary>
+    public void MoveBadges(string summoner, string? renamed) => ChangeBadges(badges =>
+    {
+        if (badges.Remove(summoner, out var bits) && renamed is not null) badges[renamed] = bits;
+    });
+
+    /// <summary>Throws, in plain words, when <see cref="BadgesFile"/> cannot be read (nothing is changed).</summary>
+    public void CheckBadges() => ChangeBadges(_ => { });
+
+    private void ChangeBadges(Action<Dictionary<string, int>> change)
+    {
+        lock (_gate)
+        {
+            Dictionary<string, int> before;
+            try { before = _badgesPath is null ? _badges : BadgesIn(_badgesPath); }
+            catch (JsonException error) { throw new InvalidOperationException($"{BadgesFile} cannot be read, so nothing was changed: {error.Message}"); }
+            var after = new Dictionary<string, int>(before, StringComparer.OrdinalIgnoreCase);
+            change(after);
+            foreach (var none in after.Where(pair => pair.Value == 0).Select(pair => pair.Key).ToArray()) after.Remove(none);
+            if (_badgesPath is not null && (after.Count != before.Count || after.Any(pair => before.GetValueOrDefault(pair.Key) != pair.Value)))
+            {
+                var temporary = _badgesPath + ".tmp";
+                File.WriteAllText(temporary, JsonSerializer.Serialize(after.ToDictionary(pair => pair.Key,
+                    pair => Crests.Where(c => (pair.Value & c.Bit) != 0).Select(c => c.Id).ToArray()), Json));
+                File.Move(temporary, _badgesPath, overwrite: true);
+                _badgesRead = File.GetLastWriteTimeUtc(_badgesPath);
+            }
+            _badges = after;
+        }
+    }
+
+    /// <summary>The file's crests by summoner name; none without a file. <see cref="JsonException"/>: it is damaged or names an unknown crest.</summary>
+    private static Dictionary<string, int> BadgesIn(string path)
+    {
+        var given = File.Exists(path) ? JsonSerializer.Deserialize<Dictionary<string, string[]>>(File.ReadAllText(path)) ?? [] : [];
+        var badges = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (summoner, names) in given)
+            badges[summoner] = names.Aggregate(0, (bits, name) => bits |
+                (Crests.FirstOrDefault(crest => crest.Id.Equals(name, StringComparison.OrdinalIgnoreCase))?.Bit
+                    ?? throw new JsonException($"unknown crest \"{name}\" (known: {string.Join(", ", Crests.Select(crest => crest.Id))})")));
+        return badges;
+    }
+
     private void ReadBadges()
     {
         if (_badgesPath is null) return;
@@ -120,14 +178,7 @@ public sealed class PlatformKudos
         _badgesRead = written;
         try
         {
-            var given = File.Exists(_badgesPath)
-                ? JsonSerializer.Deserialize<Dictionary<string, string[]>>(File.ReadAllText(_badgesPath)) ?? []
-                : [];
-            var badges = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            foreach (var (summoner, names) in given)
-                badges[summoner] = names.Aggregate(0, (bits, name) => bits | (BadgeBits.TryGetValue(name, out var bit)
-                    ? bit : throw new JsonException($"unknown crest \"{name}\" (known: {string.Join(", ", BadgeBits.Keys)})")));
-            _badges = badges;
+            _badges = BadgesIn(_badgesPath);
         }
         catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException)
         {

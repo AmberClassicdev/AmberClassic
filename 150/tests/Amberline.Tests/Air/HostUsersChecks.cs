@@ -814,7 +814,7 @@ public static class HostUsersChecks
     /// chat this check holds, so a check can log a user in or seat them in a lobby. The games' match server is a stand-in: nothing launches.
     /// The browser is signed in. <c>host_one</c> is the host's own login.
     /// </summary>
-    private sealed class Site : IAsyncDisposable
+    internal sealed class Site : IAsyncDisposable
     {
         public required string Root { get; init; }
         public required HostLoop Loop { get; init; }
@@ -827,11 +827,17 @@ public static class HostUsersChecks
         public required WebApplication App { get; init; }
         public required HttpClient Browser { get; init; }
         public required PlatformAccount Host { get; init; }
+        public PlatformKudos? Kudos { get; init; }
+        public HostUserRecords? Records { get; init; }
+        /// <summary>What the user page pushed to a client: the login and the message.</summary>
+        public List<(long Account, object Body)> Pushed { get; init; } = [];
 
         /// <param name="prepare">Runs on the empty data folder before the stores open (a store written beforehand).</param>
         /// <param name="withGames">False maps the page without the games, so only the store's own rules decide.</param>
         /// <param name="address">The address Amberline knows (amberline.example.test by default; null: not known yet).</param>
-        public static async Task<Site> OpenAsync(string prefix, Action<string>? prepare = null, bool withGames = true, Func<string?>? address = null)
+        /// <param name="userPages">Maps each user's own page and the ribbons too (<see cref="HostUserPage"/>), wired as Program wires them.</param>
+        public static async Task<Site> OpenAsync(string prefix, Action<string>? prepare = null, bool withGames = true, Func<string?>? address = null,
+            bool userPages = false)
         {
             var root = AirBootstrapChecks.TemporaryDirectory(prefix);
             var paths = HostPaths.Resolve(Path.Combine(root, "data"), Path.Combine(root, "Local"), Path.Combine(root, "app", "platform"));
@@ -855,8 +861,18 @@ public static class HostUsersChecks
             var app = builder.Build();
             HostGate.Use(app, port, loop.Sessions, HostDashboard.PagePath);
             HostPages.Use(app, loop, () => "Test Server", nav: true);
+            var kudos = userPages ? new PlatformKudos(paths.Data) : null;
+            var records = userPages ? new HostUserRecords(paths.Data) : null;
+            var pushed = new List<(long, object)>();
+            if (kudos is not null && records is not null)
+            {
+                accounts.Suspended = records.IsSuspended;
+                accounts.Forget = user => { records.Forget(user.Id); kudos.MoveBadges(user.Summoner, null); };
+            }
+            var pages = kudos is null || records is null ? null
+                : new HostUserPage(loop, accounts, sessions, access, withGames ? games : null, chat, kudos, records, (account, body) => pushed.Add((account, body)));
             HostInvite.Map(app, loop, address ?? (() => TestHost), () => "Test Server", accounts, sessions, access, 8391, new string('A', 64),
-                games: withGames ? games : null, chat: chat);
+                games: withGames ? games : null, chat: chat, extras: pages?.Map(app));
             await app.StartAsync();
             var browser = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = true, CookieContainer = new CookieContainer(), UseProxy = false })
                 { BaseAddress = new Uri($"http://127.0.0.1:{port}"), Timeout = TimeSpan.FromSeconds(10) };
@@ -864,7 +880,7 @@ public static class HostUsersChecks
             return new Site
             {
                 Root = root, Loop = loop, Accounts = accounts, Sessions = sessions, Access = access, Manager = manager, Games = withGames ? games : null,
-                Chat = chat, App = app, Browser = browser, Host = host,
+                Chat = chat, App = app, Browser = browser, Host = host, Kudos = kudos, Records = records, Pushed = pushed,
             };
         }
 
