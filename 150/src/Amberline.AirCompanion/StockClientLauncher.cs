@@ -88,7 +88,7 @@ public sealed class StockClientLauncher
     {
         // A spectator's host is the local grid, which its argument never reads from ServerHost, so it is not resolved.
         var start = request.IsSpectator ? request : request with { ServerHost = GameAddress(request.ServerHost) };
-        var process = Process.Start(CreateStartInfo(Executable, start, MaestroPort))
+        var process = GameLargeMemory.Start(CreateStartInfo(Executable, start, MaestroPort), Console.WriteLine)
             ?? throw new IOException("The stock game client could not be started.");
         Console.WriteLine(GameFrameLimiter.Apply(process));
         Console.WriteLine(GameShopKeyboard.Apply(process));
