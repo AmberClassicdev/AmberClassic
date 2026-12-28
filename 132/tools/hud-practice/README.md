@@ -10,6 +10,6 @@ To build the tags again:
    `PracticePanel.as` before the class's closing brace.
 3. In `__Packages/Riot/Hud/Communication/CommandParser.as`, make `Riot.Hud.Main.practiceHeard(value);` the first line of `Add_Message`.
 4. Put only those two files (same folders) in a new folder and run `-importScript HudChat.gfx <new movie> <that folder>`.
-5. Compare the tags (only the DoInitAction tags of sprites 20480 and 20505 may change), then copy the new tag bodies, the stock SHA-256
-   and the SHA-256 of the new uncompressed movie into `HudPracticePanel.cs`. The check `air.hud-practice-panel` runs the patch on the
-   stock file (GAME_DATA_ROOT = the release folder).
+5. Compare the tags (only the DoInitAction tags of sprites 20480 and 20505 may change), then put the new tag bodies on the file host
+   (`132-parts/hud-practice-<tag>.bin`, never in the repository) and write their SHA-256, the stock one and the one of the new uncompressed movie
+   into `HudPracticePanel.cs`. The check `air.hud-practice-panel` runs the patch on the stock file (GAME_DATA_ROOT = the release folder).

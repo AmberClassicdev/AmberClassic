@@ -9,12 +9,14 @@ public static class HudPracticePanelChecks
     /// <summary>
     /// The player tool's practice panel (HudPracticePanel): on the stock 1.0.0.132 HudChat.gfx it gives exactly the expected movie, keeps the
     /// stock file beside it, leaves a second run and a file that is not the stock one alone. Needs the player's game files (GAME_DATA_ROOT, the
-    /// release folder).
+    /// release folder) and the new tags: from the folder AMBERLINE_SERVER_PARTS names, else from the file host.
     /// </summary>
     [Check("air.hud-practice-panel")]
     public static void PracticePanelPatchesOnlyTheStockChatMovie()
     {
         var release = Environment.GetEnvironmentVariable("GAME_DATA_ROOT") ?? throw new InvalidOperationException("GAME_DATA_ROOT is not set");
+        byte[] Part(string name, string sha) => Environment.GetEnvironmentVariable("AMBERLINE_SERVER_PARTS") is { Length: > 0 } parts
+            ? ServerPart.Checked(name, File.ReadAllBytes(Path.Combine(parts, name)), sha) : ServerPart.Fetch(name, sha);
         var stock = File.ReadAllBytes(Path.Combine(release, "DATA", "Menu", "HudChat.gfx"));
         TestAssert.Equal(HudPracticePanel.Stock, Convert.ToHexString(SHA256.HashData(stock)), "the release holds the stock chat movie");
         var folder = Path.Combine(Path.GetTempPath(), "hud-practice-" + Guid.NewGuid().ToString("N"));
@@ -23,7 +25,7 @@ public static class HudPracticePanelChecks
         {
             var path = Path.Combine(menu, "HudChat.gfx");
             File.WriteAllBytes(path, stock);
-            TestAssert.Equal("HudChat.gfx changed", HudPracticePanel.Apply(folder));
+            TestAssert.Equal("HudChat.gfx changed", HudPracticePanel.Apply(folder, Part));
             var patched = File.ReadAllBytes(path);
             TestAssert.True(HudPracticePanel.IsPatched(patched), "the written movie is the expected one");
             TestAssert.True(patched[0] == (byte)'C' && patched[1] == (byte)'F' && patched[2] == (byte)'X' && patched[3] == stock[3], "a compressed Scaleform movie of the same version");
