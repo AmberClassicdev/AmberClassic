@@ -91,6 +91,7 @@ public sealed class StockClientLauncher
         var process = Process.Start(CreateStartInfo(Executable, start, MaestroPort))
             ?? throw new IOException("The stock game client could not be started.");
         Console.WriteLine(GameFrameLimiter.Apply(process));
+        Console.WriteLine(GameShopKeyboard.Apply(process));
         return process;
     }
 

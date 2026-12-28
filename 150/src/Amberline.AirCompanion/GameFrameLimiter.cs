@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 
 namespace Amberline.AirCompanion;
 
@@ -34,11 +33,10 @@ internal static class GameFrameLimiter
         if (!OperatingSystem.IsWindows()) return "frame limiter: Riot's (not Windows)";
         try
         {
-            using var handle = OpenProcess(ProcessAccess, false, game.Id);
-            if (handle.IsInvalid) throw new Win32Exception();
-            if (FirstUnexpected((address, length) => Read(handle, address, length)) is { } other)
+            using var memory = GameMemory.Open(game);
+            if (FirstUnexpected(memory.Read) is { } other)
                 return $"frame limiter: left as it is (other bytes at 0x{other.Address:x})";
-            foreach (var patch in Patches) Write(handle, patch.Address, patch.Value);
+            foreach (var patch in Patches) memory.Write(patch.Address, [patch.Value]);
             return "frame limiter: corrected in memory";
         }
         catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or EntryPointNotFoundException)
@@ -50,36 +48,4 @@ internal static class GameFrameLimiter
     /// <summary>The first patch whose place does not hold Riot's instructions, or null when all of them do.</summary>
     internal static Patch? FirstUnexpected(Func<uint, int, byte[]> read) =>
         Patches.FirstOrDefault(patch => !read(patch.Address, patch.Expected.Length).AsSpan().SequenceEqual(patch.Expected));
-
-    private static byte[] Read(SafeHandle process, uint address, int length)
-    {
-        var bytes = new byte[length];
-        if (!ReadProcessMemory(process, (nint)address, bytes, length, out var read) || read != length) throw new Win32Exception();
-        return bytes;
-    }
-
-    private static void Write(SafeHandle process, uint address, byte value)
-    {
-        if (!VirtualProtectEx(process, (nint)address, 1, PageExecuteReadWrite, out var before)) throw new Win32Exception();
-        var done = WriteProcessMemory(process, (nint)address, [value], 1, out var written) && written == 1;
-        var error = Marshal.GetLastPInvokeError();
-        VirtualProtectEx(process, (nint)address, 1, before, out _);
-        if (!done) throw new Win32Exception(error);
-        FlushInstructionCache(process, (nint)address, 1);
-        if (Read(process, address, 1)[0] != value) throw new InvalidOperationException("the byte written does not read back");
-    }
-
-    private const uint ProcessAccess = 0x0008 | 0x0010 | 0x0020;   // VM_OPERATION, VM_READ, VM_WRITE
-    private const uint PageExecuteReadWrite = 0x40;
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern Microsoft.Win32.SafeHandles.SafeProcessHandle OpenProcess(uint access, bool inherit, int id);
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool ReadProcessMemory(SafeHandle process, nint address, byte[] buffer, nint size, out nint read);
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool WriteProcessMemory(SafeHandle process, nint address, byte[] buffer, nint size, out nint written);
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool VirtualProtectEx(SafeHandle process, nint address, nint size, uint protection, out uint before);
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool FlushInstructionCache(SafeHandle process, nint address, nint size);
 }
