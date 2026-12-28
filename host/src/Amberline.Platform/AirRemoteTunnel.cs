@@ -147,14 +147,13 @@ public static class AirRemoteTunnel
             SignInRequest? request;
             try { request = await context.Request.ReadFromJsonAsync<SignInRequest>(context.RequestAborted); }
             catch (JsonException) { return Results.BadRequest(); }
+            if (access.Begin(address, request?.Username) > TimeSpan.Zero) return Results.StatusCode(StatusCodes.Status429TooManyRequests);
             var account = request is { Username: { Length: > 0 and <= 64 } user, Password: { Length: > 0 and <= 256 } secret }
                 ? accounts.Authenticate(user, secret)
                 : stay is not null && request?.StayToken is { } kept ? stay.AccountFor(kept, accounts.Stored) : null;
             if (account is null)
-            {
-                access.Failed(address);
                 return Results.Json(new { error = "invalid_credentials" }, statusCode: StatusCodes.Status403Forbidden);
-            }
+            access.Succeeded(address, request!.Username);
             var (token, expires) = access.Issue(account.Id);
             return Results.Json(new { token, expires });
         });
@@ -167,13 +166,12 @@ public static class AirRemoteTunnel
             SignInRequest? request;
             try { request = await context.Request.ReadFromJsonAsync<SignInRequest>(context.RequestAborted); }
             catch (JsonException) { return Results.BadRequest(); }
+            if (access.Begin(address, request?.Username) > TimeSpan.Zero) return Results.StatusCode(StatusCodes.Status429TooManyRequests);
             var account = request is { Username: { Length: > 0 and <= 64 } user, Password: { Length: > 0 and <= 256 } secret }
                 ? accounts.Authenticate(user, secret) : null;
             if (account is null)
-            {
-                access.Failed(address);
                 return Results.Json(new { error = "invalid_credentials" }, statusCode: StatusCodes.Status403Forbidden);
-            }
+            access.Succeeded(address, request!.Username);
             return Results.Json(new { token = stay.Issue(account), user = account.Username });
         });
         app.MapPost(StayForgetPath, async (HttpContext context) =>

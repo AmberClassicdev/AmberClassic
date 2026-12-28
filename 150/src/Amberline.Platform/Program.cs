@@ -180,7 +180,7 @@ public static class Program
         accounts.RetireRunes(Console.Out);
         // NOT RETAIL (batch 751): retail had no host switch for skins, RP or champions; the store's live controls start from platform.json (a file without the fields: all on).
         accounts.Controls = PlatformControls.From(settings);
-        await using var manager = new GameManager(hostSettings, Path.Combine(home, "games"));
+        await using var manager = new GameManager(hostSettings, Path.Combine(home, "games")) { SeatKeys = true };
         // Batch 846: the spectator grid (127.0.0.1:8088, bound when the first spectated game registers); streams an earlier run left go now.
         SpectatorGrid.DeleteLeftovers(Path.Combine(home, "games"));
         // DIAGNOSTICS (batch 878): a throwaway Platform (host/tools/air-page-shots.ps1) keeps its grid off the client's 8088, which is the
@@ -301,6 +301,13 @@ public static class Program
             signUp: signUp, board: games.HostBoard, endGame: id => manager.StopAsync(new HostGuest("", "", "", Admin: true), id), demoData: host.DemoData,
             oldShortcuts: oldShortcuts)
             { Support = HostSupport.For(host, settings, manager, accounts, sessions) };
+        // First, so every limit below counts the visitor and not the proxy.
+        app.Use((context, next) =>
+        {
+            if (context.Connection.LocalPort == settings.RemotePort)
+                context.Connection.RemoteIpAddress = VisitorAddress(context.Connection.RemoteIpAddress, context.Request.Headers["X-Forwarded-For"]);
+            return next(context);
+        });
         UseRegistrationProxy(app, settings);
         app.UseRateLimiter();
         app.Use(async (context, next) =>
@@ -413,6 +420,18 @@ public static class Program
     public const string LoginQueuePath = "/login-queue/rest/queue/authenticate";
 
     /// <summary>
+    /// NOT RETAIL: the address the limits count for a request on the friends' port. A web server on this PC (the public website's reverse
+    /// proxy) passes the visitor's address in X-Forwarded-For; only a loopback peer is believed, and only the last entry, the one that
+    /// proxy wrote itself. Anything else keeps the connection's own address.
+    /// </summary>
+    public static IPAddress? VisitorAddress(IPAddress? peer, IEnumerable<string?> forwardedFor)
+    {
+        if (peer is null || !IPAddress.IsLoopback(peer)) return peer;
+        var last = forwardedFor.LastOrDefault()?.Split(',')[^1].Trim();
+        return IPAddress.TryParse(last, out var visitor) ? visitor : peer;
+    }
+
+    /// <summary>
     /// The global per-address request limit: 180 requests a minute, except the public-port caps below.
     /// NOT RETAIL: security additions for the public port (retail served this art and no companion at all). The images
     /// (<c>/img</c>, <c>/store/img</c>, <c>/store/art</c>) get a bucket of 1000 refilled at 20 a second, enough for a whole
@@ -462,10 +481,13 @@ public static class Program
         var payload = context.Request.HasFormContentType
             ? (await context.Request.ReadFormAsync(context.RequestAborted))["payload"].ToString() : "";
         var split = payload.IndexOf(",password=", StringComparison.Ordinal);
-        var account = payload.StartsWith("user=", StringComparison.Ordinal) && split >= 5
-            ? accounts.Authenticate(payload[5..split], payload[(split + 10)..])
+        var typed = payload.StartsWith("user=", StringComparison.Ordinal) && split >= 5 ? payload[5..split] : null;
+        // Counted before the check, so attempts sent at the same time cannot pass the throttle together.
+        if (remote?.Begin(address, typed) is { } held && held > TimeSpan.Zero) return AttemptRateTooFast(held);
+        var account = typed is not null
+            ? accounts.Authenticate(typed, payload[(split + 10)..])
             : stay is not null && StaySignedIn.TokenOf(payload) is { } kept ? stay.AccountFor(kept, accounts.Stored) : null;
-        if (account is null) remote?.Failed(address);
+        if (account is not null) remote?.Succeeded(address, typed);
         // LoginView handles credential failures through HTTP 403. A successful
         // HTTP response with FAILED never opens the alert that re-enables input.
         return account is null

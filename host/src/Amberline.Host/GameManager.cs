@@ -158,6 +158,12 @@ public sealed class GameManager : IAsyncDisposable
     /// <see cref="Amberline.Network.Spectator.SpectatorRecording.FolderName"/> (batch 846's contract).</summary>
     public string SpectatorFolder(Guid id) => Path.Combine(_directory, id.ToString("N"), Amberline.Network.Spectator.SpectatorRecording.FolderName);
 
+    /// <summary>
+    /// Each player receives their own seat's key instead of the match key (<see cref="Amberline.Network.Sessions.SeatKey"/>). Only for a line
+    /// whose game server derives them too; off by default.
+    /// </summary>
+    public bool SeatKeys { get; init; }
+
     /// <summary>DIAGNOSTICS: test seam; sees each game server's start (arguments and environment) just before the process starts.</summary>
     public Action<ProcessStartInfo>? Starting { get; set; }
 
@@ -229,7 +235,9 @@ public sealed class GameManager : IAsyncDisposable
             if (!MayClaim(game.Players[seat - 1], local)) throw new RemoteFault(403, "Only the host PC can claim this seat.");
             game.Claims[seat] = guest.Id;
             Save(game);
-            return new JoinGameReply(game.Port, game.Players[seat - 1].PlayerId ?? seat, game.Key);
+            var playerId = game.Players[seat - 1].PlayerId ?? seat;
+            return new JoinGameReply(game.Port, playerId,
+                SeatKeys ? Amberline.Network.Sessions.SeatKey.Derive(game.Key, (ulong)playerId) : game.Key);
         }
     }
 
@@ -314,6 +322,7 @@ public sealed class GameManager : IAsyncDisposable
                          Path.Combine(game.Directory, "logs"), "--launcher-control", "--managed-status", "--map-id", game.MapId.ToString() }) start.ArgumentList.Add(arg);
             if (game.Mode is { } gameMode) { start.ArgumentList.Add("--game-mode"); start.ArgumentList.Add(gameMode); }
             start.Environment["AMBERLINE_MATCH_KEY"] = game.Key;
+            start.Environment[Amberline.Network.Sessions.SeatKey.Variable] = SeatKeys ? "1" : "0";
             // Batch 848: a spectated game records its stream (batch 846's contract): the folder as a switch, the chunk key in the environment.
             if (game.SpectatorKey is { } spectatorKey)
             {

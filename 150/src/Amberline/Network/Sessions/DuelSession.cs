@@ -31,6 +31,8 @@ public sealed partial class DuelSession
     private readonly SessionParticipant[] _participants;
     private readonly SessionSpawnService _spawn;
     private readonly LegacyBlowfishCipher _cipher;
+    // NOT RETAIL: one cipher per human seat (SeatKey) when the host asked for seat keys; null keeps the match cipher for every seat.
+    private Dictionary<ulong, LegacyBlowfishCipher>? _seatCiphers;
     private readonly int _mapId;
     /// <summary>The SynchVersion and result mode (<see cref="SessionDependencies.Mode"/>, batch 669).</summary>
     private readonly string _mode;
@@ -330,7 +332,7 @@ public sealed partial class DuelSession
     {
         if (connectionId <= 0)
             return null;
-        if (!SessionKeyCheck.TryReadPlayerId(keyCheck, _cipher, out var playerId))
+        if (!TryReadKeyCheck(keyCheck, out var playerId))
             return null;
 
         var participant = _participants.FirstOrDefault(item => item.PlayerId == playerId);
@@ -381,7 +383,7 @@ public sealed partial class DuelSession
         ReadOnlySpan<byte> keyCheck)
     {
         if (connectionId <= 0 || !Started ||
-            !SessionKeyCheck.TryReadPlayerId(keyCheck, _cipher, out var playerId))
+            !TryReadKeyCheck(keyCheck, out var playerId))
             return null;
 
         var participant = _participants.FirstOrDefault(item => item.PlayerId == playerId);
@@ -869,7 +871,7 @@ public sealed partial class DuelSession
         // The client Blowfish-encrypts channels 1 and 5 and its channel-2 clock reply (49 bytes: whole blocks, then the tail clear).
         var encrypted = channel is 1 or 2 or 5 && wire.Length >= LegacyBlowfishCipher.BlockSize;
         // Patch 150: the rest of the session reads the 132 numbering and layouts (Patch150Wire), for the packets of a real client.
-        var decrypted = encrypted ? _cipher.Decrypt(wire) : wire;
+        var decrypted = encrypted ? CipherFor(connectionId).Decrypt(wire) : wire;
         var plaintext = ClientWire150 ? Patch150Wire.FromClient(channel, decrypted) : decrypted;
         var input = new SessionInput(connectionId, channel, wire, plaintext, encrypted);
         var output = new List<SessionOutboundPacket>();
@@ -1717,7 +1719,35 @@ public sealed partial class DuelSession
             yield return new SessionOutboundPacket(connectionId, packet);
     }
 
-    public byte[] BuildKeyCheck(ulong playerId) => SessionKeyCheck.Build(playerId, _cipher);
+    public byte[] BuildKeyCheck(ulong playerId) => SessionKeyCheck.Build(playerId, SeatCipher(playerId));
+
+    /// <summary>NOT RETAIL: gives every human seat its own cipher, from <see cref="SeatKey"/>. Called before a client connects.</summary>
+    public void UseSeatKeys(string matchKey)
+    {
+        if (_participants.Any(participant => participant.ConnectionId is not null))
+            throw new InvalidOperationException("The seat keys are set before a client connects.");
+        _seatCiphers = _participants.Where(participant => !participant.IsBot).ToDictionary(participant => participant.PlayerId,
+            participant => new LegacyBlowfishCipher(System.Text.Encoding.ASCII.GetBytes(SeatKey.Derive(matchKey, participant.PlayerId))));
+    }
+
+    /// <summary>The cipher of a connection: its seat's, or the match's without seat keys.</summary>
+    internal LegacyBlowfishCipher CipherFor(long connectionId) =>
+        _seatCiphers is not null && Participant(connectionId) is { } participant ? SeatCipher(participant.PlayerId) : _cipher;
+
+    /// <summary>Reads a key check with the cipher of the seat it names; the key of one seat never opens another.</summary>
+    internal bool TryReadKeyCheck(ReadOnlySpan<byte> keyCheck, out ulong playerId)
+    {
+        var cipher = _cipher;
+        if (_seatCiphers is not null && (keyCheck.Length != SessionKeyCheck.Length || !_seatCiphers.TryGetValue(
+                System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(keyCheck[sizeof(ulong)..]), out cipher)))
+        {
+            playerId = 0;
+            return false;
+        }
+        return SessionKeyCheck.TryReadPlayerId(keyCheck, cipher, out playerId);
+    }
+
+    private LegacyBlowfishCipher SeatCipher(ulong playerId) => _seatCiphers?.GetValueOrDefault(playerId) ?? _cipher;
 
     private SessionParticipant RequireParticipant(long connectionId) =>
         Participant(connectionId) ?? throw new InvalidOperationException("Connection is not authenticated.");
