@@ -599,7 +599,7 @@ public static partial class PlatformStore
         _ => null,
     };
 
-    private static object Fulfillment(PlatformStoreItem item, PlatformAccount account, PlatformEconomyState economy,
+    internal static object Fulfillment(PlatformStoreItem item, PlatformAccount account, PlatformEconomyState economy,
         int quantity, bool rpOff)
     {
         if (item.Kind == "BOOST") return AirDtos.ActiveBoostsNotification(account, rpOff);
