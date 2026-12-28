@@ -167,6 +167,9 @@ tell:                                ; eax = the movie's function, TEXT its text
     ret
 
 ; a key goes down: its characters go to the movie, one call each, as decimal codes
+; The game fills its 16-bit characters with ToAsciiEx, which writes bytes: for one character only the low byte is written, the high one is
+; whatever the stack held. For two (a dead key the letter does not take) both are in the first one and the second is never written.
+; Only ASCII goes on: the other bytes depend on the player's code page, and the item names of the client are English.
 down:
     cmp dword [HELD], 0
     je .stock
@@ -190,17 +193,24 @@ down:
     add esp, 8
     mov edi, [esp+4]
     mov ebp, [esp+8]
+    sub ebp, edi
+    shr ebp, 1                       ; how many characters
+    jz .free
+    cmp ebp, 2
+    jbe .next
+    mov ebp, 2
 .next:
-    cmp edi, ebp
-    jae .free
-    movzx eax, word [edi]
-    add edi, 2
-    test eax, eax
-    jz .next
+    movzx eax, byte [edi]
+    inc edi
+    lea ecx, [eax-1]
+    cmp ecx, 127
+    jae .skip
     call decimal
     mov eax, n_key
     call tell
-    jmp .next
+.skip:
+    dec ebp
+    jnz .next
 .free:
     mov eax, [esp+4]
     test eax, eax
