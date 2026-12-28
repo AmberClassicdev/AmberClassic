@@ -450,4 +450,73 @@ public static class JayceChecks
         TestAssert.True(Buff(match.Hero, "JaycePassiveMeleeAttack") is null, "the hammer charge is spent");
         TestAssert.True(hammer >= 3, $"the hammer keeps swinging after its charged hit ({hammer} swings in 6 s)");
     }
+
+    // Riot's 1.0.0.151 and 152 replays: the shot that puts the debuff on meets the target's full armor, plain or Hyper Charge, and the armor falls at
+    // the target's next update. The foe wears Thornmail so its armor comes from its stats, which the debuff's share is taken from.
+    [Check("authored150.jayce-the-shot-that-shreds-meets-the-full-armor-and-the-next-ones-the-reduced")]
+    public static void ShredStartsAfterItsShot()
+    {
+        foreach (var hyper in new[] { false, true })
+        {
+            using var match = new Match("Jayce", foeChampion: "Orianna");
+            match.Learn(3);
+            match.Foe.Inventory = [new InventorySlot(3075), null, null, null, null, null];
+            match.Runtime.HeroStats.Refresh(match.Foe, push: false);
+            match.Hero.Position = new Position2(7000, 7000);
+            match.Foe.Position = new Position2(7400, 7000);
+            match.Advance(0.3);
+            ToCannon(match);
+            var full = match.Foe.Armor;
+            TestAssert.True(full > 100, $"the foe has armor ({full})");
+            var shred = Effect("JayceStanceHtG", 2, 3) / 100.0;
+            TestAssert.True(shred is > 0 and < 1, $"HtG Effect2 is the shred in percent ({shred})");
+            if (hyper) TestAssert.True(match.Cast(1), "Hyper Charge casts");
+            match.Hero.AttackTarget = match.Foe.NetId;
+            match.Advance(3.0);
+            var hits = HitsOn(match, "Foe").Where(hit => hit.Kind == "Basic").ToList();
+            TestAssert.True(hits.Count >= 2, $"two shots land ({hits.Count})");
+            TestAssert.Near(100 / (100 + full), hits[0].Dealt / hits[0].Raw, 1e-4, $"the first shot meets the full armor (hyper {hyper})");
+            TestAssert.Near(100 / (100 + full * (1 - shred)), hits[1].Dealt / hits[1].Raw, 1e-4, $"the second the reduced armor (hyper {hyper})");
+            TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failure");
+        }
+    }
+
+    [Check("authored150.jayce-hammer-charge-adds-ability-power")]
+    public static void HammerChargeAbilityPower()
+    {
+        using var match = Arena();
+        match.Hero.Inventory = [new InventorySlot(1058), null, null, null, null, null];
+        match.Runtime.HeroStats.Refresh(match.Hero, push: false);
+        ToCannon(match);
+        match.Advance(6.0);
+        TestAssert.True(match.Cast(3), "Transform back");
+        match.Advance(0.5);
+        TestAssert.True(match.Hero.AbilityPower > 50, $"Jayce has ability power ({match.Hero.AbilityPower})");
+        TestAssert.True(match.Runtime.Combat.QueueBasicAttack(match.Hero, match.Foe), "attack queued");
+        match.Advance(1.0);
+        var procs = HitsOn(match, "Foe").Where(hit => hit.Kind == "Proc").ToList();
+        TestAssert.Equal(1, procs.Count, "one bonus hit");
+        TestAssert.Near(Effect("JayceStanceGtH", 5, 1) + 0.4 * match.Hero.AbilityPower, procs[0].Raw, 1e-3, "Effect5 and 0.4 of the ability power");
+    }
+
+    // In Riot's 1.0.0.151 and 152 replays Sheen's damage is not scaled by Hyper Charge's percentage: 1.0 of the base attack damage on an 85 % shot.
+    [Check("authored150.jayce-hyper-charge-does-not-scale-sheen")]
+    public static void HyperChargeAndSheen()
+    {
+        using var match = Arena();
+        match.Hero.Inventory = [new InventorySlot(3057), null, null, null, null, null];
+        match.Runtime.HeroStats.Refresh(match.Hero, push: false);
+        match.Advance(0.1);
+        ToCannon(match);
+        match.Foe.Position = new Position2(7400, 7000);
+        TestAssert.True(match.Cast(1), "Hyper Charge casts");
+        TestAssert.True(Buff(match.Hero, "Sheen") is not null, $"Sheen is armed ({Names(match.Hero)})");
+        match.Hero.AttackTarget = match.Foe.NetId;
+        match.Advance(1.0);
+        var hits = HitsOn(match, "Foe").Where(hit => hit.Kind == "Basic").ToList();
+        TestAssert.True(hits.Count >= 2, $"two shots land ({hits.Count})");
+        var scaled = match.Hero.AttackDamage * Effect("JayceHyperCharge", 4, 1) / 100.0;
+        TestAssert.Near(scaled + match.Hero.AttackDamage, hits[0].Raw, 0.05, "the first shot adds the whole base attack damage (Sheen gives none itself)");
+        TestAssert.Near(scaled, hits[1].Raw, 0.05, "the second has no Sheen");
+    }
 }

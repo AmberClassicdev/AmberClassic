@@ -18,6 +18,8 @@ OnBuffDeactivateBuildingBlocks = {
 }
 -- The cast spell deals the hit: the attack's damage first, then the magic damage (Riot's 151 server sent the two ApplyDamage packets in that
 -- order, attack 0x0C then magic 0x14, in 40 of the 44 casts), as the shipped JaxRelentlessAttack does for Jax's third attack.
+-- The magic damage adds 0.4 of Jayce's ability power: the Coefficient of JayceStanceGtH's 150 record, which the tooltip does not print. The six
+-- readable hits on champions with ability power in Riot's 1.0.0.151 replays are base + 0.4 AP (62 at 5 AP, 112 and 152 at 30), none the base alone.
 TargetExecuteBuildingBlocks = {
   {Function = BBIf, Params = {Src1Var = "HitResult", Value2 = HIT_Dodge, CompareOp = CO_NOT_EQUAL}, SubBlocks = {
     {Function = BBIf, Params = {Src1Var = "HitResult", Value2 = HIT_Miss, CompareOp = CO_NOT_EQUAL}, SubBlocks = {
@@ -32,7 +34,7 @@ TargetExecuteBuildingBlocks = {
             OwnerVar = "Owner", Function = GetSlotSpellLevel}},
           {Function = BBGetSpellEffect, Params = {DestVar = "Damage", Effect = 5, SpellName = "JayceStanceGtH", LevelVar = "RLevel"}},
           {Function = BBApplyDamage, Params = {AttackerVar = "Owner", CallForHelpAttackerVar = "Owner", TargetVar = "Target", Damage = 0,
-            DamageVar = "Damage", DamageType = MAGIC_DAMAGE, SourceDamageType = DAMAGESOURCE_PROC, PercentOfAttack = 1, SpellDamageRatio = 0,
+            DamageVar = "Damage", DamageType = MAGIC_DAMAGE, SourceDamageType = DAMAGESOURCE_PROC, PercentOfAttack = 1, SpellDamageRatio = 0.4,
             PhysicalDamageRatio = 1, IgnoreDamageIncreaseMods = false, IgnoreDamageCrit = false}},
           {Function = BBGetSkinID, Params = {UnitVar = "Owner", SkinIDVar = "JayceSkin"}},
           {Function = BBIf, Params = {Src1Var = "JayceSkin", Value2 = 1, CompareOp = CO_EQUAL}, SubBlocks = {
