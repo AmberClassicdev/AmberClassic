@@ -415,6 +415,23 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
     }
 
     /// <summary>
+    /// NOT RETAIL, 1.0.0.150 line: runs <paramref name="change"/> on a login that no queue, lobby or unfinished match holds (as
+    /// <see cref="DeleteAccount"/> decides it), so none of them keeps a name or a level the login no longer has.
+    /// </summary>
+    public FreeOutcome WhileFree(long accountId, Action change)
+    {
+        lock (_gate)
+        {
+            if (Holds(accountId)) return FreeOutcome.InGame;
+            var running = manager.List(new HostGuest("", "", "", Admin: true))
+                .Where(match => match.State is not ("Stopped" or "Failed" or "Interrupted")).Select(match => match.Id).ToHashSet();
+            if (accounts.InMatch(accountId, running.Contains)) return FreeOutcome.InGame;
+            change();
+            return FreeOutcome.Done;
+        }
+    }
+
+    /// <summary>
     /// NOT RETAIL: the Users page's status (batch 748): each login a game holds (as <see cref="DeleteAccount"/> counts them), with when its match
     /// started launching or playing, or null while it waits in a queue, a lobby or champion select.
     /// </summary>

@@ -440,7 +440,7 @@ public static class HostPages
         text-transform:uppercase;box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 3px 0 #3b2c13}
         .actions a:not(.button):hover{color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 3px 0 #3b2c13,0 0 16px rgba(201,171,111,.5)}
         .buttons{display:flex;flex-wrap:wrap;gap:12px}
-        .choice+.buttons{margin-top:16px}
+        .choice+.buttons,.buttons.under{margin-top:16px}
         .wait{margin:12px 0 0;font-weight:600}
         .wait:empty{display:none}
         .sub{margin:0 0 8px 2rem}
@@ -473,6 +473,14 @@ public static class HostPages
         .wide>table{margin:0}
         .wide:has(>table[hidden]){display:none}
         @media (max-width:23rem){.wide th,.wide td{padding-right:8px}.wide td button{padding-left:8px;padding-right:8px}}
+        .ribbons{display:flex;gap:6px}
+        @media (max-width:30rem){td .ribbons{flex-wrap:wrap;width:78px}}
+        td .ribbon,.ribbon{width:36px;min-height:36px;padding:0;border-color:var(--line);background:transparent;box-shadow:none;color:var(--muted);letter-spacing:0}
+        .ribbon[aria-pressed=true]{color:#0b1220;font-weight:700}
+        .ribbon.leader[aria-pressed=true]{border-color:#e8c04a;background:#e8c04a}
+        .ribbon.mentor[aria-pressed=true]{border-color:#7db4f0;background:#7db4f0}
+        .ribbon.teammate[aria-pressed=true]{border-color:#7fd08c;background:#7fd08c}
+        .ribbon.opponent[aria-pressed=true]{border-color:#f08a7d;background:#f08a7d}
         td button{min-height:36px;padding:4px 12px;overflow-wrap:normal}
         td form{margin:0}
         .field-error{margin:0 0 6px;color:var(--bad);font-weight:600}
@@ -483,7 +491,8 @@ public static class HostPages
         footer p{max-width:none;margin:0}
         @media (forced-colors:active){.frame,.side,.tile,.game-card,.folder,.status,.mark,.badge,.warn,.actions a:not(.button){border-color:CanvasText}
         .side a[aria-current=page]{outline:2px solid;outline-offset:-2px}
-        .side a[aria-current=page]:focus-visible{outline:3px solid;outline-offset:2px}}
+        .side a[aria-current=page]:focus-visible{outline:3px solid;outline-offset:2px}
+        .ribbon{border-color:CanvasText}.ribbon[aria-pressed=true]{outline:3px solid;outline-offset:-3px}}
         """;
 
     /// <summary>

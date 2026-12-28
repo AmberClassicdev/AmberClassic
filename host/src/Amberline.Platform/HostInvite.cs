@@ -8,6 +8,14 @@ using Microsoft.AspNetCore.Antiforgery;
 namespace Amberline.Platform;
 
 /// <summary>
+/// NOT RETAIL: what a patch line adds to the Users page (the 1.0.0.150 line's <c>HostUserPage</c>), as markup: the address of a user's own page,
+/// the marks after the name, one more column (its heading and each row's cell, given the form token), the host's own login above the table and
+/// a line under it.
+/// </summary>
+public sealed record HostUserExtras(Func<PlatformAccount, string> PageOf, Func<PlatformAccount, string> Marks, string Heading,
+    Func<string, PlatformAccount, string> Cell, Func<string, PlatformAccount, string> Own, string Legend);
+
+/// <summary>
 /// NOT RETAIL: Users and Add a user (Amberline Host design, section 2.4; batch 748 made Invite a friend and Friends one page; retail players
 /// signed up on Riot's website and downloaded Riot's installer). Under <c>/host</c>, behind <see cref="HostGate"/>. Add a user makes the
 /// login with <see cref="PlatformAccounts.RegisterPublic"/> and a generated password shown once (never logged, never stored in plain text),
@@ -61,9 +69,11 @@ public static class HostInvite
     /// </summary>
     /// <param name="loginCopy">Batch 830: the offer to copy the other line's logins on Users (the 1.0.0.132 line's Program.cs passes it), or none.</param>
     /// <param name="oldShortcuts">Batch 856: Move my 1.0.0.126 players here and its guiding, beside that offer (the 1.0.0.132 line's), or none.</param>
+    /// <param name="extras">What the 1.0.0.150 line adds to each user's row (its own page and the Honor ribbons), or none.</param>
     public static void Map(WebApplication app, HostLoop loop, Func<string?> publicHost, Func<string?> serverName, PlatformAccounts accounts,
         PlatformSessions sessions, AirRemoteAccess remoteAccess, int remotePort, string certificateSha256, HostSelfRegistration? signUp = null,
-        PlatformGames? games = null, AirXmppHost? chat = null, HostLoginCopy? loginCopy = null, HostOldShortcuts? oldShortcuts = null)
+        PlatformGames? games = null, AirXmppHost? chat = null, HostLoginCopy? loginCopy = null, HostOldShortcuts? oldShortcuts = null,
+        HostUserExtras? extras = null)
     {
         string Name() => serverName() ?? DefaultName;
         var removal = new UserRemoval(loop, accounts, games, sessions, remoteAccess, chat);
@@ -222,10 +232,10 @@ public static class HostInvite
                         ? Post(account, "password", "New password", "for " + name, making) + Post(account, "disable", "Disable", name)
                         : Post(account, "enable", "Enable", name, making)) +
                     $"<a class=\"button secondary small\" href=\"{UsersPath}/delete?id={account.Id}\">Delete<span class=vh> {name}</span></a>";
-                return $"<tr><td><b>{name}</b>" +
+                return $"<tr{(extras is null ? "" : $" id=user-{account.Id}")}><td>{(extras is null ? $"<b>{name}</b>" : $"<a href=\"{extras.PageOf(account)}\"><b>{name}</b></a>")}" +
                     (account.Summoner.Equals(account.Username, StringComparison.OrdinalIgnoreCase) ? "" : $" <span class=tip>{WebUtility.HtmlEncode(account.Summoner)}</span>") +
-                    (account.SignedUp ? " <span class=mark>Signed up</span>" : "") + (account.AccessRemovedAt is null ? "" : " <span class=mark>Disabled</span>") +
-                    $"</td><td class={(live ? "\"words ok\"" : "words")}>{status}</td><td><div class=buttons>{actions}</div></td></tr>";
+                    (account.SignedUp ? " <span class=mark>Signed up</span>" : "") + (account.AccessRemovedAt is null ? "" : " <span class=mark>Disabled</span>") + extras?.Marks(account) +
+                    $"</td><td class={(live ? "\"words ok\"" : "words")}>{status}</td>{(extras is null ? "" : $"<td>{extras.Cell(token, account)}</td>")}<td><div class=buttons>{actions}</div></td></tr>";
             }
             var shown = (note is null ? "" : done ? $"<p class=notice role=status>{WebUtility.HtmlEncode(note)}</p>" : HostPages.Errors((note, null))) +
                 (unsaved is null ? "" : $"<p class=warn>{WebUtility.HtmlEncode(unsaved)}</p>");
@@ -247,11 +257,11 @@ public static class HostInvite
             // The search box filters the rows in the page (page.js); without the script it stays hidden and the table is simply complete.
             var list = users.Length == 0 ? "<p class=empty>No users yet. Add one or turn on sign-ups.</p>"
                 : "<p class=table-search data-needs-script hidden><label for=user-search>Search users</label><input type=search id=user-search autocomplete=off></p>" +
-                  "<table><thead><tr><th scope=col>User</th><th scope=col>Status</th><th scope=col>Actions</th></tr></thead>" +
+                  $"<table><thead><tr><th scope=col>User</th><th scope=col>Status</th>{(extras is null ? "" : $"<th scope=col>{extras.Heading}</th>")}<th scope=col>Actions</th></tr></thead>" +
                   $"<tbody id=users>{string.Concat(users.Select(Row))}</tbody></table><p id=users-none class=empty hidden>No users match your search.</p>" +
                   "<p class=tip>New password and Disable log the user out immediately and keep their games. Delete cannot be undone.</p>";
             return $"<h1>Users ({users.Length})</h1>{shown}<div class=\"buttons user-actions\"><a class=button href={AddPath}>Add a user</a>{copy}</div>" +
-                $"{inviteBox}{loginCopy?.Offer(token, setup: false)}{oldShortcuts?.Offer(token)}{list}";
+                $"{inviteBox}{loginCopy?.Offer(token, setup: false)}{oldShortcuts?.Offer(token)}{(host is { } id && accounts.Find(id) is { } own ? extras?.Own(token, own) : null)}{list}{extras?.Legend}";
         }
     }
 
