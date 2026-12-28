@@ -158,6 +158,11 @@ internal static class CompanionLine
         string hud;
         try { hud = "hud: " + HudChatRestore.Apply(gameRelease); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { hud = "hud: HudChat.gfx not restored (" + exception.Message + ")"; }
+        // Owner, 27 December 2026: a search box in the item shop. Never stops a start.
+        string shop;
+        try { shop = "shop: " + ItemShopSearch.Apply(gameRelease); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
+        { shop = "shop: ItemShop.gfx not changed (" + exception.Message + ")"; }
         // Owner, 21 December 2026: the sound listener is at the game's own height again; an earlier build's Audio.ini is removed. Never stops a start.
         string audio;
         try { audio = "audio: " + AudioListenerFile.Restore(gameRelease); }
@@ -167,7 +172,7 @@ internal static class CompanionLine
         try { dxvk = "dxvk: " + GameDxvk.Remove(gameRelease); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         { dxvk = "dxvk: not removed this start (" + exception.Message + ")"; }
-        return hud + "; " + audio + "; " + dxvk + "; runtimes: " + GameRuntimes.Ensure(gameRelease).Log;
+        return hud + "; " + shop + "; " + audio + "; " + dxvk + "; runtimes: " + GameRuntimes.Ensure(gameRelease).Log;
     }
 
     /// <summary>
