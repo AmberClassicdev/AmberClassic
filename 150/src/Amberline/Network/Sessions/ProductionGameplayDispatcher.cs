@@ -739,6 +739,7 @@ internal sealed partial class ProductionGameplayDispatcher
             }, loop: emote == ChampionEmote.Dance);
         }
         _effects.PlayEmote(hero, emote);
+        _spells.UnitScripts?.Buffs?.OnEmote(hero, (uint)emote); // TreelineMasterBuff: Vilemaw may dance along
     }
 
     private void StopHero(Entity hero, bool replicate = true)
