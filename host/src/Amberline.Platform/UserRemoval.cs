@@ -35,6 +35,7 @@ internal sealed class UserRemoval(HostLoop loop, PlatformAccounts accounts, Plat
         }
         Tidy("their remote sign-in", () => remoteAccess.Revoke(user.Id));
         Tidy("their chat contacts", () => chat?.Forget(user.Id));
+        Tidy("the host's records about them", () => accounts.Forget?.Invoke(user));
         Tidy("the Cheat commands list", () => ClearCheats(user.Id));
         return new(DeleteOutcome.Deleted, unsaved);
     }

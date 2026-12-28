@@ -205,6 +205,10 @@ public static class Program
         // 1.0.0.150 line: AIR 1.70's mastery pages, kept beside the accounts (PlatformMasteryBooks).
         var kudos = new PlatformKudos(home);
         games.HonorBadges = kudos.Badges;
+        // NOT RETAIL: the host's notes and suspensions (HostUserPage); a suspended login is refused at every sign-in until its time is over.
+        var records = new HostUserRecords(home);
+        accounts.Suspended = records.IsSuspended;
+        accounts.Forget = user => { records.Forget(user.Id); kudos.MoveBadges(user.Summoner, null); };
         var services = new PlatformServices(accounts, sessions, games, settings.HttpPort, new PlatformMasteryBooks(home), kudos);
         await using var chat = new AirXmppHost(accounts, sessions, Path.Combine(home, "social"), settings.XmppPort);
         chat.ActiveChampion = games.ActivePresenceChampion;
@@ -217,7 +221,7 @@ public static class Program
         // NOT RETAIL: the friend's tunnel bearer tokens, persisted beside the host certificate (see AirRemoteAccess). Batch 748: a token
         // counts only while its login exists and is not disabled, so a revoke that was never saved cannot bring a deleted or disabled login's
         // tunnel back (the tunnels, their sign-in check and the ladder all ask AccountFor).
-        var remoteAccess = new AirRemoteAccess(remoteDirectory) { Allowed = id => accounts.Find(id) is { AccessRemovedAt: null } };
+        var remoteAccess = new AirRemoteAccess(remoteDirectory) { Allowed = id => accounts.Find(id) is { AccessRemovedAt: null } && !records.IsSuspended(id) };
         var stay = new StaySignedIn(remoteDirectory);
         var pin = tls.GetCertHashString(System.Security.Cryptography.HashAlgorithmName.SHA256);
         // NOT RETAIL: people register themselves on the friends' port while Settings' switch is on (HostSelfRegistration); home mode only.
@@ -341,7 +345,9 @@ public static class Program
         if (host is not null) HostUpdates.Map(app, host, () => HostDashboard.RunningGames(manager).Count);
         // NOT RETAIL: Users and Add a user: the logins, their status and actions, and the invite link, under the gated /host pages.
         if (host is not null) HostInvite.Map(app, host, () => steps!.PublicHost, () => steps!.ServerName, accounts, sessions, remoteAccess,
-            settings.RemotePort, pin, signUp, games, chat, copy, oldShortcuts);
+            settings.RemotePort, pin, signUp, games, chat, copy, oldShortcuts,
+            // NOT RETAIL, 1.0.0.150 line: each user's own page and the Honor ribbons.
+            new HostUserPage(host, accounts, sessions, remoteAccess, games, chat, kudos, records, (account, body) => rtmp.Push(account, body, "cn")).Map(app));
         signUp?.Map(app);
         accountPage?.Map(app);
         share?.Map(app);
