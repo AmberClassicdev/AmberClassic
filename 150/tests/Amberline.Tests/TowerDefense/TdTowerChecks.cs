@@ -208,6 +208,10 @@ public static class TdTowerChecks
                     TestAssert.Near(pair.First().At.X, pair.Last().At.X, 1e-6, "as far along both roads");
                 TestAssert.Equal(3, PowerSpots.Draw(map, 1, new Random(seed)).Count(spot => spot.Lane == 0), "a player alone has one road");
                 TestAssert.True(spots.Under(spots[0].At) == spots[0] && spots.Under(new(spots[0].At.X + 91, spots[0].At.Z)) is null);
+                foreach (var spot in spots)
+                    TestAssert.True(spots.Under(spot.At, spot.Lane) == spot && spots.Under(spot.At, 1 - spot.Lane) is null, "a duel's player has only their own lane's");
+                foreach (var spot in spots)
+                    TestAssert.True(spots.Blocks(spot.At, 80, 1 - spot.Lane) && !spots.Blocks(spot.At, 130, spot.Lane), "and builds on none of the other's");
             }
 
             TestAssert.Equal(0, PowerSpots.Draw(Amberline.Simulation.Maps.TowerDefense.TowerDefenseMap.Load(narrow), 2, new Random(1)).Count, "no ground, no place");

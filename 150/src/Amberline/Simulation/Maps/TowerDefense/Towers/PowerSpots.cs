@@ -61,8 +61,13 @@ public static class PowerSpots
         return spots;
     }
 
-    /// <summary>The place a tower at this point stands on, if any.</summary>
-    public static PowerSpot? Under(this IReadOnlyList<PowerSpot> spots, Position2 at) => spots.FirstOrDefault(spot => Distance(spot.At, at) <= PowerSpot.Radius);
+    /// <summary>The place a tower at this point stands on, if any. With <paramref name="lane"/>, the places of the other lanes do not count.</summary>
+    public static PowerSpot? Under(this IReadOnlyList<PowerSpot> spots, Position2 at, int? lane = null) =>
+        spots.FirstOrDefault(spot => (lane is null || spot.Lane == lane) && Distance(spot.At, at) <= PowerSpot.Radius);
+
+    /// <summary>Whether a tower of this size would keep the widest one off a marked place of another lane.</summary>
+    public static bool Blocks(this IReadOnlyList<PowerSpot> spots, Position2 at, double size, int lane) =>
+        spots.Any(spot => spot.Lane != lane && Distance(spot.At, at) < size + Room);
 
     private static Position2 Beside(TowerDefenseLane lane, double share, int side)
     {

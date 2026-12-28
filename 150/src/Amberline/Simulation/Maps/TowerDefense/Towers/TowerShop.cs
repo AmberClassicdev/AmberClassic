@@ -75,10 +75,11 @@ internal sealed class TowerShop
                 foreach (var tip in CardPanel.Tip((uint)asked.Tower + 1, kind.Title, $"{kind.Cost} or", TowerTipText.Offer(kind))) Send(buyer, tip);
                 break;
             case "aim" when kind is not null && Ground(buyer, asked.Mouse) is { } at:
-                var (across, up, down) = Ring(buyer.View!.Value, at, kind.Mode == TowerMode.Global ? kind.Size : TowerRange(kind, _towers.SpotAt(at)));
+                var spot = _towers.SpotAt(buyer.Player, at);
+                var (across, up, down) = Ring(buyer.View!.Value, at, kind.Mode == TowerMode.Global ? kind.Size : TowerRange(kind, spot));
                 var (foot, _, _) = Ring(buyer.View!.Value, at, kind.Size);
                 Send(buyer, CardPanel.ShopRing(Refusal(buyer, kind, at) is null, across, up, down, foot));
-                if (buyer.Spot != _towers.SpotAt(at) && (buyer.Spot = _towers.SpotAt(at)) is { } spot) Send(buyer, CardPanel.ShopPraise(TowerTipText.Spot(spot)));
+                if (buyer.Spot != spot && (buyer.Spot = spot) is { } under) Send(buyer, CardPanel.ShopPraise(TowerTipText.Spot(under)));
                 break;
             case "put" when kind is not null && Ground(buyer, asked.Mouse) is { } at:
                 Put(buyer, kind, at);
@@ -106,7 +107,7 @@ internal sealed class TowerShop
             view.Project(new Position2(at.X, at.Z + radius), ground).Up - middle.Up, middle.Up - view.Project(new Position2(at.X, at.Z - radius), ground).Up);
     }
 
-    private string? Refusal(Buyer buyer, TowerKind kind, Position2 at) => _towers.Refusal(kind, at)
+    private string? Refusal(Buyer buyer, TowerKind kind, Position2 at) => _towers.Refusal(buyer.Player, kind, at)
         ?? (_game.Gold(buyer.Player) < kind.Cost ? $"Il manque {Math.Ceiling(kind.Cost - _game.Gold(buyer.Player)).ToString(CultureInfo.InvariantCulture)} or" : null);
 
     private void Put(Buyer buyer, TowerKind kind, Position2 at)

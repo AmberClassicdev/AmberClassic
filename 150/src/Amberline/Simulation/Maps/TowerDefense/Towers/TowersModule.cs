@@ -133,7 +133,8 @@ internal sealed class TowersModule : ITowerDefenseModule
         }
     }
 
-    public PowerSpot? SpotAt(Position2 at) => _spots.Under(at);
+    /// <summary>The marked place a player's tower would stand on. In a duel each one has only those of their own lane.</summary>
+    public PowerSpot? SpotAt(TowerDefensePlayer player, Position2 at) => _spots.Under(at, TdFeatures.Duel ? player.Lane : null);
 
     /// <summary>A wave ended: one more for the towers that took part, and a rank for those that have their count.</summary>
     private void Season()
@@ -150,10 +151,11 @@ internal sealed class TowersModule : ITowerDefenseModule
         }
     }
 
-    /// <summary>Null when a tower of this kind may stand there, else the reason for the player.</summary>
-    public string? Refusal(TowerKind kind, Position2 at)
+    /// <summary>Null when a player's tower of this kind may stand there, else the reason for the player.</summary>
+    public string? Refusal(TowerDefensePlayer player, TowerKind kind, Position2 at)
     {
         if (!_game.Map.CanBuild(at, kind.Size)) return "Impossible de construire ici";
+        if (TdFeatures.Duel && _spots.Blocks(at, kind.Size, player.Lane)) return "Point de puissance de l'adversaire";
         return _towers.Any(tower => tower.Parent is null && Distance(tower.Unit.Position, at) < kind.Size + tower.Size) ? "Trop près d'une autre tour" : null;
     }
 
@@ -219,7 +221,7 @@ internal sealed class TowersModule : ITowerDefenseModule
         _towers.Add(tower);
         _byUnit[tower.Unit.NetId] = tower;
         _game.Towers.Add(tower.Unit);
-        if (tower.Parent is null) tower.Spot = SpotAt(tower.Unit.Position);
+        if (tower.Parent is null) tower.Spot = SpotAt(tower.Owner, tower.Unit.Position);
         Refresh(tower);
         _nextAura = 0;
     }

@@ -76,7 +76,7 @@ internal sealed class TowerDefenseRules : ITowerDefenseModule, ITdGold
         double ground = TdGround.HealthFactor(game.Map);
         difficulty = difficulty with { HealthFactor = difficulty.HealthFactor * ground };
         Log("td.ground", ("factor", Math.Round(ground, 2)));
-        var mode = string.Equals(Setting("MODE"), "duel", StringComparison.OrdinalIgnoreCase) ? TdMode.Duel : TdMode.Coop;
+        var mode = TdFeatures.Duel ? TdMode.Duel : TdMode.Coop;
         foreach (var player in game.Players)
         {
             player.Champion.Gold = TdBalance.StartingGold;
