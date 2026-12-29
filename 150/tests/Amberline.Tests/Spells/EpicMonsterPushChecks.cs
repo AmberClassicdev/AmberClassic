@@ -23,8 +23,8 @@ public static class EpicMonsterPushChecks
     [Check("spells-150-epic-monsters-vilemaw-is-not-pushed", Serial = true, TimeoutSeconds = 300)]
     public static void Vilemaw() => Stays("TT_Spiderboss", GameMaps.TwistedTreeline2012, 7, 600.5, "Jayce", "Draven");
 
-    [Check("spells-150-epic-monsters-dragon-is-not-pushed-by-thundering-blow", Serial = true, TimeoutSeconds = 300)]
-    public static void Dragon() => Stays("Dragon", GameMaps.Normal, 6, 150.5, "Jayce");
+    [Check("spells-150-epic-monsters-dragon-is-not-pushed", Serial = true, TimeoutSeconds = 300)]
+    public static void Dragon() => Stays("Dragon", GameMaps.Normal, 6, 150.5, "Jayce", "Draven");
 
     private static void Stays(string monster, int map, int camp, double at, params string[] champions)
     {

@@ -30,7 +30,10 @@ TargetExecuteBuildingBlocks = {
       { Function = BBGetOffsetAngle, Params = { UnitVar = "Target", OffsetPointVar = "ESideTwo", OffsetPointVarTable = "CharVars", OutputAngleVar = "Aside" } },
     } },
     { Function = BBGetPointByUnitFacingOffset, Params = { UnitVar = "Target", Distance = 170, OffsetAngle = 0, OffsetAngleVar = "Aside", PositionVar = "PushPos" } },
-    { Function = BBMove, Params = { UnitVar = "Target", TargetVar = "PushPos", Speed = 486, Gravity = 10, IdealDistance = 170, MoveBackBy = 0, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER, MovementOrdersFacing = KEEP_CURRENT_FACING } },
+    -- The Dragon is not pushed (project owner, 29 December 2026): no replay shows this spell on it, but Riot never moves it (129 replays).
+    { Function = BBIfNotHasBuff, Params = { OwnerVar = "Target", CasterVar = "Target", BuffName = "ResistantSkinDragon" }, SubBlocks = {
+      { Function = BBMove, Params = { UnitVar = "Target", TargetVar = "PushPos", Speed = 486, Gravity = 10, IdealDistance = 170, MoveBackBy = 0, MovementType = FURTHEST_WITHIN_RANGE, MovementOrdersType = CANCEL_ORDER, MovementOrdersFacing = KEEP_CURRENT_FACING } },
+    } },
   } },
 }
 OnBuffActivateBuildingBlocks = {
