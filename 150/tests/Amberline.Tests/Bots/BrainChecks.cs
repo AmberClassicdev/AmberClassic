@@ -1108,7 +1108,9 @@ public static partial class BrainChecks
             TestAssert.True(modes.Error is null, $"a mode's numbers load ({modes.Error})");
             TestAssert.Equal(0.7, modes["hard", "aram"].TeamEngage, "the mode's own number");
             TestAssert.Equal(2.0, modes["hard", "aram"].FightOdds, "over the profile's");
-            TestAssert.Equal(BotTuning.Hard.TeamEngage, modes["hard", "rift"].TeamEngage, "not in another mode");
+            TestAssert.Equal(BotTuning.BuiltIn()["hard", "rift"].TeamEngage, modes["hard", "rift"].TeamEngage, "not in another mode");
+            TestAssert.Equal(System.Text.Json.JsonSerializer.Serialize(BotTuning.BuiltIn()["hard", "rift"] with { FightOdds = 2.0 }),
+                System.Text.Json.JsonSerializer.Serialize(modes["hard", "rift"]), "the profile's number in every mode, over what the server carries");
             TestAssert.Equal(BotTuning.Normal.TeamEngage, modes["normal", "aram"].TeamEngage, "nor for another profile");
             // A mode may keep the bots without a team's mind.
             File.WriteAllText(Path.Combine(folder, "bots-tuning.json"),

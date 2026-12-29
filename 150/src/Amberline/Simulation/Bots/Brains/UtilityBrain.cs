@@ -28,7 +28,7 @@ public sealed partial class UtilityBrain : IBrain
     private const int Ultimate = 3;
 
     // Sundial's constants (brain_utility.cpp, brain_sr.hpp), Summoner's Rift fight policy.
-    private const double CommitSeconds = 0.75, KeepBonus = 0.12;
+    private const double CommitSeconds = 0.75;
     private const double RetreatOverride = 0.8;
     private double _retreatHeat, _heatAt = -100, _drySince = -100;
     // NOT SUNDIAL (this port's tuning, BotTuning): the fight policy's numbers come from the seat's profile (easy, normal, hard).
@@ -36,13 +36,13 @@ public sealed partial class UtilityBrain : IBrain
     // Sundial server.bot.utility.combo and heals-shields (brain_utility.cpp, c16508a8).
     private const double OpenerHold = 0.5, OpenerSlow = 0.2, ComboWait = 0.15;
     private const double OwnEffect = 0.05, HealRoom = 0.7, HealBelow = 0.65, UltHealFight = 0.5, UltHealAlone = 0.4, UltHealAlly = 0.4;
-    private const double MinionCall = 600.0, MinionHitsASecond = 0.8, TradeSeconds = 3.0, WaveCost = 0.12, MobCost = 0.08, MobCostFor = 0.15;
+    private const double MinionCall = 600.0, MinionHitsASecond = 0.8, TradeSeconds = 3.0, WaveCost = 0.12, MobCost = 0.08;
     private const double WaveNear = 900.0, WaveStandoff = 800.0, WaveHome = 0.2;
     private const double LastHitWalk = 400.0;
-    private const double HealSelf = 0.35, HealAlly = 0.25, HealReach = 800.0, IgniteAllin = 0.5, FlashChased = 0.35, FlashKill = 0.25;
-    private const double AimFloor = 300.0, TemperLow = 0.7, TemperHigh = 1.4, PressBelow = 0.5, PressLead = 0.2;
+    private const double HealSelf = 0.35, HealAlly = 0.25, HealReach = 800.0;
+    private const double AimFloor = 300.0, TemperLow = 0.7, TemperHigh = 1.4;
     private const double HuntHealth = 0.5, HuntNear = 1500.0, HuntSeconds = 5.0, HuntBeyond = 700.0;
-    private const double PotionBelow = 0.6, PotionsUntil = 900.0, PotionsOpening = 100.0;
+    private const double PotionsUntil = 900.0, PotionsOpening = 100.0;
     private const int PotionsAVisit = 2;
     private const double RecallClear = 1900.0, RecallChase = 2000.0, RecallFaced = 1500.0, RecallSettle = 3.0;
 
@@ -661,7 +661,7 @@ public sealed partial class UtilityBrain : IBrain
     // 500-580 the server walked the hero in while the hand clicked it back to its spot. 480 now.
     private const double CaptureStand = 380.0, CaptureReach = 480.0, CaptureSettle = 100.0, ShareWave = 2000.0;
     private const double GankTravelLimit = 40.0;
-    private const double JungleUntil = 1200.0, GankStay = 6.0, GankFollow = 1500.0, GankChase = 0.25, GankHold = 3.0, GankPause = 30.0, JungleIdleWait = 15.0;
+    private const double JungleUntil = 1200.0, GankStay = 6.0, GankFollow = 1500.0, GankChase = 0.25, GankHold = 3.0, JungleIdleWait = 15.0;
     private double _gankUntil = -100, _nextGank = -100, _escapeUntil = -100, _gankStarted = -100;
     private Position2 _gankPoint, _escapeFrom;
     // Amber Classic (owner, 17 December 2026: "ganks through the river, in the fog of war, not down the middle of the lane"; "ganks top and
@@ -1410,7 +1410,7 @@ public sealed partial class UtilityBrain : IBrain
 
         Score(o);
         var best = (int)_option;
-        var bestScore = _scores[best] + KeepBonus;
+        var bestScore = _scores[best] + Tuning.OptionKeep;
         var committed = o.Time - _optionSince < CommitSeconds;
         for (var i = 0; i < _scores.Length; i++)
         {
@@ -1693,7 +1693,7 @@ public sealed partial class UtilityBrain : IBrain
     private bool Drink(Observation o, List<BrainAction> acts, bool walking = false)
     {
         var me = o.Self.Unit;
-        if (me.Dead || o.Self.Casting || me.Health >= PotionBelow * me.MaxHealth || o.Time - _potionTried < 1.0 ||
+        if (me.Dead || o.Self.Casting || me.Health >= Tuning.PotionBelow * me.MaxHealth || o.Time - _potionTried < 1.0 ||
             Distance(me.Position, o.OwnFountain) < 1500.0 ||
             o.Self.Buffs.Any(b => string.Equals(b, "RegenerationPotion", StringComparison.OrdinalIgnoreCase)))
             return false;
@@ -1758,12 +1758,12 @@ public sealed partial class UtilityBrain : IBrain
         // 45% goes home rather than start a camp it cannot finish.
         else if (o.Jungler && o.Time < JungleUntil &&
                  !o.Monsters.Any(m => !m.Dead && ((m.Lane == _camp && Distance(m.Position, me.Position) < 700.0) || StartedBuff(o, m))))
-            healAt = 0.45;
+            healAt = Tuning.HomeJungle;
         // Amber Classic (owner, 18 December 2026, game 608: Sivir and Fizz lost a 2 v 2 at 2:07, flashed out at a third of their health and
         // then stayed two minutes in lane between 35% and 60%, a step in to farm, a step back, 3 minions between them by 7 minutes): a
         // laner that spends most of its recent time backing off (8 s of the last 20) below 55% goes home to heal and shop.
         else if (!o.Jungler && o.Lanes.Count == 3 && InLaningPhase(o) && _retreatHeat >= 8.0)
-            healAt = 0.55;
+            healAt = Tuning.HomeHeat;
         // The lane phase over, a bot too hurt for the team's sieges and fights (0.4, as the team's mind counts it) goes home at once rather than
         // hang about its lane until it is under 30%.
         else if (Minded(o) && !o.Mind!.Laning && o.Map != CrystalScar) healAt = Tuning.HomeHealth;
@@ -2566,7 +2566,7 @@ public sealed partial class UtilityBrain : IBrain
         var losing = false;
         // Amber Classic (bots-report review, 17 December 2026: 42 of 98 deaths came after an all-in held down to 25-30% health): an all-in it
         // is losing (under half health and the target at least 10 points healthier, not nearly dead) is left at once.
-        if (_option == Option.Allin && Enemy(o, _focus) is { } fought && !fought.Dead && hp < 0.5 &&
+        if (_option == Option.Allin && Enemy(o, _focus) is { } fought && !fought.Dead && hp < Tuning.LosingBelow &&
             fought.Health / Math.Max(1.0, fought.MaxHealth) > hp + 0.1 && fought.Health > 0.25 * fought.MaxHealth &&
             !o.Self.Buffs.Contains("UndyingRage") && !fought.Buffs.Contains("Rebirth"))
             losing = true;
@@ -2589,11 +2589,11 @@ public sealed partial class UtilityBrain : IBrain
             retreat = value;
             why = reason;
         }
-        if (hp < 0.2 && enemiesNear > 0) Up(0.9, "low-hp");
+        if (hp < Tuning.LowHealth && enemiesNear > 0) Up(0.9, "low-hp");
         else if (hp < Tuning.RetreatLow && enemiesNear > 0) Up(0.7, "retreat-low");
         // Sundial f252daa6 (server.bot.utility.options): an idle Rift hold can be overrun before the first hit; kept while it leaves.
         var surrounded = o.Lanes.Count == 3 && !Tt(o) && enemiesNear >= 2 && (_option == Option.Retreat || IdleHold(o));
-        if (enemyPower > 1.6 * allyPower && (hp < Tuning.OutnumberedHealth || surrounded) && !Finishing(o)) Up(0.75, "outpowered");
+        if (enemyPower > Tuning.Outpowered * allyPower && (hp < Tuning.OutnumberedHealth || surrounded) && !Finishing(o)) Up(0.75, "outpowered");
         // Amber Classic (game 569: all 46 bot deaths came during a retreat, most of them outnumbered): two more enemies than its side at
         // 1200 send it back at once, unless the hero it is killing is nearly dead; outmatched by a third, it leaves 15% earlier.
         var alliesClose = 1 + o.Allies.Count(a => !a.Dead && Distance(a.Position, me.Position) < 1200.0);
@@ -2608,13 +2608,13 @@ public sealed partial class UtilityBrain : IBrain
             Up(0.9, "outnumbered");
             if (enemiesClose >= 3) Say(o, "outnumbered", $"Ils sont {enemiesClose}, on recule", $"{enemiesClose} of them, back off", 45.0);
         }
-        else if (enemyPower > 1.3 * allyPower && hp < Tuning.OutnumberedHealth + 0.15 && !finishing) Up(0.75, "outpowered-hurt");
+        else if (enemyPower > Tuning.OutpoweredHurt * allyPower && hp < Tuning.OutnumberedHealth + 0.15 && !finishing) Up(0.75, "outpowered-hurt");
         // Amber Classic (owner, 18 December 2026, game 608: Ahri switched retreat / farm every 0.1 s for seconds at a time at the edge of
         // Cassiopeia's reach, one step back, one step in, and missed her last hits): the rules below that start a retreat at a distance
         // keep it 300 further, so one step does not end it (as Sundial's 1400 / 1800).
         var soft = _option == Option.Retreat ? 300.0 : 0.0;
         var danger = Threat(o, me.Position, 0, 1100.0 + soft);
-        if (danger >= 1.3 * me.Health && hp < Tuning.ThreatHealth) Up(0.8, "danger");
+        if (danger >= Tuning.DangerAt * me.Health && hp < Tuning.ThreatHealth) Up(0.8, "danger");
         // Amber Classic (owner, 18 December 2026, review of 175 deaths: the retreat began at 37% health in median and death came 3.3 s later,
         // 47 of them after an all-in): the race. The enemies' burst on it against its health, its own (with the allies near) on the hero it
         // fights: when they take it down sooner by a sixth, and their burst nearly covers its health, it leaves now rather than at a threshold.
@@ -2635,12 +2635,12 @@ public sealed partial class UtilityBrain : IBrain
                 // Like for like with the threat (a few seconds, three attacks): Burst, its combo and critical strikes counted.
                 var mine = Burst(o, foe) / Math.Max(1.0, foe.Health);
                 var turns = mine >= 1.0 && Threat(o, me.Position, foe.Id, 1100.0 + soft) < 1.3 * me.Health;
-                if (theirs >= 0.8 && theirs > 1.15 * mine && !turns) Up(0.82, "race");
+                if (theirs >= 0.8 && theirs > Tuning.RaceMargin * mine && !turns) Up(0.82, "race");
             }
         }
         // Amber Classic (owner, 18 December 2026: "the bots run away oddly (Kennen)": game 625, 10 of Kennen's 15 retreats were "mobbed"):
         // minion fire alone is a reason to leave when it would take 15% of its health in the trade (8% before), not a couple of minions.
-        var mobbed = MinionsOn(o, null) * TradeSeconds > MobCostFor * me.Health;
+        var mobbed = MinionsOn(o, null) * TradeSeconds > Tuning.MobShare * me.Health;
         if (mobbed && (enemiesNear > 0 || Progress(o, me.Position) >= WaveHome)) Up(0.66, "mobbed");
         var pressing = Presser(o);
         if (pressing is not null && hp < 0.55 && hp < pressing.Health / Math.Max(1.0, pressing.MaxHealth) - 0.15)
@@ -2651,7 +2651,7 @@ public sealed partial class UtilityBrain : IBrain
             o.Enemies.Any(e => !e.Dead && e.Human && Distance(e.Position, me.Position) < 900.0 + soft))
             Up(0.75, "person");
         // Near a hero clearly ahead of it, without the numbers, it leaves before the fight rather than during it.
-        if (!finishing && hp < 0.75 && alliesClose <= enemiesClose &&
+        if (!finishing && hp < Tuning.AheadHealth && alliesClose <= enemiesClose &&
             o.Enemies.FirstOrDefault(e => !e.Dead && Ahead(me, e) && Distance(e.Position, me.Position) < 1000.0 + soft) is { } bully)
         {
             // Owner, 17 December 2026: the "X is fed, careful" line is gone.
@@ -2688,8 +2688,8 @@ public sealed partial class UtilityBrain : IBrain
             // Amber Classic (owner, 18 December 2026: a memory of good and bad decisions, bounded): what past all-ins like this one gave.
             var learnedAllin = Learned(o, e, "allin");
             var learnedTrade = Learned(o, e, "trade");
-            if (d < Math.Min(1300.0, strike + 400.0) && plan.Kills(e, Tuning.BurstShare * (e.Human ? o.PersonBurst : 1.0) / learnedAllin) && survives &&
-                plan.Taken < 0.85 * me.Health && !(plan.Bait && !plan.Kills(e, 1.25)) && !guarded)
+            if (d < Math.Min(1300.0, strike + Tuning.AllinReach) && plan.Kills(e, Tuning.BurstShare * (e.Human ? o.PersonBurst : 1.0) / learnedAllin) && survives &&
+                plan.Taken < Tuning.AllinTaken * me.Health && !(plan.Bait && !plan.Kills(e, 1.25)) && !guarded)
             {
                 var s = 0.85 + 0.1 * (1.0 - ehp) - (d > 900.0 ? 0.1 : 0.0);
                 if (s > bestAllin) { bestAllin = s; _allinTarget = e.Id; }
@@ -2697,7 +2697,7 @@ public sealed partial class UtilityBrain : IBrain
             var spent = o.Time >= _tradeRest &&
                 o.Self.Spells.Count(s => s.Slot < Ultimate && s.Rank > 0 && !s.Ready && s.Cooldown > 1.0) >= 2 &&
                 !o.Self.Spells.Any(s => s.Slot < Ultimate && s.Rank > 0 && s.Ready);
-            var winning = ehp < PressBelow && hp - ehp >= PressLead;
+            var winning = ehp < Tuning.FinishBelow && hp - ehp >= Tuning.FinishLead;
             var heldBack = ((Resting(o) || spent) && pressing is null && !winning) || mobbed || costly;
             var poke = hp >= Tuning.PokeHealth && enemyPower <= 1.2 * allyPower ? 900.0 : 350.0;
             // Amber Classic (owner, 18 December 2026): no trade into the hero's wave, or after a hero walking back to its wave or turret,
@@ -3445,7 +3445,7 @@ public sealed partial class UtilityBrain : IBrain
                 case "SummonerDot":
                     foreach (var e in o.Enemies)
                         if (e.Targetable && !e.Dead && Distance(e.Position, me.Position) < 600.0 &&
-                            (e.Health < 70.0 + 20.0 * me.Level || (e.Id == _focus && _option == Option.Allin && e.Health < IgniteAllin * e.MaxHealth)))
+                            (e.Health < 70.0 + 20.0 * me.Level || (e.Id == _focus && _option == Option.Allin && e.Health < Tuning.IgniteBelow * e.MaxHealth)))
                         {
                             act = self with { Target = e.Id, Point = e.Position, End = e.Position };
                             break;
@@ -3476,7 +3476,7 @@ public sealed partial class UtilityBrain : IBrain
                     break;
                 case "SummonerFlash":
                     var doomed = hp < 0.35 && near < 600.0 && Threat(o, me.Position, 0) >= me.Health;
-                    var chased = hp < FlashChased && closest is not null && near < 500.0 && closest.AttackTarget == me.Id;
+                    var chased = hp < Tuning.FlashAway && closest is not null && near < 500.0 && closest.AttackTarget == me.Id;
                     if (_option == Option.Retreat && ((hp < 0.2 && near < 450.0) || doomed || chased))
                     {
                         // 1.0.0.150: onto ground it can stand on, over the wall that lengthens the chase if there is one.
@@ -3484,7 +3484,7 @@ public sealed partial class UtilityBrain : IBrain
                         act = self with { Point = to, End = to };
                         why = doomed ? "escape-doomed" : chased ? "escape-chased" : "escape-low";
                     }
-                    else if (_option == Option.Allin && target is not null && target.Health < FlashKill * target.MaxHealth && FlashKillWorth(o, target))
+                    else if (_option == Option.Allin && target is not null && target.Health < Tuning.FlashKill * target.MaxHealth && FlashKillWorth(o, target))
                     {
                         if ((Tuning.CastSense ? Landing(o, Toward(me.Position, target.Position, 400.0), 400.0) : Toward(me.Position, target.Position, 400.0)) is not { } to) break;
                         act = self with { Point = to, End = to };
@@ -3567,7 +3567,7 @@ public sealed partial class UtilityBrain : IBrain
                     chaser = e;
         // Between trades its spells are kept from heroes (unless one presses it, or it has the better of a hurt one).
         var holdFire = monster is null && !fighting && !escaping && Resting(o) && Presser(o) is null &&
-            !(focusTarget is not null && focusTarget.HealthFraction < PressBelow && hp - focusTarget.HealthFraction >= PressLead);
+            !(focusTarget is not null && focusTarget.HealthFraction < Tuning.FinishBelow && hp - focusTarget.HealthFraction >= Tuning.FinishLead);
         // The ultimate first, then the basic spells least recently tried (an inexpensive Q must not starve W and E); then
         // (Sundial server.bot.utility.combo) the spell that holds an enemy hero goes first, one that slows it next, the rest in that order.
         static int Opener(SpellView s) => s.Effect.Hold >= OpenerHold ? 0 : s.Effect.Slow >= OpenerSlow ? 1 : 2;
@@ -6088,7 +6088,7 @@ public sealed partial class UtilityBrain : IBrain
         var walk = _gankEntry is { } entry ? Distance(me.Position, entry) + Distance(entry, at) : Distance(me.Position, at);
         _gankUntil = o.Time + RecallDetour * walk / Math.Max(1.0, me.MoveSpeed) + GankStay;
         _gankStarted = o.Time;
-        _nextGank = _gankUntil + GankPause;
+        _nextGank = _gankUntil + Tuning.GankPause;
         _camp = 0;
         if (o.Lanes.Count == 3) _lastGankLane = NearestLane(o, at);
         // Amber Classic (teamwork): the laners are told, so they keep their holds for its arrival and go in with it.
@@ -6311,7 +6311,7 @@ public sealed partial class UtilityBrain : IBrain
             {
                 _gankPoint = rival.Position;
                 _gankUntil = Math.Max(_gankUntil, o.Time + GankStay);
-                _nextGank = _gankUntil + GankPause;
+                _nextGank = _gankUntil + Tuning.GankPause;
             }
             if (_jungleFight != rival.Id) _summonerNotes.Add($"jungle-fight: {rival.Champion} hp {rival.HealthFraction:0.00}{(ganking ? " gank" : "")}");
             _jungleFight = rival.Id;
@@ -6355,7 +6355,7 @@ public sealed partial class UtilityBrain : IBrain
             if (foe is null && prey is null && Distance(me.Position, _gankPoint) < 400.0)
             {
                 _gankUntil = o.Time;
-                _nextGank = o.Time + GankPause;
+                _nextGank = o.Time + Tuning.GankPause;
                 return false;
             }
             var held = foe ?? (prey is not null && prey.Health < GankChase * prey.MaxHealth ? prey : null);
@@ -6364,7 +6364,7 @@ public sealed partial class UtilityBrain : IBrain
                 bool Near(UnitView u) => !u.Dead && Distance(u.Position, held.Position) < 1200.0;
                 if (1 + o.Allies.Count(Near) > o.Enemies.Count(Near)) _gankUntil = Math.Max(_gankUntil, o.Time + GankHold);
             }
-            _nextGank = _gankUntil + GankPause;
+            _nextGank = _gankUntil + Tuning.GankPause;
             if (foe is not null) return false;  // in combat range the ordinary policy fights or leaves
             var goal = _gankPoint;
             if (_gankEntry is { } entry && !_entryDone)

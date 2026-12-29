@@ -3,7 +3,7 @@ using Amberline.Simulation.Bots.Brains;
 
 namespace Amberline.Tests.Bots;
 
-/// <summary>1.0.0.150 (23 December 2026): the hard bots' fights on the Crystal Scar ("hard@dominion", BotTuning.Firmer).</summary>
+/// <summary>1.0.0.150 (23 December 2026): the hard bots' fights on the Crystal Scar ("hard@dominion").</summary>
 public static partial class BrainChecks
 {
     [Check("brain.150-hard-bots-hold-an-even-fight-on-the-crystal-scar")]
@@ -11,9 +11,9 @@ public static partial class BrainChecks
     {
         var set = BotTuning.BuiltIn();
         var scar = set["hard", BotTuning.ModeOf(GameMaps.CrystalScar, false)];
-        var rift = set["hard", BotTuning.ModeOf(1, false)];
+        var plain = BotTuning.Hard;
 
-        TeamMind.Stance Alone(BotTuning tuning, double health)
+        TeamMind.Call Reads(BotTuning tuning, double health)
         {
             var o = Lane(hp: 1.0, at: 5000);
             o.Map = GameMaps.CrystalScar;
@@ -21,15 +21,17 @@ public static partial class BrainChecks
             var foe = Hero(77, 5500, health);
             foe.AttackPeriod = 1.0;
             o.Enemies.Add(foe);
-            return Weighed(o, tuning).FightOf(o.Self.Unit.Id).Stance;
+            return Weighed(o, tuning).FightOf(o.Self.Unit.Id);
         }
+        TeamMind.Stance Alone(BotTuning tuning, double health) => Reads(tuning, health).Stance;
 
         TestAssert.Equal(TeamMind.Stance.Engage, Alone(scar, 500), "it goes into an even fight");
-        TestAssert.Equal(TeamMind.Stance.Even, Alone(rift, 500), "on the Rift it waits for better");
+        TestAssert.Equal(TeamMind.Stance.Even, Alone(plain, 500), "without its numbers it waits for better");
         TestAssert.Equal(TeamMind.Stance.Even, Alone(scar, 560), "a little behind, it holds its ground");
-        TestAssert.Equal(TeamMind.Stance.Leave, Alone(rift, 560), "on the Rift it leaves");
-        TestAssert.Equal(TeamMind.Stance.Leave, Alone(scar, 3000), "a lost fight is still left");
+        TestAssert.Equal(TeamMind.Stance.Leave, Alone(plain, 560), "without them it leaves");
+        // The team no longer calls one bot off a fight it cannot win; its own head still does (UtilityBrain.MindFight, EvenOut).
+        var lost = Reads(scar, 3000);
+        TestAssert.True(lost.Stance == TeamMind.Stance.Even && lost.Edge < -scar.EvenOut, $"a lost fight is still left ({lost.Stance}, {lost.Edge:0.00})");
         TestAssert.Equal(BotTuning.Normal.TeamEngage, set["normal", "dominion"].TeamEngage, "the other difficulties keep their own numbers");
-        TestAssert.Equal(BotTuning.Hard.TeamEngage, set["hard", "aram"].TeamEngage, "and so do the other modes");
     }
 }

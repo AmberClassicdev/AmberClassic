@@ -138,8 +138,8 @@ public sealed partial class UtilityBrain
         if (edge < 0.3 && stance is TeamMind.Stance.Engage or TeamMind.Stance.Even or TeamMind.Stance.Gather && o.Mind!.Warned(me.Position, o.Time)) stance = TeamMind.Stance.Leave;
         if (stance == TeamMind.Stance.Engage && edge < -0.1) stance = TeamMind.Stance.Even;
         else if (stance == TeamMind.Stance.Leave && edge > 0.1) stance = TeamMind.Stance.Even;
-        else if (stance == TeamMind.Stance.Even && edge < -0.5) stance = TeamMind.Stance.Leave;
-        else if (stance == TeamMind.Stance.Even && edge > 0.55) stance = TeamMind.Stance.Engage;
+        else if (stance == TeamMind.Stance.Even && edge < -Tuning.EvenOut) stance = TeamMind.Stance.Leave;
+        else if (stance == TeamMind.Stance.Even && edge > Tuning.EvenIn) stance = TeamMind.Stance.Engage;
         // There is nothing after the nexus: struck and half down, it is fought for, won or not.
         if (stance is TeamMind.Stance.Leave or TeamMind.Stance.Gather or TeamMind.Stance.Even && o.Structures.FirstOrDefault(s => s.Team == me.Team && s is { Kind: UnitKind.Nexus, Dead: false }) is
                 { Targetable: true, HealthFraction: < 0.5 } nexus && Distance(nexus.Position, me.Position) < 2500.0 &&
@@ -168,7 +168,7 @@ public sealed partial class UtilityBrain
                     // A hero getting away for nothing is let go: only one it catches, one held, or one busy with a teammate.
                     var gone = away > 150.0 && !e.Immobile && e.Path.Count > 0 && e.MoveSpeed >= me.MoveSpeed - 10.0 &&
                         Distance(e.Path[^1], me.Position) > Distance(e.Position, me.Position) + 50.0;
-                    if (gone && !(e.HealthFraction < 0.35 && away < 450.0)) continue;
+                    if (gone && !(e.HealthFraction < Tuning.ChaseBelow && away < 450.0)) continue;
                     var cost = e.Health * (1.0 + Math.Max(e.Armor, e.SpellBlock) / 100.0) * (1.0 + away / 500.0) * (e.Id == _call.Focus ? 0.55 : 1.0) *
                         (e.Class is ChampionClass.Tank ? 1.3 : 1.0) * (e.Id == _focus ? 0.85 : 1.0) + (Tuning.CastSense && e.UndyingFor > 1.0 ? e.MaxHealth : 0.0);
                     if (cost < best) (best, pick) = (cost, e);
@@ -208,7 +208,7 @@ public sealed partial class UtilityBrain
         if (!Minded(o) || _errand.Kind != TeamMind.Errand.Press || _errand.Target != s.Id) return false;
         if (_errand.Why == "end") return true;
         var me = o.Self.Unit;
-        if (me.HealthFraction < (Brawls(o) ? 0.25 : 0.4)) return false;
+        if (me.HealthFraction < (Brawls(o) ? 0.25 : Tuning.PressHealth)) return false;
         if (s.Kind != UnitKind.Turret) return attackers >= defenders;
         return under >= 2 || (attackers >= Math.Max(2, defenders + 1) && (TurretFalls(o, s, attackers) || under >= 1)) || (defenders == 0 && TurretFalls(o, s, attackers));
     }
@@ -216,7 +216,7 @@ public sealed partial class UtilityBrain
     /// <summary>A fight of its team it arrives in time to change: it goes there by the grid's way.</summary>
     private bool MindJoin(Observation o, List<BrainAction> acts)
     {
-        if (!Minded(o) || o.Self.Casting || o.Self.Unit is not { Dead: false } me || me.HealthFraction < 0.4) return false;
+        if (!Minded(o) || o.Self.Casting || o.Self.Unit is not { Dead: false } me || me.HealthFraction < Tuning.JoinHealth) return false;
         if (_option is Option.Retreat or Option.Allin or Option.Trade || _call.Stance != TeamMind.Stance.None) return false;
         if (o.Mind!.JoinOf(me.Id, o.Time) is not { } at || OffErrand(o, at) || !Cooperates("join", (uint)(at.X / 1500.0), o.Time)) return false;
         Task = "join";

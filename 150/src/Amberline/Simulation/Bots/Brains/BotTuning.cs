@@ -101,7 +101,7 @@ public sealed record BotTuning
     [Tunable(-1.2, 0.0)] public double AimGiveUp { get; init; } = -0.4;
     /// <summary>
     /// NOT RETAIL (owner, 24 December 2026): what was learned from the bots' own games about the team's decisions (<see cref="TeamAdvice"/>):
-    /// "gen-5", which the server carries, or a file; empty: none.
+    /// "gen-5" or "gen-7", which the server carries, or a file; empty: none.
     /// </summary>
     public string Advice { get; init; } = "";
     /// <summary>For games played to learn from, never for a match with people: the share of the team's decisions that a draw takes in place of its rules
@@ -240,6 +240,114 @@ public sealed record BotTuning
     /// </summary>
     public bool CastSense { get; init; } = true;
     [Tunable(0.0, 2.0)] public double RageOut { get; init; } = 1.0;
+    // ---- What the rules go by on Summoner's Rift, to be learned from the results of games (owner, 27 December 2026; tools/selfplay/judge/evolve.py).
+    // Each stood in the code as a number; the values here are those numbers. ----
+
+    /// <summary>Seconds at which the lane phase ends for the team at the latest.</summary>
+    [Tunable(600.0, 1200.0)] public double LaneEnd { get; init; } = 840.0;
+    /// <summary>How many times its worth a structure counts for a team that stands at it already.</summary>
+    [Tunable(1.0, 6.0)] public double PressStay { get; init; } = 3.0;
+    /// <summary>The same for a team still on its way to it.</summary>
+    [Tunable(1.0, 5.0)] public double PressKeep { get; init; } = 2.5;
+    /// <summary>The same for the next structure of the lane where one has just fallen.</summary>
+    [Tunable(1.0, 4.0)] public double PressNext { get; init; } = 2.0;
+    /// <summary>Heroes' worth a fight may look lost by before a siege begun is given up.</summary>
+    [Tunable(0.0, 1.0)] public double PressHold { get; init; } = 0.35;
+    /// <summary>Heroes' worth a fight at a structure must be won by with more of ours alive.</summary>
+    [Tunable(-0.2, 1.0)] public double PressAhead { get; init; } = 0.3;
+    /// <summary>Heroes' worth a fight at a structure must be won by with fewer than four of ours and no wave.</summary>
+    [Tunable(0.2, 1.5)] public double PressFew { get; init; } = 0.9;
+    /// <summary>How much the enemies out of sight count against a siege behind a wave.</summary>
+    [Tunable(0.0, 0.8)] public double FearCovered { get; init; } = 0.2;
+    /// <summary>And against one without.</summary>
+    [Tunable(0.0, 1.0)] public double FearBare { get; init; } = 0.5;
+    /// <summary>Seconds of walk from which a bot still comes to defend an outer turret.</summary>
+    [Tunable(8.0, 35.0)] public double DefendWalk { get; init; } = 18.0;
+    /// <summary>How near our base, as a share of the lane, a wave has to be for one bot to be sent at once.</summary>
+    [Tunable(0.05, 0.3)] public double SweepFrom { get; init; } = 0.12;
+    /// <summary>Heroes' worth the fight for Baron must be won by with more of ours alive.</summary>
+    [Tunable(-0.2, 1.0)] public double BaronAhead { get; init; } = 0.3;
+    /// <summary>The same on even terms.</summary>
+    [Tunable(0.0, 1.5)] public double BaronEven { get; init; } = 0.8;
+    /// <summary>Heroes' worth the fight for Dragon must be won by.</summary>
+    [Tunable(-0.2, 1.0)] public double DragonEdge { get; init; } = 0.4;
+    /// <summary>What Baron is worth, in outer turrets, with more of ours alive.</summary>
+    [Tunable(2.0, 16.0)] public double BaronAheadWorth { get; init; } = 8.0;
+    /// <summary>The same on even terms.</summary>
+    [Tunable(1.0, 10.0)] public double BaronWorth { get; init; } = 4.0;
+    /// <summary>What Dragon is worth, in outer turrets.</summary>
+    [Tunable(0.2, 4.0)] public double DragonWorth { get; init; } = 1.1;
+    /// <summary>Share of its health the team may lose to Dragon or Baron.</summary>
+    [Tunable(0.25, 0.85)] public double BossHealth { get; init; } = 0.5;
+    /// <summary>How sure an enemy just lost from sight is to come to a fight.</summary>
+    [Tunable(0.1, 1.0)] public double LurkChance { get; init; } = 0.5;
+    /// <summary>Seconds after which that is a third of it.</summary>
+    [Tunable(4.0, 40.0)] public double LurkFade { get; init; } = 12.0;
+    /// <summary>Heroes' worth a fight must gain by those away from it for them to be called.</summary>
+    [Tunable(0.0, 0.6)] public double JoinGain { get; init; } = 0.15;
+    /// <summary>Heroes' worth a fight in sight may be lost by where a bot takes a wave.</summary>
+    [Tunable(0.0, 0.8)] public double LaneRisk { get; init; } = 0.25;
+    /// <summary>Seconds before the group's lane is chosen again.</summary>
+    [Tunable(3.0, 30.0)] public double GroupHold { get; init; } = 8.0;
+    /// <summary>How many times its worth the group's lane counts then.</summary>
+    [Tunable(1.0, 2.5)] public double GroupKeep { get; init; } = 1.35;
+    /// <summary>How many times its worth the middle counts for the group.</summary>
+    [Tunable(0.8, 2.0)] public double GroupMiddle { get; init; } = 1.15;
+    /// <summary>How near one another they are together.</summary>
+    [Tunable(800.0, 2600.0)] public double GroupNear { get; init; } = 1600.0;
+    /// <summary>How near our side, as a share of the lane, another lane's wave has to be for one to leave the group for it.</summary>
+    [Tunable(0.2, 0.6)] public double SideCatch { get; init; } = 0.42;
+    /// <summary>How much better another act must look before a bot leaves the one it is at.</summary>
+    [Tunable(0.04, 0.3)] public double OptionKeep { get; init; } = 0.12;
+    /// <summary>Health below which it leaves any fight it is not about to win.</summary>
+    [Tunable(0.12, 0.35)] public double LowHealth { get; init; } = 0.2;
+    /// <summary>How many times its side the enemies near must be worth for it to leave, hurt.</summary>
+    [Tunable(1.1, 2.5)] public double Outpowered { get; init; } = 1.6;
+    /// <summary>The same a little less hurt.</summary>
+    [Tunable(1.05, 2.0)] public double OutpoweredHurt { get; init; } = 1.3;
+    /// <summary>How many times its health the enemies' burst must be for it to leave, hurt.</summary>
+    [Tunable(0.8, 2.0)] public double DangerAt { get; init; } = 1.3;
+    /// <summary>How much sooner they kill than are killed for it to leave.</summary>
+    [Tunable(0.8, 1.8)] public double RaceMargin { get; init; } = 1.15;
+    /// <summary>Share of its health the minions may take in a trade before it leaves.</summary>
+    [Tunable(0.05, 0.35)] public double MobShare { get; init; } = 0.15;
+    /// <summary>Health below which it leaves a hero clearly ahead of it.</summary>
+    [Tunable(0.4, 1.0)] public double AheadHealth { get; init; } = 0.75;
+    /// <summary>Health below which it leaves an all-in it is losing.</summary>
+    [Tunable(0.2, 0.8)] public double LosingBelow { get; init; } = 0.5;
+    /// <summary>How far beyond its reach an all-in begins.</summary>
+    [Tunable(100.0, 800.0)] public double AllinReach { get; init; } = 400.0;
+    /// <summary>Share of its health an all-in may cost.</summary>
+    [Tunable(0.5, 1.0)] public double AllinTaken { get; init; } = 0.85;
+    /// <summary>Heroes' worth by which its own reading of an even fight sends it in.</summary>
+    [Tunable(0.1, 1.2)] public double EvenIn { get; init; } = 0.55;
+    /// <summary>And sends it away.</summary>
+    [Tunable(0.1, 1.2)] public double EvenOut { get; init; } = 0.5;
+    /// <summary>Health below which a hero that gets away is still run after.</summary>
+    [Tunable(0.15, 0.7)] public double ChaseBelow { get; init; } = 0.35;
+    /// <summary>Health it needs to strike the team's structure.</summary>
+    [Tunable(0.2, 0.7)] public double PressHealth { get; init; } = 0.4;
+    /// <summary>Health it needs to walk to a fight of its team.</summary>
+    [Tunable(0.2, 0.7)] public double JoinHealth { get; init; } = 0.4;
+    /// <summary>Health below which one that keeps backing off in lane goes home.</summary>
+    [Tunable(0.35, 0.75)] public double HomeHeat { get; init; } = 0.55;
+    /// <summary>Health below which a jungler goes home between two camps.</summary>
+    [Tunable(0.25, 0.7)] public double HomeJungle { get; init; } = 0.45;
+    /// <summary>An enemy's health below which it plays for the kill.</summary>
+    [Tunable(0.3, 0.8)] public double FinishBelow { get; init; } = 0.5;
+    /// <summary>And how much healthier than him it must be.</summary>
+    [Tunable(0.05, 0.5)] public double FinishLead { get; init; } = 0.2;
+    /// <summary>An enemy's health below which it flashes for the kill.</summary>
+    [Tunable(0.1, 0.5)] public double FlashKill { get; init; } = 0.25;
+    /// <summary>Its own health below which it flashes away.</summary>
+    [Tunable(0.15, 0.6)] public double FlashAway { get; init; } = 0.35;
+    /// <summary>An enemy's health below which it ignites him in an all-in.</summary>
+    [Tunable(0.25, 0.8)] public double IgniteBelow { get; init; } = 0.5;
+    /// <summary>Health below which it drinks a potion.</summary>
+    [Tunable(0.3, 0.85)] public double PotionBelow { get; init; } = 0.6;
+    /// <summary>Seconds between two of a jungler's visits to a lane.</summary>
+    [Tunable(10.0, 90.0)] public double GankPause { get; init; } = 30.0;
+
     /// <summary>1.0.0.150: seconds of walk a jungler, or anyone after the lane phase, goes for an altar of the Twisted Treeline (a laner less).</summary>
     [Tunable(3.0, 20.0)] public double AltarWalk { get; init; } = 9.0;
     /// <summary>1.0.0.150: seconds a team of three keeps to the lane it sieges without taking anything off its structure (0: chosen anew each second).</summary>
@@ -303,19 +411,24 @@ public sealed record BotTuning
     /// <summary>What a built-in profile changes in one mode ("hard@aram"), on top of the profile.</summary>
     private static readonly Dictionary<string, Func<BotTuning, BotTuning>> ModeChanges = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["hard@rift"] = Learned,
-        ["hard@treeline"] = t => Before(Bolder(t)),
+        ["hard@rift"] = t => Learned(t, "rift"),
+        ["hard@treeline"] = t => Learned(t, "treeline"),
         ["hard@oldtreeline"] = t => Before(Bolder(t)),
-        ["hard@dominion"] = t => Before(Firmer(t)),
+        ["hard@aram"] = t => Learned(t, "aram"),
+        ["hard@dominion"] = t => Learned(t, "dominion"),
     };
 
     /// <summary>
-    /// 1.0.0.150 (owner, 27 December 2026): the hard bots of Summoner's Rift are the fifth generation: a person's eyes and reaction, and what was learned
-    /// from the bots' own games about the team's decisions. Of 218 games against the hard bots before them they won 146, lost 43 and had not ended 29
-    /// at 45 minutes.
+    /// 1.0.0.150 (owner, 29 December 2026): the hard bots play with the numbers kept from the bots' own games on each map (learned-*.json), a person's
+    /// eyes and reaction among them; on Summoner's Rift with what was learned about the team's decisions too (gen-7.json). Each beat the bots its
+    /// learning set out from; none was measured against the bots online before it, nor with people.
     /// </summary>
-    private static BotTuning Learned(BotTuning tuning) =>
-        tuning with { FairEyes = true, DodgeReaction = Math.Max(0.2, tuning.DodgeReaction), Advice = tuning.Advice.Length > 0 ? tuning.Advice : "gen-5" };
+    private static BotTuning Learned(BotTuning tuning, string mode)
+    {
+        using var carried = typeof(BotTuning).Assembly.GetManifestResourceStream($"bot-tuning/{mode}")
+            ?? throw new InvalidOperationException($"the server carries no learned numbers for '{mode}'");
+        return Merge(tuning, JsonNode.Parse(carried)!.AsObject(), $"learned {mode}");
+    }
 
     /// <summary>
     /// The other levels and the other maps, where the new bots were not measured, play as the bots before them.
@@ -323,7 +436,7 @@ public sealed record BotTuning
     private static BotTuning Before(BotTuning tuning) => tuning with { Gen1 = true, Emboldens = true };
 
     /// <summary>
-    /// 1.0.0.150 (23 December 2026): three a side on the Twisted Treeline. One of its bots died 0.08 times a minute, a player in Riot's games there 0.12 to
+    /// 1.0.0.150 (23 December 2026): three a side on the first Twisted Treeline. One of its bots died 0.08 times a minute, a player in Riot's games there 0.12 to
     /// 0.32 times: nearly every fight was left before anyone fell, and with nobody short of a hero no turret did. It goes into an even fight, stays in
     /// longer and walks farther to one.
     /// </summary>
@@ -333,13 +446,6 @@ public sealed record BotTuning
         AllinHealthFloor = 0.12, RetreatLow = 0.12, OutnumberedHealth = 0.35, ThreatHealth = 0.25, FightReach = 1100.0, FightOdds = 1.7,
     };
 
-    /// <summary>
-    /// 1.0.0.150 (23 December 2026): five a side on the Crystal Scar. A fight at even strength was mostly poked at or left. It goes
-    /// into one and stays in it longer; a lost one is still left. Against the bots without it: 24 games won and 8 lost, sides swapped. The games are hardly
-    /// bloodier for it: 1.55 kills a minute between two such teams, 1.40 before, where a game of 1.0.0.152 has 4.4.
-    /// </summary>
-    private static BotTuning Firmer(BotTuning tuning) => tuning with { TeamEngage = 0.0, TeamKeep = -0.5, TeamLeave = -0.8, TeamStay = -0.4 };
-
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
 
     /// <summary>The profiles: the built-in ones with the file's changes, and the file's own.</summary>
@@ -347,13 +453,15 @@ public sealed record BotTuning
     {
         private readonly Dictionary<string, BotTuning> _profiles;
         private readonly Dictionary<string, JsonObject> _modes;
+        private readonly Dictionary<string, JsonObject> _changes;
         public string Source { get; }
         public string? Error { get; }
 
-        internal Set(Dictionary<string, BotTuning> profiles, string source, string? error, Dictionary<string, JsonObject>? modes = null)
+        internal Set(Dictionary<string, BotTuning> profiles, string source, string? error, Dictionary<string, JsonObject>? modes = null, Dictionary<string, JsonObject>? changes = null)
         {
             _profiles = profiles;
             _modes = modes ?? new(StringComparer.OrdinalIgnoreCase);
+            _changes = changes ?? new(StringComparer.OrdinalIgnoreCase);
             Source = source;
             Error = error;
         }
@@ -364,13 +472,18 @@ public sealed record BotTuning
         public BotTuning this[string? name] =>
             name is { Length: > 0 } && _profiles.TryGetValue(name.Trim(), out var tuning) ? tuning : _profiles["normal"];
 
-        /// <summary>The named profile as it plays a mode: the file's "name@mode" over the built-in one over the profile itself.</summary>
+        /// <summary>The named profile as it plays a mode: the file's "name@mode" over its "name" over the built-in ones.</summary>
         public BotTuning this[string? name, string mode]
         {
             get
             {
                 var tuning = this[name];
-                if (ModeChanges.TryGetValue($"{tuning.Name}@{mode}", out var change)) tuning = change(tuning);
+                if (ModeChanges.TryGetValue($"{tuning.Name}@{mode}", out var change))
+                {
+                    tuning = change(tuning);
+                    // What the operator's file says of the profile holds in every mode.
+                    if (_changes.TryGetValue(tuning.Name, out var said)) tuning = Merge(tuning, said, tuning.Name);
+                }
                 else if (tuning.Name is "easy" or "normal" or "hard") tuning = Before(tuning);
                 return _modes.TryGetValue($"{tuning.Name}@{mode}", out var own) ? Merge(tuning, own, $"{tuning.Name}@{mode}") : tuning;
             }
@@ -389,6 +502,7 @@ public sealed record BotTuning
             var root = JsonNode.Parse(File.ReadAllText(path)) as JsonObject ?? throw new JsonException("not a JSON object");
             var profiles = new Dictionary<string, BotTuning>(StringComparer.OrdinalIgnoreCase) { ["easy"] = Easy, ["normal"] = Normal, ["hard"] = Hard };
             var modes = new Dictionary<string, JsonObject>(StringComparer.OrdinalIgnoreCase);
+            var said = new Dictionary<string, JsonObject>(StringComparer.OrdinalIgnoreCase);
             if (root["profiles"] is JsonObject listed)
                 foreach (var (name, node) in listed)
                 {
@@ -403,8 +517,9 @@ public sealed record BotTuning
                     var basis = profiles.TryGetValue(name, out var own) ? own
                         : changes["base"]?.GetValue<string>() is { } b && profiles.TryGetValue(b, out var named) ? named : Normal;
                     profiles[name] = Merge(basis, changes, name) with { Name = name };
+                    said[name] = changes;
                 }
-            return new Set(profiles, path, null, modes);
+            return new Set(profiles, path, null, modes, said);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException)
         {

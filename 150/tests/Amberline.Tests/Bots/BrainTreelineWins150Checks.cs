@@ -154,7 +154,23 @@ public static partial class BrainChecks
             TestAssert.False(set["hard", mode].TreelineHolds, $"it does not keep to what it has begun ({mode})");
             TestAssert.Equal(set["normal", "aram"], set["normal", mode], $"the other profiles play as they do elsewhere ({mode})");
         }
-        TestAssert.Equal((BotTuning.Hard.TeamLeave, BotTuning.Hard.RetreatLow), (set["hard", "aram"].TeamLeave, set["hard", "aram"].RetreatLow), "nothing changes in aram");
-        TestAssert.Equal((BotTuning.Hard.TeamLeave, BotTuning.Hard.RetreatLow), (set["hard", "rift"].TeamLeave, set["hard", "rift"].RetreatLow), "nor on the rift");
+    }
+
+    [Check("brain.150-three-record-their-decisions")]
+    public static void ThreeRecordTheirDecisions()
+    {
+        // For games to learn from: the options are written down, and the record changes no order.
+        TeamMind Seen(bool records, double lots)
+        {
+            var o = Three(1, back: 60.0, top: 9000, bottom: 1300);
+            var mind = new TeamMind(Team.Order, null, BotTuning.Normal with { Lots = lots }) { Records = records, Draw = 5 };
+            for (var i = 0; i < 45; i++, o.Time += 1.0) mind.See(o);
+            return mind;
+        }
+        var kept = Seen(true, 0.0).ChoicesSoFar(1545.0);
+        TestAssert.True(kept.Count > 0 && kept.All(row => row is { Drawn: false } && row.Options.Count >= 2 && row.Options.All(x => x.Length == TeamMind.OptionColumns.Count)), $"both turrets are told ({kept.Count})");
+        TestAssert.Equal(0, Seen(false, 0.0).ChoicesSoFar(1545.0).Count, "nothing is kept in a match with people");
+        TestAssert.Equal(Seen(false, 0.0).OrdersOf(Me), Seen(true, 0.0).OrdersOf(Me), "the record changes nothing");
+        TestAssert.True(Seen(true, 1.0).ChoicesSoFar(1545.0).Any(row => row.Drawn), "a draw may take the rules' place");
     }
 }
