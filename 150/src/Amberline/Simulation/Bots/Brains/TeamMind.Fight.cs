@@ -272,7 +272,7 @@ public sealed partial class TeamMind
             ? new Position2(coming.Average(m => m.Mate.Position.X), coming.Average(m => m.Mate.Position.Z)) : o.OwnFountain;
         var edge = stance == Stance.Leave ? held : stance == Stance.Engage || now > 0.0 ? now : Math.Min(0.0, held);
         foreach (var u in us) _calls[u.Id] = new Call(stance, focus, edge, at, us.Count, theirs.Count, rally);
-        if (stance is Stance.Engage or Stance.Gather && with > now + 0.15)
+        if (stance is Stance.Engage or Stance.Gather && with > now + _tuning.JoinGain)
             foreach (var (mate, _) in coming) _joins[mate.Id] = (at, o.Time + 1.0);
     }
 
@@ -285,7 +285,7 @@ public sealed partial class TeamMind
             if (foe.Id == except) continue;
             var gap = Math.Max(0.0, Walk(foe.Position, at) - since * Math.Max(300.0, foe.MoveSpeed) - 600.0);
             var eta = Math.Max(1.5, gap / Math.Max(300.0, foe.MoveSpeed));
-            if (eta <= _tuning.TeamJoin) maybe.Add(Strength(foe, eta, 0.5 * Math.Exp(-Math.Max(0.0, since - 4.0) / 12.0)));
+            if (eta <= _tuning.TeamJoin) maybe.Add(Strength(foe, eta, _tuning.LurkChance * Math.Exp(-Math.Max(0.0, since - 4.0) / _tuning.LurkFade)));
         }
         return maybe;
     }
