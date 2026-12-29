@@ -5,6 +5,7 @@ using Amberline.Network.Protocol;
 using Amberline.Network.Replication;
 using Amberline.Network.Sessions;
 using Amberline.Simulation.BehaviorTrees;
+using Amberline.Simulation.Buffs;
 using Amberline.Simulation.Spells;
 
 namespace Amberline.Tests;
@@ -810,6 +811,52 @@ public static partial class DominionGuardianChecks
                 runtime.Spells.CaptureChannelTarget(chaos) is null || runtime.Spells.CaptureChannelTarget(second) is null, 30.0) &&
             Owner(match) == Team.Chaos, $"both Chaos channels go on until point C is Chaos's (owner {Owner(match)}, " +
             $"channels {runtime.Spells.CaptureChannelTarget(chaos) is not null}/{runtime.Spells.CaptureChannelTarget(second) is not null})");
+    }
+
+    /// <summary>
+    /// 1.0.0.150: a charge that meets the guardian does not push it off its point. CharScriptOdinNeutralGuardian holds SetImmovable; Arctic
+    /// Assault's collision hook gives what it meets SejuaniArcticAssaultMinion, whose BBMoveAway moved the guardian 80 to 90 units for the rest of
+    /// the match.
+    /// </summary>
+    [Check("dominion.a-charge-does-not-move-the-guardian", TimeoutSeconds = 300)]
+    public static void AChargeDoesNotMoveTheGuardian()
+    {
+        using var match = StartMatch(chaosChampion: "Sejuani");
+        var (runtime, chaos, guardian) = (match.Runtime, match.Chaos, match.Guardian);
+        TestAssert.True((CharacterState.ActionWord(guardian) & CharacterState.ImmovableBit) != 0, "the guardian is immovable");
+        TestAssert.True(guardian.Team == Team.Neutral, "point C starts neutral");
+        ChargeThrough("neutral");
+        chaos.Position = match.ChaosHome;
+        Capture(match, match.Order);
+        ChargeThrough("Order's");
+        return;
+
+        void ChargeThrough(string owner)
+        {
+            var post = guardian.Position;
+            chaos.Position = Offset(guardian, -350.0);
+            chaos.MaxHealth = chaos.Health = 50000;
+            chaos.Mana = chaos.MaxMana;
+            chaos.SpellRanks[0] = 1;
+            chaos.SpellCooldowns[0] = 0.0;
+            chaos.ScriptSlotReadyAt.Clear();
+            var end = Offset(guardian, 300.0);
+            var payload = new byte[34];
+            payload[0] = 0xA3;
+            BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(1), chaos.NetId);
+            foreach (var offset in new[] { 6, 18 })
+            {
+                BinaryPrimitives.WriteSingleLittleEndian(payload.AsSpan(offset), (float)end.X);
+                BinaryPrimitives.WriteSingleLittleEndian(payload.AsSpan(offset + 8), (float)end.Z);
+            }
+            var seat = runtime.Session.Participants.Single(participant => participant.Hero == chaos);
+            TestAssert.True(runtime.Dependencies.Gameplay(new SessionGameplayContext(seat, chaos, 1, payload, null, null, chaos)),
+                $"Sejuani charges at the {owner} guardian");
+            TestAssert.True(Until(runtime, () => guardian.Buffs.Any(buff => buff.Name == "SejuaniArcticAssaultMinion"), 2.0),
+                $"the charge meets the {owner} guardian (buffs {string.Join(",", guardian.Buffs.Select(b => b.Name))})");
+            Advance(runtime, 1.5);
+            TestAssert.True(guardian.Position == post, $"the {owner} guardian stays at {post} (at {guardian.Position})");
+        }
     }
 
     /// <summary>The champion channels the capture on point C beside its guardian until the point is its team's.</summary>

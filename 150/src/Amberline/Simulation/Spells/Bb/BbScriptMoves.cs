@@ -85,7 +85,7 @@ internal sealed class BbScriptMoves
     /// <summary>
     /// A dash to <paramref name="requested"/>. <c>FURTHEST_WITHIN_RANGE</c> lands on the furthest walkable point of the ray (terrain may be
     /// crossed, <see cref="MovementSystem.FurthestWalkableLanding"/>); <c>FIRST_COLLISION_HIT</c> and <c>FIRST_WALL_HIT</c> stop at the first
-    /// wall or static body (<c>ForcedMoveState.FirstCollision</c>). Returns the move, or null when nothing can move (a dead unit, no speed).
+    /// wall or static body (<c>ForcedMoveState.FirstCollision</c>). Returns the move, or null when nothing can move (a dead or immovable unit, no speed).
     /// </summary>
     public ForcedMoveState? Start(Entity unit, Position2 requested, double speed, double gravity, BbQueryMode type, bool postpone,
         bool faceMovement, bool fitBody = false, double sizedTravel = 0.0, double pathLead = 0.0)
@@ -94,6 +94,7 @@ internal sealed class BbScriptMoves
         if (!firstCollision && type != BbQueryMode.FURTHEST_WITHIN_RANGE)
             throw BbSpellHost.Unbound($"a move with MovementType {type}", "W22");
         if (!unit.Alive || !(speed > 0.0) || !double.IsFinite(speed)) return null;
+        if (IsImmovable(unit)) return null;
         var spells = _host.Spells;
         var movement = spells.Movement;
         // Batch 460: a held unit (Dominion's setup) dashes no farther than the edge of its hold (MovementSystem.HeldInside).
@@ -154,6 +155,13 @@ internal sealed class BbScriptMoves
     }
 
     /// <summary>
+    /// 1.0.0.150: a unit whose script holds <c>SetImmovable</c> (the Crystal Scar guardians, the Baron, Vilemaw) takes no script move. The guardian has
+    /// no other protection: it carries no ResistantSkin and is not a turret for the scripts. Riot's 0x61 traffic (129 replays, 1.0.0.144 to 154) moves the
+    /// camp monsters 297 times and none of these three (83 Barons, 3 Vilemaws, 5 guardians).
+    /// </summary>
+    private static bool IsImmovable(Entity unit) => unit.AnyBuffOrStatus(buff => buff.Payload.Immovable);
+
+    /// <summary>
     /// <c>BBMoveToUnit</c>: a dash that follows a moving unit (the 0x67 follow form: target, track distance, arrival distance). The
     /// move ends when the unit is in contact with its target, or when the target dies or leaves the track distance.
     /// </summary>
@@ -161,6 +169,7 @@ internal sealed class BbScriptMoves
         double timeOverride, bool postpone, bool faceMovement)
     {
         if (!unit.Alive || !target.Alive || !(speed > 0.0) || !double.IsFinite(speed)) return null;
+        if (IsImmovable(unit)) return null;
         var spells = _host.Spells;
         var movement = spells.Movement;
         var origin = unit.Position;
