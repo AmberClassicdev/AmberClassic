@@ -164,6 +164,12 @@ public sealed class GameManager : IAsyncDisposable
     /// </summary>
     public bool SeatKeys { get; init; }
 
+    /// <summary>NOT RETAIL (Amber Classic): where the games' "!bug" lines are appended (<see cref="BugReportFile"/>); null keeps none.</summary>
+    public string? BugReportsFile { get; init; }
+
+    /// <summary>NOT RETAIL: the host version a bug report names (the release's BUILD.json); null for a development build.</summary>
+    public string? HostVersion { get; init; }
+
     /// <summary>DIAGNOSTICS: test seam; sees each game server's start (arguments and environment) just before the process starts.</summary>
     public Action<ProcessStartInfo>? Starting { get; set; }
 
@@ -302,6 +308,22 @@ public sealed class GameManager : IAsyncDisposable
         await runner;
     }
 
+    /// <summary>One "!bug" line of <paramref name="game"/>'s server, appended to <see cref="BugReportsFile"/>. A bad line is dropped.</summary>
+    private void RecordBug(Game game, string json)
+    {
+        if (BugReportsFile is not { } file) return;
+        try
+        {
+            if (JsonSerializer.Deserialize<ManagedBugReport>(json) is not { } report ||
+                BugReportFile.Line(report, game.Id, HostVersion, Guid.NewGuid(), DateTimeOffset.UtcNow) is not { } line) return;
+            BugReportFile.Append(file, line);
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            Console.Error.WriteLine($"Unable to record a bug report: {ex.Message}");
+        }
+    }
+
     private Game Find(Guid id) => _games.GetValueOrDefault(id) ?? throw new RemoteFault(404, "Game not found on this host.");
     private void Save(Game game) => HostFiles.Write(Path.Combine(game.Directory, "game.json"),
         View(game, new HostGuest("", "", "")));
@@ -339,6 +361,11 @@ public sealed class GameManager : IAsyncDisposable
             process.OutputDataReceived += (_, args) =>
             {
                 if (args.Data == "launcher.ready") game.Ready.TrySetResult();
+                if (args.Data?.StartsWith(ManagedBugReport.Prefix, StringComparison.Ordinal) == true)
+                {
+                    RecordBug(game, args.Data[ManagedBugReport.Prefix.Length..]);
+                    return;
+                }
                 if (args.Data?.StartsWith("host.status ", StringComparison.Ordinal) != true) return;
                 try
                 {

@@ -101,6 +101,19 @@ internal sealed class ProductionChatService : ISessionChatService
     /// <summary>NOT RETAIL (Amber Classic): a person's relayed chat line (sender, team line, text), for the bot brains.</summary>
     public Action<SessionParticipant, bool, string>? Heard { get; set; }
 
+    /// <summary>
+    /// NOT RETAIL (Amber Classic): where a "!bug" line goes (<see cref="DuelSession.BugReported"/>), read when the line arrives; null, or a
+    /// null result: this server collects no reports, and the player is told so.
+    /// </summary>
+    public Func<Action<BugReport>?>? BugReports { get; set; }
+
+    /// <summary>NOT RETAIL: the map id and mode a bug report names.</summary>
+    public int MapId { get; set; } = GameMaps.Normal;
+    public string Mode { get; set; } = GameMaps.ClassicMode;
+
+    /// <summary>NOT RETAIL: the in-game clock a bug report names, null before the match starts.</summary>
+    public Func<double?>? HudSeconds { get; set; }
+
     /// <summary>The game clock packet at the current HUD time, null before the match starts (/clientspeed sets the client's clock again).</summary>
     public Func<PlaintextPacket?>? Clock { get; set; }
 
@@ -126,6 +139,18 @@ internal sealed class ProductionChatService : ISessionChatService
         ArgumentNullException.ThrowIfNull(participants);
         if (!TryParse(plaintext.Span, out var teamChat, out var text))
             return Array.Empty<SessionOutboundPacket>();
+
+        // NOT RETAIL (Amber Classic, the owner, 30 December 2026): "!bug <text>" goes to the bug-report forum, never to the other players.
+        // Only the sender gets an answer. Any case of "!bug"; no wait between two reports; paused or not.
+        if (!participant.IsBot && text.Length >= BugReport.Prefix.Length &&
+            System.Text.Encoding.ASCII.GetString(text, 0, BugReport.Prefix.Length).Equals(BugReport.Prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            var answer = ReportBug(participant, text);
+            return participant.ConnectionId is long reporterConnection
+                ? [new SessionOutboundPacket(reporterConnection,
+                    ChatPackets.Envelope(participant.ClientId, teamChat, System.Text.Encoding.ASCII.GetBytes(answer)))]
+                : Array.Empty<SessionOutboundPacket>();
+        }
 
         // DIAGNOSTICS: Private owner diagnostics; retail has no .mark command.
         // This is independent of cheat permission and remains usable while paused.
@@ -175,6 +200,20 @@ internal sealed class ProductionChatService : ISessionChatService
                 ChatPackets.Envelope(participant.ClientId, teamChat, text)));
         }
         return outputs;
+    }
+
+    /// <summary>The answer to a "!bug" line, after the report (if any) is handed on.</summary>
+    private string ReportBug(SessionParticipant participant, byte[] text)
+    {
+        var report = System.Text.Encoding.UTF8.GetString(text, BugReport.Prefix.Length, text.Length - BugReport.Prefix.Length).Trim();
+        if (report.Length < BugReport.MinimumLength)
+            return "Bug report not sent: write at least 3 characters after !bug.";
+        if (report.Length > BugReport.MaximumLength) report = report[..BugReport.MaximumLength];
+        if (BugReports?.Invoke() is not { } sink) return "Bug reports are not collected on this server.";
+        int? seconds = HudSeconds?.Invoke() is double hud && double.IsFinite(hud) ? (int)Math.Max(0.0, hud) : null;
+        try { sink(new BugReport(report, participant.Name, participant.ChampionName, BugReport.MapName(MapId, Mode), Mode, seconds)); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return "Bug report not sent: the server could not record it."; }
+        return "Bug report sent, thanks.";
     }
 
     private byte[] HandleCommand(SessionParticipant participant, byte[] text, List<PlaintextPacket> debug)
