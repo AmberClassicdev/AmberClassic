@@ -87,6 +87,22 @@ public static class BbMasterYiChecks
     // Alpha Strike
     // ------------------------------------------------------------------------------------------------------------
 
+    /// <summary>The missile leaves a quarter second after the cast; Riot's replays show him hidden about a quarter to half a second after it.</summary>
+    [Check("scripting.150-masteryi-alpha-strike-hides-him-when-the-missile-leaves")]
+    public static void AlphaStrikeHidesWhenTheMissileLeaves()
+    {
+        using var match = Arena(5);
+        var hero = match.Hero;
+        TestAssert.True(match.Cast(0, match.Foe), "Q casts on the enemy");
+        match.Advance(0.2);
+        TestAssert.False(hero.AnyBuffOrStatus(buff => buff.Payload.NoRender), "still in sight during the windup");
+        match.Advance(0.15);
+        TestAssert.True(hero.AnyBuffOrStatus(buff => buff.Payload.NoRender), "gone once the missile has left");
+        match.Advance(1.5);
+        TestAssert.False(hero.AnyBuffOrStatus(buff => buff.Payload.NoRender), "back after the strike");
+        TestAssert.Equal(0, match.Module.ScriptFailures.Count, "no script failed: " + Failures(match));
+    }
+
     [Check("scripting.bb-masteryi-alpha-strike-hits-the-marked-target-and-leaps-behind-it")]
     public static void AlphaStrikeHitsTheMarkedTargetAndLeapsBehindIt()
     {
