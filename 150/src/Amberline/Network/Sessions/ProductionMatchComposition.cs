@@ -703,6 +703,11 @@ internal static class ProductionMatchComposition
         // Batch 691b: a returning client is sent the level script's input locks again.
         session.ScriptInputLocks = () => level.InputLocks;
         chat.Clock = () => session.Started ? session.ClockPacket((float)(session.HudTime ?? 0.0)) : null;
+        // NOT RETAIL (Amber Classic): "!bug" lines (ProductionChatService.ReportBug).
+        chat.BugReports = () => session.BugReported;
+        chat.HudSeconds = () => session.Started ? session.HudTime : null;
+        chat.MapId = mapId;
+        chat.Mode = gameMode ?? GameMaps.ModeOf(mapId);
         holder.Session = session;
         // NOT RETAIL: production safety (the same contract as BbHookRouter.Fail). A script that raises loses that one
         // hook run and writes an ERROR record; the match keeps going.

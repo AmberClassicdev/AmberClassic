@@ -180,7 +180,13 @@ public static class Program
         accounts.RetireRunes(Console.Out);
         // NOT RETAIL (batch 751): retail had no host switch for skins, RP or champions; the store's live controls start from platform.json (a file without the fields: all on).
         accounts.Controls = PlatformControls.From(settings);
-        await using var manager = new GameManager(hostSettings, Path.Combine(home, "games")) { SeatKeys = true };
+        await using var manager = new GameManager(hostSettings, Path.Combine(home, "games"))
+        {
+            SeatKeys = true,
+            // NOT RETAIL (Amber Classic): the players' "!bug" chat lines, read by the owner's Discord bot.
+            BugReportsFile = BugReportFile.In(home),
+            HostVersion = HostVersion.Read(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."))).Version?.ToString(),
+        };
         // Batch 846: the spectator grid (127.0.0.1:8088, bound when the first spectated game registers); streams an earlier run left go now.
         SpectatorGrid.DeleteLeftovers(Path.Combine(home, "games"));
         // DIAGNOSTICS (batch 878): a throwaway Platform (host/tools/air-page-shots.ps1) keeps its grid off the client's 8088, which is the

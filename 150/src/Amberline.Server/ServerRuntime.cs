@@ -99,6 +99,20 @@ public sealed class BuiltinServerMatchFactory : IServerMatchFactory
         if (Environment.GetEnvironmentVariable(SeatKey.Variable) == "1")
             runtime.Session.UseSeatKeys(Environment.GetEnvironmentVariable("AMBERLINE_MATCH_KEY")
                 ?? throw new ArgumentException($"{SeatKey.Variable} needs AMBERLINE_MATCH_KEY."));
+        // NOT RETAIL (Amber Classic): "!bug" chat lines go to the platform that started this server (GameManager writes the file). A server
+        // started by hand collects none, and the player is told so.
+        if (options.ManagedStatus)
+            runtime.Session.BugReported = report =>
+            {
+                Console.WriteLine(ManagedBugReport.Prefix + System.Text.Json.JsonSerializer.Serialize(new ManagedBugReport(report.Text,
+                    report.Account, report.Champion, report.Map, report.Mode, report.GameSeconds)));
+                Console.Out.Flush();
+                logger.Information("SESSION", "bug.report", new Dictionary<string, object?>
+                {
+                    ["account"] = report.Account, ["champion"] = report.Champion, ["game_seconds"] = report.GameSeconds,
+                    ["length"] = report.Text.Length,
+                });
+            };
         // Batch 617: the movement helper starts now, while the players load, not on the first movement frame of the game.
         runtime.Movement.PrewarmEngine();
         MatchFilesAhead.Read(data, runtime.Session.Participants);

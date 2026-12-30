@@ -9,3 +9,12 @@ public sealed record RemoteGame(Guid Id, string Owner, string State, int Port, R
     bool CanStop, string? Error);
 public sealed record JoinGameReply(int Port, int PlayerId, string Key);
 public sealed record ManagedMatchStatus(bool Started, bool Finished, int[] Connected, int[] Loaded);
+/// <summary>
+/// NOT RETAIL (Amber Classic): a player's "!bug" chat line, as a managed game server prints it on its output after <see cref="Prefix"/>
+/// (one line of JSON, non-ASCII characters escaped). The platform's GameManager adds the report id, the time, the game id and the host
+/// version, and appends it to the bug-report file.
+/// </summary>
+public sealed record ManagedBugReport(string Text, string? Account, string? Champion, string? Map, string? Mode, int? GameSeconds)
+{
+    public const string Prefix = "host.bug ";
+}

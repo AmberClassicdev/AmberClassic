@@ -266,6 +266,12 @@ public sealed partial class DuelSession
     public double? ClockAt => _clockAt;
     public double? ProtectAt => _protectAt;
     public double? HudOrigin => _hudOrigin;
+    /// <summary>
+    /// NOT RETAIL (Amber Classic): where a player's "!bug" chat line goes (<see cref="BugReport"/>); null: this server collects none. Called on
+    /// the thread that reads the network.
+    /// </summary>
+    public Action<BugReport>? BugReported { get; set; }
+
     /// <summary>Current combat-clock time relative to the sent HUD baseline.</summary>
     public double? HudTime => _hudOrigin is double origin
         ? Math.Max(0.0, _combatClock() - origin) : null;
