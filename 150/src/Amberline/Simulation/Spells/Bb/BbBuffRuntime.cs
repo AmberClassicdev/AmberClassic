@@ -1968,6 +1968,19 @@ internal sealed class BbBuffRuntime
         return names;
     }
 
+    /// <summary>
+    /// Runs <paramref name="hook"/> and, when it moved an instance variable the stats hook reads (<see cref="SampledVars"/>), takes the
+    /// stats sample again at once and restarts the stats grid from it.
+    /// </summary>
+    internal void ResampleAfter(BbBuffInstance instance, Action hook)
+    {
+        var before = SampledVars(instance.Script).Select(name => (Name: name, Value: (object?)instance.InstanceVars[name])).ToArray();
+        hook();
+        if (before.All(entry => Equals(instance.InstanceVars[entry.Name], entry.Value))) return;
+        Resample(instance);
+        instance.StatsNextAt = _host.Spells.CurrentTime + StatsUpdateInterval;
+    }
+
     /// <summary>Re-runs the stats hook of a live buff and swaps its payload when the sample changed.</summary>
     private void Resample(BbBuffInstance instance)
     {

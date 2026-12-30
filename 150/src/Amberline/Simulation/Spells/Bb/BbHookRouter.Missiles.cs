@@ -29,7 +29,10 @@ internal sealed partial class BbHookRouter
             var scope = NewScope(instance.Owner, instance.Owner, target, _host.Spells.World.Get(instance.CasterNetId),
                 instance.SpellRank >= 1 ? instance.SpellRank : null, instance.InstanceVars);
             scope.Vars["missileId"] = (double)flight.MissileNetId;
-            Run(instance.Script, "BuffOnLaunchMissile", scope, MissileBuffFrame(instance, "BuffOnLaunchMissile", flight));
+            // Alpha Strike's launch hook sets the variable its stats hook hides the caster on: the sample is taken now, not at the next
+            // grid line. Riot's replays show him hidden about a quarter to half a second after the cast.
+            Buffs.ResampleAfter(instance, () =>
+                Run(instance.Script, "BuffOnLaunchMissile", scope, MissileBuffFrame(instance, "BuffOnLaunchMissile", flight)));
         }
     }
 
