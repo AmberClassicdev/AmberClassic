@@ -186,14 +186,17 @@ public static partial class MinionChecks
             TestAssert.True(minion.HelpTarget is null, "turret help cannot replace champion help");
             nearest.AttackTarget = null;
             minion.LaneHelpCallRemaining = 0.0; // a new event after the one-second victim cooldown
-            // playtest B4 #3 review, 27 Sept 2026: single-target spells only (2011 wiki).
-            runtime.Combat.ApplyHit(turret.NetId, minion.NetId, 1.0, sourceKind: DamageSourceKind.Spell);
-            TestAssert.True(minion.HelpTarget is null, "spell damage does not trigger lane help");
+            // Single-target spells (2011 wiki), area and persistent spell damage (1.0.0.150/151 replays, 31 December 2026).
+            foreach (var kind in new[] { DamageSourceKind.Spell, DamageSourceKind.SpellAoe, DamageSourceKind.SpellPersist })
+            {
+                runtime.Combat.ApplyHit(turret.NetId, minion.NetId, 1.0, sourceKind: kind);
+                TestAssert.True(minion.HelpTarget is null, $"{kind}: spell damage does not trigger lane help");
+            }
             runtime.Combat.ApplyHit(turret.NetId, minion.NetId, 1.0, sourceKind: DamageSourceKind.Basic);
             TestAssert.Equal(turret.NetId, minion.HelpTarget ?? 0,
                 "basic turret damage emits the conditional lane help event");
             enemyHero.AttackTarget = minion.NetId;
-            runtime.Combat.ApplyHit(enemyHero.NetId, ally.NetId, 1.0, sourceKind: DamageSourceKind.SpellAoe);
+            runtime.Combat.ApplyHit(enemyHero.NetId, ally.NetId, 1.0, sourceKind: DamageSourceKind.Basic);
             TestAssert.Equal(enemyHero.NetId, minion.HelpTarget ?? 0,
                 "champion damage to a champion nominates first-priority help even with a different attack order");
             runtime.Combat.ApplyHit(turret.NetId, minion.NetId, 1.0, sourceKind: DamageSourceKind.Basic);
@@ -206,8 +209,7 @@ public static partial class MinionChecks
             minion.LaneHelpCallRemaining = 0.0;
             runtime.Combat.ApplyHit(turret.NetId, minion.NetId, 1.0, sourceKind: DamageSourceKind.Basic);
             TestAssert.True(minion.HelpTarget is null, "accepted champion help keeps its priority for 1.5 seconds");
-            foreach (var kind in new[] { DamageSourceKind.SpellAoe, DamageSourceKind.SpellPersist,
-                         DamageSourceKind.Proc })
+            foreach (var kind in new[] { DamageSourceKind.Basic, DamageSourceKind.Proc })
             {
                 minion.HelpStickRemaining = 0.0;
                 minion.LaneHelpCallRemaining = 0.0;

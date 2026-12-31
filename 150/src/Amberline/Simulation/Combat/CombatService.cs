@@ -673,7 +673,7 @@ public sealed partial class CombatService : IEndOfGameEngine
         RecordDeathRecapDamage(source, target, amount, damageType, sourceKind, recapOrigin, spellOwner);
         if (amount > 0.0 && source is not null && !isReflect && sourceKind is { } dealtKind) DamageDealt?.Invoke(source, target, amount, dealtKind, _time);
         if (amount > 0.0 && source is not null && !isReflect)
-            CallForHelp(target, source, sourceKind);
+            CallForHelp(target, source, sourceKind, CallsLaneForHelp(sourceKind, sourceIsPeriodic, recapOrigin));
 
         // Reconstruction (owner decision, batch 81): a spell that a popped spell shield (Sivir's Spell Shield, Banshee's Veil) zeroed sends no 0x68. Retail's server routine is not
         // in the client, so whether it sent one is unknown; the stock client (its damage-text routine, result type 4) draws the 0 as ordinary damage text

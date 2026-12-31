@@ -38,13 +38,25 @@ public sealed partial class CombatService
         }
     }
 
-    private void CallForHelp(Entity victim, Entity attacker, DamageSourceKind? sourceKind)
+    /// <summary>
+    /// Whether a hit calls lane minions for help. A single-target spell does not. 1.0.0.150/151 replays (31 December 2026): neither do
+    /// area hits or damage repeated over time, Ignite included. Item effects are not measured, so theirs keep calling.
+    /// </summary>
+    private static bool CallsLaneForHelp(DamageSourceKind? sourceKind, bool sourceIsPeriodic, DeathRecapOrigin? origin)
+    {
+        if (sourceKind == DamageSourceKind.Spell) return false;
+        if (origin?.EventSource == DeathRecapEventSource.Item) return true;
+        return sourceKind is not (DamageSourceKind.SpellAoe or DamageSourceKind.SpellPersist) && !sourceIsPeriodic &&
+               origin?.SourceScriptNameHash != DeathRecapOrigin.SummonerDotHash;
+    }
+
+    private void CallForHelp(Entity victim, Entity attacker, DamageSourceKind? sourceKind, bool callsLane)
     {
         // SetSuppressCallForHelp on the victim and SetCallForHelpSuppresser on the attacker (the Omen of Death delay sets both, with
         // SetIgnoreCallForHelp on the zombie): no one is called.
         if (victim.AnyBuffOrStatus(buff => buff.Payload.SuppressCallForHelp) ||
             attacker.AnyBuffOrStatus(buff => buff.Payload.CallForHelpSuppresser)) return;
-        CallLaneHelp(victim, attacker, sourceKind);
+        if (callsLane) CallLaneHelp(victim, attacker);
         if (victim.UnitType != UnitType.Hero || !victim.Alive ||
             !WorldState.IsEnemy(victim, attacker) ||
             victim.Buffs.Any(buff => buff.Name == "GuardianAngel")) return;
@@ -78,11 +90,11 @@ public sealed partial class CombatService
         }
     }
 
-    private void CallLaneHelp(Entity victim, Entity attacker, DamageSourceKind? sourceKind)
+    private void CallLaneHelp(Entity victim, Entity attacker)
     {
         // Batch 664: a scripted minion (Minion.lua, Aggro.lua) calls for help as a lane minion does (MinionAiSystem.IsMinionUnit).
         if (!victim.Alive || victim.UnitType != UnitType.Hero && !Minions.MinionAiSystem.IsMinionUnit(victim) ||
-            sourceKind == DamageSourceKind.Spell || victim.LaneHelpCallRemaining > 0.0 ||
+            victim.LaneHelpCallRemaining > 0.0 ||
             !WorldState.IsEnemy(victim, attacker) ||
             victim.Buffs.Any(buff => buff.Name == "GuardianAngel")) return;
         // A pet's hit calls for help on its hero owner (HallucinateFull's BuffOnHitUnit names Shaco as CallForHelpAttacker too). Batch 886:
