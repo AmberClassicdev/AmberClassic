@@ -520,11 +520,11 @@ public static partial class ChampionLiveRegressionChecks
             TestAssert.Equal((uint?)current.NetId, turret.AttackTarget, "reflection still emits no turret help");
             TestAssert.True(runtime.Combat.ApplyHit(attacker.NetId, victim.NetId, 1,
                 DamageType.Magic, kind), $"{team}/{kind}: visible damage lands");
-            // playtest B4 #3 review, 27 Sept 2026: single-target spells only (2011 wiki).
-            // AoE, persistent and proc damage reverse the earlier blanket exclusion.
+            // Single-target spells call no lane help (2011 wiki); neither do area and persistent spell damage
+            // (1.0.0.150/151 replays, 31 December 2026). Turrets answer every kind.
             TestAssert.Equal((uint?)attacker.NetId, turret.AttackTarget,
                 $"{team}/{kind}: turret retaliation is preserved");
-            if (kind == DamageSourceKind.Spell)
+            if (kind is DamageSourceKind.Spell or DamageSourceKind.SpellAoe or DamageSourceKind.SpellPersist)
             {
                 TestAssert.Equal((uint?)null, minion.HelpTarget,
                     $"{team}/{kind}: no lane-minion help event");
