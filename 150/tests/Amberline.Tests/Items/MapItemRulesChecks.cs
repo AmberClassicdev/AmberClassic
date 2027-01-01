@@ -62,4 +62,19 @@ public static class MapItemRulesChecks
         foreach (var itemId in rules.UnpurchasableItemIds)
             TestAssert.False(sold.Contains(itemId), $"map 8 refuses {itemId}");
     }
+
+    /// <summary>The old Twisted Treeline (Map4) sells none of the nine items 1.0.0.150 made for the new one, and still sells Rabadon's Deathcap.</summary>
+    [Check("items.map4-shop-without-the-new-treeline-items")]
+    public static void Map4ShopLeavesOutTheNewTreelineItems()
+    {
+        var map4 = MapItemRules.Load(GameDataPaths.Default.ForMap(4));
+        TestAssert.False(map4.UseExplicitItemInclusion, "Map4 sells by exclusion");
+        TestAssert.Equal("1060,1061,1062,1063,2040,2047,2048,3084,3090,3104,3122,3153,3159,3180,3181,3182,3184,3185,3186,3187,3188",
+            string.Join(",", map4.UnpurchasableItemIds.Order()), "Map4's twelve denied items and the new Twisted Treeline's nine");
+        TestAssert.True(map4.AllowsPurchase(3089) && map4.AllowsPurchase(3072), "Map4 keeps what the new map's own list takes away");
+        var map10 = MapItemRules.Load(GameDataPaths.Default.ForMap(10));
+        foreach (var itemId in new[] { 2040, 2048, 3084, 3090, 3104, 3122, 3153, 3159, 3188 })
+            TestAssert.True(map10.AllowsPurchase(itemId), $"the new map still sells {itemId}");
+        TestAssert.False(map10.AllowsPurchase(3089), "and not Rabadon's Deathcap");
+    }
 }
