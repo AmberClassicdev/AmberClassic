@@ -39,11 +39,12 @@ public sealed partial class ReplicationDelivery
     /// </summary>
     private PlaintextPacket AsHeldBuffUpdate(ReplicationView view, PlaintextPacket packet)
     {
-        // Batch 909: the running time the add carries (ProtocolSpellEffectSink.WireRunning, the time the buff's timer has run) goes out on the
-        // 0x1F only, where it keeps the HUD ring's total over a count change; a fresh add (0xBF) and a renewal (0x32) still carry 0, as before
-        // (Reconstruction: their client effect with a non-zero running time, the late-sight ring and the 0x32's torch anchor, is unconfirmed).
-        if (!IsHeldRenewal(view, packet, out var add, out var held))
-            return add.RunningTime > 0f ? SpellPackets.AddBuff(add with { RunningTime = 0f }) : packet;
+        // The running time the add carries (ProtocolSpellEffectSink.WireRunning, the time the buff's timer has run) goes out on a fresh add and on the
+        // count update, where it keeps the HUD ring's total; a renewal carries 0. 1.0.0.150 (1 January 2027): Riot's server sent it on an add to a client
+        // that first sees a unit whose buff already runs: in the seven 1.0.0.150 replays, 1 441 adds (0xB4) of 31 131 carry one, next to the unit's
+        // entry into vision, and running plus duration is the script's own duration (4.76 + 175.24); the renewals (0x2F) carry 0, 12 932 of 12 932.
+        // We sent 0 on the add, so the ring and the client's start of the buff began at the sighting.
+        if (!IsHeldRenewal(view, packet, out var add, out var held)) return packet;
         // 1.0.0.150 (20 December 2026): a renewal of a stacked copy (count above 1, a stack held at its cap included) goes out as the 0x1F
         // (0x1C on the 150 wire) carrying the unchanged count, never as the 0x32 (0x2F): replays 150/1501/151, 0 renewals 0x2F of a copy
         // whose count was above 1, against 10 062 count packets with an unchanged count for GravesPassiveGrit, 1 908 VolibearWStats,
