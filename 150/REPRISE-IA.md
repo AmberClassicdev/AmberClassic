@@ -81,6 +81,9 @@ ajoute.
   des messages fiables ont dû être renvoyés sur 5 s, et arrête après 60 s sous 0,5 %. Le client 150 ignore le double (lu dans l'exe : 0x7b1440 et
   0x7ad390 pour les fiables, 0x7b1310 pour les non séquencés). `AMBERLINE_ENET_ECHO=0` coupe, `=2` force pour tous ; `echoes_total` dans
   `connection.health`. Seulement serveur vers joueur : les pertes des clics du joueur vers le serveur restent.
+- Coupure d'un joueur silencieux : le client 150 attend 15 s (`Game.cfg`, `[Reconnect] NetworkTimeOutMin` et `NetworkTimeOutMax`, lus en 0x822b28,
+  appliqués en 0x7b1e85 et 0x7b1ea7). ENet coupait après 5 s au moins (8 à 9 s au banc) ; `enet.h` (`ENET_PEER_TIMEOUT_MINIMUM`) est à 15 s. C'est
+  dans la bibliothèque native : la reconstruire pour l'avoir. Test : `EnetSilenceChecks150.cs`.
 - À revérifier sur les replays 150 : horloge 0xCA toutes les 10 s, 0x7A sur le canal 2, groupes de 745 au plus, allocations de vision.
 - Document réseau autonome : `/mnt/project-files/150/notes/reseau/TROUVAILLES-RESEAU.md` (s'il existe encore, voir le point 7).
 - Lenteur des pas sur le VPS (16-18 ms contre 4,5 ms au banc) : cause inconnue. La PR 36 découpe chaque pas par phase dans
