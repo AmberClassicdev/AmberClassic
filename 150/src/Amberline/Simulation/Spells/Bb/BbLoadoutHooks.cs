@@ -3,6 +3,7 @@ using Amberline.Core;
 using Amberline.Core.Buffs;
 using Amberline.Scripting.BuildingBlocks;
 using Amberline.Scripting.BuildingBlocks.Runtime;
+using Amberline.Simulation.Combat;
 using Amberline.Simulation.Buffs;
 
 namespace Amberline.Simulation.Spells.Bb;
@@ -166,7 +167,7 @@ public sealed class BbLoadoutHooks
             foreach (var add in RunAdd(talent, "CharOnDodge"))
                 Guard(talent.Id + "/" + add.Name, "CharOnDodge", 0.0, () =>
                 {
-                    Install(target, add);
+                    Install(target, add, talent.Id);
                     return 0.0;
                 });
         }
@@ -250,7 +251,7 @@ public sealed class BbLoadoutHooks
                 if (!IsLiveAdd(add)) continue;
                 Guard(talent.Id + "/" + add.Name, "UpdateSelfBuffActions", 0.0, () =>
                 {
-                    Install(hero, add);
+                    Install(hero, add, talent.Id);
                     return 0.0;
                 });
             }
@@ -286,8 +287,9 @@ public sealed class BbLoadoutHooks
     /// them twice, and the neutral death scripts read them from the killer.
     /// </para>
     /// </summary>
-    private void Install(Entity target, BbLoadoutBuffAdd add)
+    private void Install(Entity target, BbLoadoutBuffAdd add, int talent)
     {
+        using var recap = RecapContext.EnterTalent(talent, target);
         if (_host?.Buffs is { } live && IsLiveAdd(add))
         {
             live.Add(new BbBuffRequest(target, target, add.Name, (int)add.AddType, (int)add.BuffType, 1, add.Duration,
@@ -384,7 +386,7 @@ public sealed class BbLoadoutHooks
         page.InstallPending = false;
         foreach (var talent in page.Talents.Values)
             foreach (var add in talent.Buffs)
-                if (IsLiveAdd(add)) Install(hero, add);
+                if (IsLiveAdd(add)) Install(hero, add, talent.Id);
     }
 
     // ------------------------------------------------------------------------------------------------------------

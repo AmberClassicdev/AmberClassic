@@ -1,4 +1,5 @@
 using Amberline.Core;
+using Amberline.Simulation.Combat;
 using Amberline.Data;
 using Amberline.Network.Protocol;
 using Amberline.Scripting.BuildingBlocks;
@@ -76,6 +77,9 @@ internal sealed class BbLineMissile : ISharedSpellProjectile, ILaunchAnnouncer
     // The centre of the unit whose hit destroyed the line: where it ends (Strike, batch 909).
     private Position2? _struckEnd;
     private Position2 _direction;
+
+    // What made this missile: its hits and its own casts keep that root in the death recap.
+    private readonly RecapContext.Chain? _recapChain = RecapContext.Capture();
 
     public BbLineMissile(Action<BbLineMissile> forget, BbSpellHost host, BbScript script, string spellName, Entity caster, int slot, int rank,
         SpellCastInfo castInfo, double delay, Position2 aim, SpellData data, HashSet<string> flags, Entity? tracked = null,
@@ -167,6 +171,7 @@ internal sealed class BbLineMissile : ISharedSpellProjectile, ILaunchAnnouncer
 
     public bool Tick(SpellSystem system, double dt)
     {
+        using var recap = RecapContext.Resume(_recapChain);
         if (Cancelled)
         {
             _forget(this);

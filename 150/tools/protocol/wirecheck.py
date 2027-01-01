@@ -364,9 +364,9 @@ def missile_replication(b):
 
 
 def death_recap(b):
-    # 0x819e00: [u32 bytes @0xE][u32 count @0x12], records of 0x2A bytes from 0x16: [f32][u16][event id][source u32][ParamsDamage 31]:
-    # the event source byte at 0x10 of the params, the script hash at 0x11, the parent script hash at 0x15, the bitfield u16 at 0x1D (bits
-    # 0-3 the parent's source). EventSystem ConvertSpellHashToString (0x459190, switch on the source, table 0x459518) turns a hash back
+    # 0x819e00: [u32 bytes @0xE][u32 count @0x12], records from 0x16: [f32][u16][event id][source u32][other u32], the event's floats (15 and
+    # 16, damage: three; 41, heal: one; 42, buff: none), then the event source byte, the script hash, the parent script hash, the parent's
+    # caster and the bitfield u16 (bits 0-3 the parent's source). EventSystem ConvertSpellHashToString (0x459190, switch on the source, table 0x459518) turns a hash back
     # by source: 0 spell (spell map 0x90bea0, talents 0x9c8680, buffs 0x9c1cd0, buff data 0x9c8530), 1 item (the item map 0x928760: the
     # hash of the item number, 0x929080; then spells, buffs), 2 buff (buffs only); 3, 4, 5 are fixed texts (_Passive, _BasicAttack, _Cheat).
     # For 0-2 a zero hash asserts "scriptNameHash != 0" and a miss "!scriptName.empty()".
@@ -376,17 +376,24 @@ def death_recap(b):
         return None
     maps = {0: CLIENT.any, 1: CLIENT.item_hashes | CLIENT.spells | CLIENT.buffs, 2: CLIENT.buffs}
     names = {0: "spell", 1: "item", 2: "buff"}
+    at = 0x16
     for i in range(u32(b, 0x12)):
-        at = 0x16 + 0x2A * i + 11
-        if at + 0x1F > len(b):
+        floats = {15: 3, 16: 3, 41: 1, 42: 0}.get(b[at + 6] if at + 6 < len(b) else None)
+        if floats is None:
+            return f"record {i} has an event this check does not know, or is past the end"
+        at += 15 + 4 * floats
+        if at + 15 > len(b):
             return "record past the end"
-        for field, source, off in (("script", b[at + 0x10], 0x11),
-                                   ("parent script", struct.unpack_from('<H', b, at + 0x1D)[0] & 0xF, 0x15)):
+        for field, source, off in (("script", b[at], 1),
+                                   ("parent script", struct.unpack_from('<H', b, at + 13)[0] & 0xF, 5)):
             if source not in maps:
                 continue
             error = known(f"DeathRecap {field} ({names[source]})", u32(b, at + off), maps[source])
             if error:
                 return error
+        at += 15
+    if at != len(b) or u32(b, 0xE) != len(b) - 0x16:
+        return f"the records end at {at} of {len(b)} bytes (announced: {u32(b, 0xE)})"
     return None
 
 

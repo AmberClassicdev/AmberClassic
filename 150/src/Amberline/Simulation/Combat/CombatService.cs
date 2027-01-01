@@ -572,8 +572,10 @@ public sealed partial class CombatService : IEndOfGameEngine
         // resulting recap row carries the complete post-mitigation damage
         // once, for both lethal and nonlethal impacts. A queued shot passes
         // its launch-time attack override; direct callers read live buffs.
+        var swingHit = recapOrigin is null && sourceKind == DamageSourceKind.Basic && source is not null;
         if (recapOrigin is null && sourceKind == DamageSourceKind.Basic && source is not null)
             recapOrigin = EmpoweredBasicAttackRecapOrigin(source, attackOverride);
+        using var recapSwing = swingHit ? RecapContext.EnterSwing(source!) : default;
         if (target.Kind == EntityKind.ShacoBox && source is not null && source.UnitType != UnitType.Turret &&
             !_hooks.IsTargetable(target, source)) return false;
         var preDamage = _hooks.PreDamage(source, target, amount, damageType, sourceKind);

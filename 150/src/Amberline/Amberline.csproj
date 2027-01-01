@@ -43,6 +43,8 @@
     <!-- 1.0.0.150 copies: a unit's size follows its model scale and form (HitRadius.cs), and a line meets a unit as its head passes the unit's
          centre (LineContact.cs), as on Riot's 150 and 151 servers. -->
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Combat\CombatService.PendingHits.cs" />
+    <!-- 1.0.0.150 copy: the death recap holds Riot's rows (RecapContext): every source with its root, the buffs and the heals. -->
+    <Compile Remove="$(HostRoot)src\Amberline\Simulation\Combat\CombatService.Credit.cs" />
     <!-- 1.0.0.150 copy: a heal factor (Grievous Wound, Spirit Visage, the Proving Grounds aura) does not touch regeneration. -->
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Combat\CombatService.Regeneration.cs" />
     <Compile Remove="$(HostRoot)src\Amberline\Simulation\Spells\Bb\BbSpellTargeting.cs" />

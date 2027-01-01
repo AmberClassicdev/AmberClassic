@@ -118,6 +118,8 @@ public sealed partial class ReplicationDelivery
                 record.AttackerNetId != 0 && record.Origin.IsSafe)
             .Select(record =>
             {
+                // Patch 150: Riot names the unit that struck even when it is gone (160 of the 1 200 minion rows of its replays).
+                if (record.Origin.Resolved) return record;
                 var parent = record.Origin.ParentCasterNetId;
                 var attackerUnavailable = World.Get(record.AttackerNetId) is null ||
                     !observer.View.Known.Contains(record.AttackerNetId);
@@ -127,7 +129,7 @@ public sealed partial class ReplicationDelivery
                     World.Get(parent) is not null && observer.View.Known.Contains(parent);
                 return canProject ? record with { AttackerNetId = parent } : record;
             })
-            .Where(record => World.Get(record.AttackerNetId) is not null &&
+            .Where(record => record.Origin.Resolved || World.Get(record.AttackerNetId) is not null &&
                 observer.View.Known.Contains(record.AttackerNetId) &&
                 (record.Origin.ParentCasterNetId == 0 ||
                  (World.Get(record.Origin.ParentCasterNetId) is not null &&

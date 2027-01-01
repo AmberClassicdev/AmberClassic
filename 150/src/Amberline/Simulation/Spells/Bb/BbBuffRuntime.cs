@@ -1303,7 +1303,12 @@ internal sealed class BbBuffRuntime
             }
             if (state is null) break;
             landed?.Add(state);
-            if (index == 0) _host.Spells.ScriptBuffAdded?.Invoke(request.Target, request.Caster, request.Name);
+            if (index == 0)
+            {
+                _host.Spells.ScriptBuffAdded?.Invoke(request.Target, request.Caster, request.Name);
+                _host.Spells.Combat.RecordRecapBuff(request.Target, request.Caster, request.Name,
+                    ownRoot: script is not null && RecapContext.IsRoot(script));
+            }
             // A further stack of a buff that is full adds nothing: the first application already renewed it.
             if (index > 0 && addType is BbBuffAddType.BUFF_STACKS_AND_RENEWS or BbBuffAddType.BUFF_STACKS_AND_CONTINUE && state.Stacks <= before) break;
             if (script is null) continue;
@@ -1357,6 +1362,7 @@ internal sealed class BbBuffRuntime
             // buff that added it carries, and an application that states none of the three leaves the live instance's as it
             // was (a renewal from a poll). A champion spell's chain has none: its frame answers with the slot and rank it
             // inherited instead, which stay live.
+            RecapContext.KeepBuff(instance);
             if (request.RecapOrigin is { } origin) instance.RecapOrigin = origin;
             else if (frame?.ItemOrigin is { } item) instance.RecapOrigin = item;
             else if (frame?.Buff?.RecapOrigin is { } carried) instance.RecapOrigin = carried;

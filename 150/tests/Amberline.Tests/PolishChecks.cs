@@ -199,11 +199,13 @@ public static class PolishChecks
             for (var tick = 0; tick < 15; tick++) m.Runtime.Tick(.1);
             TestAssert.False(enemy.Alive);
             var snapshot = m.Runtime.Combat.GetLastDeathRecap(enemy.NetId)!;
-            var row = snapshot.Records.Single();
-            TestAssert.Equal(item ? DeathRecapEventSource.Item : DeathRecapEventSource.Spell, row.Origin.EventSource);
+            var row = Network.RecapRows.Damage(snapshot).Single();
+            // The active's damage is a spell's, cast by the item's script (DeathfireGraspSpell of DeathfireGrasp: 8 of 8 in the replays).
+            TestAssert.Equal(DeathRecapEventSource.Spell, row.Origin.EventSource);
+            TestAssert.Equal(item ? DeathRecapEventSource.Item : DeathRecapEventSource.Spell, row.Origin.ParentEventSource, $"{row.Origin}");
             TestAssert.Equal(hero.NetId, row.Origin.ParentCasterNetId);
             TestAssert.True(row.TotalDamage > 0 && row.Origin.IsSafe);
-            TestAssert.Equal((byte)(item ? 0 : 1), row.Origin.SourceSpellLevel);
+            TestAssert.Equal((byte)0, row.Origin.SourceSpellLevel, "the cast's rank, counted from 0");
             TestAssert.True(m.Captures[1].Packets.Any(p => p.Plaintext.Span[0] == 0x24));
         }
     }

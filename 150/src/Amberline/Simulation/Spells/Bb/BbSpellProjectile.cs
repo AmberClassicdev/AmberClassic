@@ -1,4 +1,5 @@
 using Amberline.Core;
+using Amberline.Simulation.Combat;
 using Amberline.Network.Protocol;
 using Amberline.Scripting.BuildingBlocks;
 using Amberline.Simulation.Spells.Champions;
@@ -91,6 +92,9 @@ internal sealed class BbSpellProjectile : ISharedSpellProjectile, ILaunchAnnounc
     // The script-visible life of this flight's missile (launch, update and end hooks, BBDestroyMissile); null for a windup effect with no missile.
     private readonly BbMissileFlight? _flight;
     private bool _retired;
+
+    // What made this missile: its hits and its own casts keep that root in the death recap.
+    private readonly RecapContext.Chain? _recapChain = RecapContext.Capture();
 
     public BbSpellProjectile(Action<BbSpellProjectile> forget, BbSpellHost host, BbScript script, Entity caster, int slot, int rank,
         ChampionCastContext cast, SpellCastInfo castInfo, uint targetNetId, uint missileNetId,
@@ -222,6 +226,7 @@ internal sealed class BbSpellProjectile : ISharedSpellProjectile, ILaunchAnnounc
 
     public bool Tick(SpellSystem system, double dt)
     {
+        using var recap = RecapContext.Resume(_recapChain);
         if (Cancelled) { _forget(this); return false; }
         // BBDestroyMissile flagged the missile (the client was told then), or the queue took it out with its target: it ends here, as the
         // manager's next update returns 0.
@@ -335,7 +340,11 @@ internal sealed class BbSpellProjectile : ISharedSpellProjectile, ILaunchAnnounc
         if (_announcedByMissilePacket)
         {
             var arrived = target;
-            system.DeferLanding(sys => LandOnArrival(sys, arrived));
+            system.DeferLanding(sys =>
+            {
+                using var recap = RecapContext.Resume(_recapChain);
+                LandOnArrival(sys, arrived);
+            });
             _forget(this);
             return false;
         }

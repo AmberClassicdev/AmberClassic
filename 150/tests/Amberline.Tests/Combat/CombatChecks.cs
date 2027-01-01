@@ -924,14 +924,14 @@ public static class CombatChecks
             TestAssert.True(recap is not null, "shrine-only death retains its recap");
             TestAssert.Equal(shrine.NetId, recap!.KillerNetId);
             TestAssert.Equal(DeathRecapSourceType.Tower, recap.KillerSourceType);
-            TestAssert.Equal(2, recap.Records.Count, "both nonlethal and lethal shrine hits survive");
-            foreach (var record in recap.Records)
-            {
-                TestAssert.Equal(shrine.NetId, record.AttackerNetId);
-                TestAssert.Equal(1000.0, record.TrueDamage);
-                TestAssert.Equal(1000.0, record.TotalDamage);
-                TestAssert.Equal(DeathRecapOrigin.BasicAttack((byte)team, DeathRecapSourceType.Tower), record.Origin);
-            }
+            // One row holds both hits, the nonlethal and the lethal one: a recap adds up the hits of one origin.
+            var record = recap.Records.Single();
+            TestAssert.Equal(shrine.NetId, record.AttackerNetId);
+            TestAssert.Equal(2000.0, record.TrueDamage);
+            TestAssert.Equal(2000.0, record.TotalDamage);
+            TestAssert.Equal(DeathRecapEventSource.BasicAttack, record.Origin.EventSource);
+            TestAssert.Equal(DeathRecapSourceType.Tower, record.Origin.ParentSourceType);
+            TestAssert.Equal((byte)team, record.Origin.ParentTeam);
         }
 
         foreach (var team in new[] { Team.Order, Team.Chaos })
