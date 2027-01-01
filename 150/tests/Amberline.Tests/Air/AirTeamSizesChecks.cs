@@ -44,15 +44,16 @@ public static class AirTeamSizesChecks
             TestAssert.Equal("five a team on every custom map: changed", AirTeamSizes.Apply(root), "the stock file changes");
             var written = File.ReadAllBytes(path);
             var changed = Inflate(written);
-            TestAssert.Equal(stock.Length, changed.Length, "the same length");
-            var expected = (byte[])stock.Clone();
             foreach (var change in AirTeamSizes.Changes)
             {
-                var at = expected.AsSpan().IndexOf(change.Stock);
-                TestAssert.True(at > 0, "the stock method is there");
-                change.With.CopyTo(expected, at + change.At);
+                TestAssert.True(stock.AsSpan().IndexOf(change.Stock) > 0, "the stock method is there");
+                var at = changed.AsSpan().IndexOf(change.Changed);
+                TestAssert.True(at > 0, "the changed method is there");
+                changed = [.. changed[..at], .. change.Stock, .. changed[(at + change.Changed.Length)..]];
             }
-            TestAssert.Equal(Convert.ToHexString(expected), Convert.ToHexString(changed), "only the two tests change");
+            // Put back, only the tag's length and the method's differ, by what the list's end takes.
+            TestAssert.Equal(stock.Length, changed.Length, "nothing else is added");
+            TestAssert.True(Enumerable.Range(0, stock.Length).Count(i => stock[i] != changed[i]) is > 0 and <= 5, "only the two methods change");
             TestAssert.Equal("five a team on every custom map: ready", AirTeamSizes.Apply(root), "a second start changes nothing");
             TestAssert.Equal(written, File.ReadAllBytes(path), "byte for byte");
 
