@@ -167,6 +167,11 @@ internal static class CompanionLine
         string treeline;
         try { treeline = "old treeline shop: " + OldTreelineShop.Apply(gameRelease); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { treeline = "old treeline shop: not changed (" + exception.Message + ")"; }
+        // Owner, 1 January 2027: the old Twisted Treeline's own music; its part comes from the file host the first time. Never stops a start.
+        string music;
+        try { music = "old treeline music: " + OldTreelineMusic.Apply(gameRelease); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
+        { music = "old treeline music: not changed (" + exception.Message + ")"; }
         // Owner, 21 December 2026: the sound listener is at the game's own height again; an earlier build's Audio.ini is removed. Never stops a start.
         string audio;
         try { audio = "audio: " + AudioListenerFile.Restore(gameRelease); }
@@ -176,7 +181,7 @@ internal static class CompanionLine
         try { dxvk = "dxvk: " + GameDxvk.Remove(gameRelease); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         { dxvk = "dxvk: not removed this start (" + exception.Message + ")"; }
-        return hud + "; " + shop + "; " + treeline + "; " + audio + "; " + dxvk + "; runtimes: " + GameRuntimes.Ensure(gameRelease).Log;
+        return hud + "; " + shop + "; " + treeline + "; " + music + "; " + audio + "; " + dxvk + "; runtimes: " + GameRuntimes.Ensure(gameRelease).Log;
     }
 
     /// <summary>
