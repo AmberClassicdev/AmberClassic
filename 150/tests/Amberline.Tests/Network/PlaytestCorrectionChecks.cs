@@ -211,6 +211,7 @@ public static partial class ChampionLiveRegressionChecks
 
         // Reconnect while the fade is active. The participant view is reset,
         // then the fresh snapshot must send exactly one active fade again.
+        runtime.Tick(.25);
         TestAssert.True(runtime.Session.Disconnect(2), "enemy connection detaches");
         var reconnected = runtime.Session.AuthenticateReconnect(102,
             runtime.Session.BuildKeyCheck(2));
@@ -233,6 +234,14 @@ public static partial class ChampionLiveRegressionChecks
             TestAssert.True(sharing >= 1, $"{name} is live at the reconnect");
             TestAssert.Equal(sharing, BuffAdds(name), $"the fresh reconnect snapshot adds {name} once");
         }
+        // 1.0.0.150: a buff that already runs is added with the time it has run, beside the time left, as Riot's server did (1 441 adds of the
+        // 1.0.0.150 replays): the two sum to the length the buff was started with.
+        var running = vayne.Buffs.Single(buff => buff.Name == "VayneInquisition");
+        TestAssert.True(running.TimerSpan - running.ExpiresAt > 0.0, "the R has run for a while at the reconnect");
+        var snapshot = capture.Packets.Select(packet => SpellPackets.TryReadBuffAdd(packet.Plaintext.Span, out var add) ? add : default)
+            .Single(add => add.TargetNetId == vayne.NetId && add.BuffNameHash == SpellPackets.BuffNameHash(WireName("VayneInquisition")));
+        TestAssert.Near(running.TimerSpan - running.ExpiresAt, snapshot.RunningTime, 1e-3, "the reconnect add carries the time the R has run");
+        TestAssert.Near(running.TimerSpan, snapshot.RunningTime + snapshot.Duration, 1e-3, "and the time left beside it");
 
         // Hide Vayne again, let Q expire, and ensure the known hidden actor
         // receives the position-free cleanup pop.
