@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Amberline.Server;
 
 namespace Amberline.Platform;
 
@@ -208,11 +209,15 @@ public sealed class PlatformStoreCalendar
     /// <summary>The old Twisted Treeline, LEVELS/Map4 (AIR 1.70 GameMap.TWISTED_TREELINE_OLD_ID; NOT RETAIL here): custom games only, CLASSIC.</summary>
     public const int OldTwistedTreelineMapId = Amberline.Core.GameMaps.TwistedTreeline;
 
+    /// <summary>The players of <paramref name="mapId"/> in AIR 1.70's own map table (MapGeneratedData totalPlayers): six on either Twisted Treeline, ten on
+    /// the other maps.</summary>
+    public static int PlayersOf(int mapId) => Amberline.Core.GameMaps.IsTreeline(mapId) ? 6 : 10;
+
     /// <summary>
-    /// The most player slots a custom game on <paramref name="mapId"/> holds, bots included: AIR 1.70's own map sizes (MapGeneratedData
-    /// totalPlayers: six on either Twisted Treeline, ten on the other maps).
+    /// The most player slots a custom game holds, bots included: ten on every map. NOT RETAIL on either Twisted Treeline (owner's request of 1 January
+    /// 2027), where AIR 1.70 stops at the map's six (<see cref="PlayersOf"/>); the player tool lets its window offer more (AirTeamSizes).
     /// </summary>
-    public static int MaxSlotsOf(int mapId) => Amberline.Core.GameMaps.IsTreeline(mapId) ? 6 : 10;
+    public const int MaxSlots = MatchRoster.MaxPlayers;
 
     /// <summary>The Crystal Scar, LEVELS/Map8: Dominion, created in custom games in the mode <c>ODIN</c> (batch 443).</summary>
     public const int CrystalScarMapId = Amberline.Core.GameMaps.CrystalScar;

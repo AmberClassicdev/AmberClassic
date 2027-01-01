@@ -252,8 +252,8 @@ public static class Map4LaneChecks
     [Check("map4.hero-spawns-on-floor", Serial = true)]
     public static void HeroSpawnSlotsLandOnFloor()
     {
-        // Maps 1, 2 and 8: every shipped slot of every team size is on floor, so the composition's floor step leaves them where they were.
-        foreach (var mapId in new[] { GameMaps.Normal, GameMaps.CrystalScar, GameMaps.TwistedTreeline })
+        // Maps 1, 8, 4 and 10: every shipped slot of every team size is on floor, so the composition's floor step leaves them where they were.
+        foreach (var mapId in new[] { GameMaps.Normal, GameMaps.CrystalScar, GameMaps.TwistedTreeline, GameMaps.TwistedTreeline2012 })
         {
             GameData.ConfigureDefault(GameDataPaths.Default.ForMap(mapId));
             var grid = NavigationGrid.Load(GameData.Default.Paths);
@@ -267,7 +267,7 @@ public static class Map4LaneChecks
                 if (mapId == GameMaps.TwistedTreeline && team == Team.Order && size == 5 && slot == 2)
                 {
                     // The one exception: HeroSpawnOffsets.inibin Order5 slot 3 (-42.8, -168) is on the pillar south of Map4's fountain. Retail
-                    // Twisted Treeline seats three a side; the 5v5 tools match starts it on the nearest floor cell.
+                    // Twisted Treeline seats three a side; a 5v5 custom game (NOT RETAIL, PlatformStoreCalendar.MaxSlots) starts it on the nearest floor cell.
                     TestAssert.False(grid.IsMovementWalkable(spawn), "Map4 Order5 slot 3 is on the fountain pillar");
                     TestAssert.True(placed is { } floor && grid.IsMovementWalkable(floor) && Distance(floor, spawn) < 100.0,
                         "it starts on the nearest floor cell");

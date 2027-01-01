@@ -670,9 +670,8 @@ public sealed partial class PlatformGames(PlatformAccounts accounts, GameManager
             throw AirFault.ModeNotSupported("this server", "Game mode does not match the map.");
         if (configId is not (AirGameDtos.BlindPickConfigId or AirGameDtos.DraftConfigId or AirGameDtos.AllRandomConfigId))
             throw AirFault.ModeNotSupported("this server", "Pick type not offered, blind pick, Draft Mode or All Random only.");
-        // The slot maximum is the map's (six on Twisted Treeline, batch 557); bots take slots inside it, as in the lobby's own count.
-        var maxSlots = PlatformStoreCalendar.MaxSlotsOf(mapId);
-        if (capacity > maxSlots) throw AirFault.TooManySlots(maxSlots);
+        // Ten slots on every map, the Twisted Treeline too (NOT RETAIL, PlatformStoreCalendar.MaxSlots); bots take slots inside it, as in the lobby's own count.
+        if (capacity > PlatformStoreCalendar.MaxSlots) throw AirFault.TooManySlots(PlatformStoreCalendar.MaxSlots);
         if (capacity < 2) throw AirFault.TooFewSlots(2);
         // Batch 848: the create box's "Allow Spectators" sends ALL, unticked NONE (CreatePracticeGameController.as:151-158, both AIR lines);
         // it shows while observerModeEnabled (AirDtos.ClientSystemStates) and is ticked by default (UserPrefs.allowSpectators). A Platform

@@ -225,13 +225,22 @@ public static partial class AirGameDtos
 
     public static AsObject Search(PlatformGames.Lobby g) => Object(AirProtocolNames.PracticeGameSearchResult,
         ("id", g.Id), ("name", g.Name), ("gameMapId", g.MapId), ("gameMode", g.GameMode), ("maxNumPlayers", g.Capacity),
-        ("gameMap", AirDtos.MapFor(g.MapId)),
+        ("gameMap", SearchMap(g)),
         ("team1Count", g.Members.Count(m => m.Team == Team.Order) + g.Bots.Count(b => b.Team == Team.Order)),
         ("team2Count", g.Members.Count(m => m.Team == Team.Chaos) + g.Bots.Count(b => b.Team == Team.Chaos)),
         // Batch 848: the browser's Spectate button needs ALL (PracticeGameSearchResult.canSpectate) and a free slot (isSpectatorFull:
         // spectatorCount against the system states' spectatorSlotLimit); its column shows "count/limit".
         ("privateGame", g.Password.Length > 0), ("allowSpectators", g.SpectatorMode), ("spectatorCount", g.Observers.Count),
         ("owner", Participant(g, g.Members.First(m => m.Account.Id == g.Owner), g.State)));
+
+    // JoinGamePanel prints the map's totalPlayers as the selected game's size ("3x3"): a game above its map's own size (NOT RETAIL,
+    // PlatformStoreCalendar.MaxSlots) names its own.
+    private static AsObject SearchMap(PlatformGames.Lobby g)
+    {
+        var map = AirDtos.MapFor(g.MapId);
+        if (g.Capacity > PlatformStoreCalendar.PlayersOf(g.MapId)) map["totalPlayers"] = g.Capacity;
+        return map;
+    }
 
     /// <summary>
     /// Batch 848: a spectator in the GameDTO's <c>observers</c>, a <c>GameObserver</c> (GameObserver.as: accountId, summonerId,

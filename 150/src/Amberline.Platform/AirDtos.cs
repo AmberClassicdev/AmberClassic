@@ -195,13 +195,13 @@ public static partial class AirDtos
     // lobby's own map through this (PracticeGameSearchResult.gameMap).
     public static AsObject MapFor(int mapId) => mapId switch
     {
-        1 => Map(1, "SummonersRift", "Summoner's Rift", "Summoner's Rift", PlatformStoreCalendar.MaxSlotsOf(1), 1),
-        2 => Map(2, "SummonersRiftWinter", "Summoner's Rift (Autumn)", "Summoner's Rift (Autumn)", PlatformStoreCalendar.MaxSlotsOf(2), 1),
-        4 => Map(4, "TwistedTreeline", "The Twisted Treeline", "The Twisted Treeline", PlatformStoreCalendar.MaxSlotsOf(4), 1),
-        6 => Map(6, "SummonersRiftXmas", "Summoner's Rift (Winter)", "Summoner's Rift (Winter)", PlatformStoreCalendar.MaxSlotsOf(6), 1),
-        7 => Map(7, "ProvingGroundsARAM", "The Proving Grounds", "The Proving Grounds", PlatformStoreCalendar.MaxSlotsOf(7), 1),
-        8 => Map(8, "CrystalScar", "The Crystal Scar", "The Crystal Scar", PlatformStoreCalendar.MaxSlotsOf(8), 1),
-        10 => Map(10, "TwistedTreeline", "The Twisted Treeline", "The Twisted Treeline", PlatformStoreCalendar.MaxSlotsOf(10), 1),
+        1 => Map(1, "SummonersRift", "Summoner's Rift", "Summoner's Rift", PlatformStoreCalendar.PlayersOf(1), 1),
+        2 => Map(2, "SummonersRiftWinter", "Summoner's Rift (Autumn)", "Summoner's Rift (Autumn)", PlatformStoreCalendar.PlayersOf(2), 1),
+        4 => Map(4, "TwistedTreeline", "The Twisted Treeline", "The Twisted Treeline", PlatformStoreCalendar.PlayersOf(4), 1),
+        6 => Map(6, "SummonersRiftXmas", "Summoner's Rift (Winter)", "Summoner's Rift (Winter)", PlatformStoreCalendar.PlayersOf(6), 1),
+        7 => Map(7, "ProvingGroundsARAM", "The Proving Grounds", "The Proving Grounds", PlatformStoreCalendar.PlayersOf(7), 1),
+        8 => Map(8, "CrystalScar", "The Crystal Scar", "The Crystal Scar", PlatformStoreCalendar.PlayersOf(8), 1),
+        10 => Map(10, "TwistedTreeline", "The Twisted Treeline", "The Twisted Treeline", PlatformStoreCalendar.PlayersOf(10), 1),
         _ => throw new ArgumentOutOfRangeException(nameof(mapId), mapId, "Not a map a custom game is created on."),
     };
 

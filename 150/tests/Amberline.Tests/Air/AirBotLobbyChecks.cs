@@ -212,7 +212,7 @@ public static class AirBotLobbyChecks
             {
                 var what = $"map {map}, pick type {type}";
                 var owner = accounts.RegisterPublic($"byhand{number}", "testing-password", $"By Hand {number++}");
-                var size = PlatformStoreCalendar.MaxSlotsOf(map);
+                var size = PlatformStoreCalendar.MaxSlots;
                 var lobby = Id(games.Create(owner, $"By hand {map} {type}", "", map, size, type, GameMaps.ModeOf(map), "NONE"));
                 var order = Roster.Take(size / 2 - 1).ToArray();
                 var chaos = Roster.Skip(5).Take(size / 2).ToArray();
