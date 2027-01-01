@@ -153,18 +153,22 @@ public static class AirMapChecks
                 TestAssert.Throws<ArgumentException>(() => games.Create(players[1], "Refused " + map, "", map, 2, AirGameDtos.BlindPickConfigId, "CLASSIC", "NONE"),
                     $"map {map} is not offered");
 
-            // The Twisted Treeline is map 10: six slots at most, bots included (PG-0037, "maximum of {0} players").
-            var seven = Fault(() => games.Create(players[1], "Too Many Treeline", "", 10, 7, AirGameDtos.BlindPickConfigId, "CLASSIC", "NONE"));
-            TestAssert.Equal("PG-0037", seven.ErrorCode, "a seventh slot on the Twisted Treeline is refused as too many slots");
-            TestAssert.Equal((object)6, seven.SubstitutionArguments[0], "the refusal names the six-player maximum");
+            // The Twisted Treeline is map 10: ten slots at most like every map (NOT RETAIL, owner, 1 January 2027; PG-0037, "maximum of {0} players").
+            var eleven = Fault(() => games.Create(players[1], "Too Many Treeline", "", 10, 11, AirGameDtos.BlindPickConfigId, "CLASSIC", "NONE"));
+            TestAssert.Equal("PG-0037", eleven.ErrorCode, "an eleventh slot on the Twisted Treeline is refused as too many slots");
+            TestAssert.Equal((object)10, eleven.SubstitutionArguments[0], "the refusal names the ten-player maximum");
+            var fives = (AsObject)games.Create(players[1], "Five A Side", "", 10, 10, AirGameDtos.BlindPickConfigId, "CLASSIC", "NONE");
+            TestAssert.Equal(10, Convert.ToInt32(fives["maxNumPlayers"]), "a 5v5 lobby on the Twisted Treeline");
+            TestAssert.Equal(10, Convert.ToInt32(((AsObject)Searched(games, fives)["gameMap"])["totalPlayers"]), "the lobby search says 5x5 for it");
             var treeline = (AsObject)games.Create(players[2], "Six Slot Treeline", "", 10, 6, AirGameDtos.BlindPickConfigId, "CLASSIC", "NONE");
             TestAssert.Equal(10, MapIdOf(treeline), "a lobby on the Twisted Treeline reports map 10");
             TestAssert.Equal("CLASSIC", GameModeOf(treeline), "in CLASSIC");
             TestAssert.Equal(10, Convert.ToInt32(((AsObject)Searched(games, treeline)["gameMap"])["mapId"]), "the lobby search names map 10");
+            TestAssert.Equal(6, Convert.ToInt32(((AsObject)Searched(games, treeline)["gameMap"])["totalPlayers"]), "and 3x3 for a six-slot one");
 
-            // NOT RETAIL (owner, 23 December 2026): the old Twisted Treeline, map 4's own tile, in every pick type; six slots, bots included.
-            var oldSeven = Fault(() => games.Create(players[4], "Too Many Old", "", 4, 7, AirGameDtos.BlindPickConfigId, "CLASSIC", "NONE"));
-            TestAssert.Equal("PG-0037", oldSeven.ErrorCode, "a seventh slot on the old Twisted Treeline is refused");
+            // NOT RETAIL (owner, 23 December 2026): the old Twisted Treeline, map 4's own tile, in every pick type; ten slots, bots included.
+            var oldEleven = Fault(() => games.Create(players[4], "Too Many Old", "", 4, 11, AirGameDtos.BlindPickConfigId, "CLASSIC", "NONE"));
+            TestAssert.Equal("PG-0037", oldEleven.ErrorCode, "an eleventh slot on the old Twisted Treeline is refused");
             TestAssert.Throws<ArgumentException>(() => games.Create(players[4], "Retired Config", "", 10, 6, 40, "CLASSIC", "NONE"),
                 "the pick type that used to start it is gone");
             var oldTreeline = (AsObject)games.Create(players[4], "Old Treeline", "", 4, 6, AirGameDtos.DraftConfigId, "CLASSIC", "NONE");

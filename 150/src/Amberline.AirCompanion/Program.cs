@@ -328,6 +328,8 @@ public static class Program
         Console.WriteLine(AirRiftMaps.Apply(stage.AirRoot));
         // NOT RETAIL (23 December 2026): the custom lobby's add-bot button on every map.
         Console.WriteLine(AirLobbyBots.Apply(stage.AirRoot));
+        // NOT RETAIL (1 January 2027): up to five a team in a custom game on the Twisted Treeline.
+        Console.WriteLine(AirTeamSizes.Apply(stage.AirRoot));
         if (stage.RemoteInvitation is not null) RiftScenePack.Ensure(Path.GetDirectoryName(Path.GetFullPath(stage.StockExecutable))!);
     }
 
