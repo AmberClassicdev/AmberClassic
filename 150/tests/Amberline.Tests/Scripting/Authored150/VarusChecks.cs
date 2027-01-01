@@ -227,6 +227,39 @@ public static partial class ChampionLiveRegressionChecks
         TestAssert.True(second.Health < second.MaxHealth - 50.0, "and hurts it");
     }
 
+    /// <summary>
+    /// Two champions who stay side by side are each struck once by one cast. A 3 s mark let the corruption go back and forth between them with no
+    /// end, each 2 s tendril reaching a champion whose mark had just run out.
+    /// </summary>
+    [Check("scripting.authored150-varus-r-strikes-a-champion-once-per-cast")]
+    public static void VarusRStrikesOncePerCast()
+    {
+        using var match = new Match("Varus", Team.Order, enemyChampion: "Annie", extraEnemy: true);
+        var varus = match.Hero(0);
+        Entity[] enemies = [match.Hero(1), match.Hero(2)];
+        enemies[0].Position = new Position2(varus.Position.X + 600.0, varus.Position.Z);
+        enemies[1].Position = new Position2(varus.Position.X + 600.0, varus.Position.Z + 400.0);
+        foreach (var enemy in enemies) RealHealth150(match, enemy);
+        TestAssert.True(Cast150(match, varus, 3, enemies[0].Position), "Chain of Corruption");
+        var roots = new int[2];
+        var held = new bool[2];
+        var tendrils = 0;
+        for (var i = 0; i < 20 * 30; i++)
+        {
+            match.Runtime.Tick(1.0 / 30.0);
+            for (var n = 0; n < 2; n++)
+            {
+                enemies[n].Health = enemies[n].MaxHealth;
+                var now = HasBuff150(enemies[n], "VarusRRoot");
+                if (now && !held[n]) roots[n]++;
+                held[n] = now;
+                if (i > 5 * 30 && HasBuff150(enemies[n], "VarusRSecondary")) tendrils++;
+            }
+        }
+        TestAssert.Equal("1,1", string.Join(",", roots), "one root each in the 20 s after the cast");
+        TestAssert.Equal(0, tendrils, "no tendril leaves for a champion already struck");
+    }
+
     [Check("scripting.authored150-varus-passive-a-champion-kill-gives-attack-speed")]
     public static void VarusPassive()
     {
