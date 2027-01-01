@@ -28,7 +28,7 @@ OnBuffDeactivateBuildingBlocks = {
         { Function = BBGetSpellEffect, Params = { DestVar = "Damage", SpellName = "VarusR", Effect = 1, LevelVar = "RLevel" } },
         { Function = BBGetSpellEffect, Params = { DestVar = "Ratio", SpellName = "VarusR", DataField = "Coefficient" } },
         { Function = BBSpellBuffAdd, Params = { TargetVar = "Target", AttackerVar = "Attacker", BuffName = "VarusRImmune", BuffAddType = BUFF_REPLACE_EXISTING,
-            StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 3, BuffVarsTable = "NextBuffVars", TickRate = 0,
+            StacksExclusive = true, BuffType = BUFF_Internal, MaxStack = 1, NumberOfStacks = 1, Duration = 30, BuffVarsTable = "NextBuffVars", TickRate = 0,
             CanMitigateDuration = false, IsHiddenOnClient = true } },
         { Function = BBGetTeamID, Params = { TargetVar = "Attacker", DestVar = "TeamID" } },
         { Function = BBSpellEffectCreate, Params = { BindObjectVar = "Target", EffectName = "VarusRHitFlash.troy", Flags = 0, EffectIDVar = "Fx",
