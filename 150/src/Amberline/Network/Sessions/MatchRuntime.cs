@@ -515,6 +515,11 @@ internal sealed class CombatSpellAdapter : ISpellCombatService
     public bool IsTargetable(Entity target, Entity? observer = null) =>
         _combat.IsTargetable(target, observer);
 
+    public void RecordRecapBuff(Entity target, Entity caster, string name, bool ownRoot = false) =>
+        _combat.RecordRecapBuff(target, caster, name, ownRoot);
+
+    public void RecordRecapHeal(Entity target, Entity healer, double restored) => _combat.RecordRecapHeal(target, healer, restored);
+
     public double HealingMultiplier(Entity target) =>
         _combat.HealingReceivedMultiplier(target);
 

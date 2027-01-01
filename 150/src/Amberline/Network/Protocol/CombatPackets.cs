@@ -896,6 +896,13 @@ public static class CombatPackets
         return Packet(stream, LeaguePacketReliability.Reliable, Unit(dyingNetId));
     }
 
+    /// <summary>The buff and heal events of a recap (132 ids; 42 and 41 in 150, in Riot's 1.0.0.150 recaps).</summary>
+    internal const byte RecapBuffEvent = 41, RecapHealEvent = 40;
+
+    /// <summary>A row's bytes: time, count, event, source, other, then the amounts (three for a hit, one for a heal) and the twenty of its origin.</summary>
+    internal static int RecapRecordBytes(DeathRecapEvent kind) =>
+        kind switch { DeathRecapEvent.Damage => 0x2F, DeathRecapEvent.Heal => 0x27, _ => 0x23 };
+
     /// <summary>
     /// NpcDieEventHistory. The fixed header is 0x11 bytes long; each ParamsDamage history record is the six-byte event prefix plus
     /// the 0x29 bytes its event's serializer reads, for 0x2f bytes per record. Batch 859: the event is <see cref="DamageGivenEvent"/>;
@@ -920,12 +927,17 @@ public static class CombatPackets
                 !double.IsFinite(record.PhysicalDamage) || record.PhysicalDamage < 0.0 ||
                 !double.IsFinite(record.MagicalDamage) || record.MagicalDamage < 0.0 ||
                 !double.IsFinite(record.TrueDamage) || record.TrueDamage < 0.0 ||
-                record.TotalDamage <= 0.0 || !record.Origin.IsSafe)
+                !double.IsFinite(record.Healed) ||
+                (record.Event switch
+                {
+                    DeathRecapEvent.Damage => record.TotalDamage <= 0.0,
+                    DeathRecapEvent.Heal => record.Healed <= 0.0,
+                    _ => false,
+                }) || !record.Origin.IsSafe)
                 throw new ArgumentException("Death recap contains an unsafe damage record.", nameof(records));
         }
 
-        const int recordBytes = 0x2F;
-        var serializedBytes = checked(records.Count * recordBytes);
+        var serializedBytes = records.Sum(record => RecapRecordBytes(record.Event));
         using var writer = ProtocolEncoding.Writer(0x19 + serializedBytes, out var stream);
         writer.Write((byte)0x24);
         writer.Write(snapshot.VictimNetId);
@@ -941,12 +953,21 @@ public static class CombatPackets
             // The stock reader copies this two-byte EventData count before
             // dispatching the event-index byte. One event occupies the row.
             writer.Write((ushort)1);
-            writer.Write(DamageGivenEvent);
+            writer.Write(record.Event switch
+            {
+                DeathRecapEvent.Buff => RecapBuffEvent,
+                DeathRecapEvent.Heal => RecapHealEvent,
+                _ => DamageGivenEvent,
+            });
             writer.Write(record.AttackerNetId); // EventData.mSource
             writer.Write(record.VictimNetId);
-            writer.Write(ProtocolEncoding.Float32(record.PhysicalDamage, nameof(record)));
-            writer.Write(ProtocolEncoding.Float32(record.MagicalDamage, nameof(record)));
-            writer.Write(ProtocolEncoding.Float32(record.TrueDamage, nameof(record)));
+            if (record.Event == DeathRecapEvent.Heal) writer.Write(ProtocolEncoding.Float32(record.Healed, nameof(record)));
+            if (record.Event == DeathRecapEvent.Damage)
+            {
+                writer.Write(ProtocolEncoding.Float32(record.PhysicalDamage, nameof(record)));
+                writer.Write(ProtocolEncoding.Float32(record.MagicalDamage, nameof(record)));
+                writer.Write(ProtocolEncoding.Float32(record.TrueDamage, nameof(record)));
+            }
             writer.Write((uint)record.Origin.EventSource);
             writer.Write(record.Origin.SourceScriptNameHash);
             writer.Write(record.Origin.ParentScriptNameHash);
@@ -960,7 +981,8 @@ public static class CombatPackets
         writer.Flush();
         if (stream.Length != 0x19 + serializedBytes)
             throw new InvalidOperationException("Death recap packet size mismatch.");
-        var references = records
+        // A resolved row may name units the client has lost (Riot's do): only the other rows need theirs.
+        var references = records.Where(record => !record.Origin.Resolved)
             .SelectMany(record => new[]
             {
                 new LeaguePacketEntityReference(LeaguePacketEntityRole.World, record.AttackerNetId),

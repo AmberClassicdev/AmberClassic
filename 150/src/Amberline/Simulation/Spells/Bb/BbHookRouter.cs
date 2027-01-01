@@ -203,6 +203,7 @@ internal sealed partial class BbHookRouter : IBbHookSink
     private void RunOnce(BbScript script, string hook, BbScope scope, BbHookFrame frame, bool rethrow, IReadOnlyList<int>? resumeAfter)
     {
         _host.Push(frame);
+        var recap = RecapContext.Enter(script, hook, frame, scope.InstanceVars);
         try
         {
             if (resumeAfter is null && ReadsRnd1(script) && scope.Vars["Rnd1"] is null) scope.Vars["Rnd1"] = _host.Random();
@@ -221,6 +222,7 @@ internal sealed partial class BbHookRouter : IBbHookSink
             _host.Buffs.CommitProcAdds(frame);
             // The removal packets a clear of this run held go out now, unless an add of the same buff took the slot (BbBuffRuntime.ClearDeferred).
             _host.Buffs.EndRun(frame);
+            recap.Dispose();
             _host.Pop();
         }
     }
@@ -1199,6 +1201,7 @@ internal sealed partial class BbHookRouter : IBbHookSink
         _landingSlots[attacker.NetId] = TakeLaunchedSlot(attacker, target);
         var fired = attackOverride && Owns(attacker) ? launched ?? attacker.ScriptAttackOverride : null;
         if (fired is not null) _hitAttacks[attacker.NetId] = fired;
+        NameSwingForRecap(attacker, fired, outcome);
         var probe = attackOverride
             ? ProbeAttackHit(attacker, target, outcome, popsShields: true, live: true, attack: fired)
             : BasicAttackScript(attacker, outcome) is { } own ? ProbeHit(own, NewScope(attacker, attacker, target, attacker, null), attacker, target, outcome) : null;
@@ -1218,6 +1221,26 @@ internal sealed partial class BbHookRouter : IBbHookSink
         if (Math.Abs(extra) < 1e-6) return damage;
         // A critical swing: the script divides its ratio by the multiplier (GetFlatCritDamageMod + 2) and the engine multiplies the whole hit.
         return Math.Max(0.0, damage + extra * (critical ? multiplier : 1.0));
+    }
+
+    /// <summary>The death recap names the swing that lands by its attack spell (<see cref="RecapContext"/>).</summary>
+    private void NameSwingForRecap(Entity attacker, ScriptAttackOverride? fired, BasicAttackOutcome outcome)
+    {
+        if (fired is not null) RecapContext.NameSwing(attacker, fired);
+        else if (attacker.UnitType == UnitType.Hero && Owns(attacker) && BasicAttackName(attacker, outcome) is { Length: > 0 } name)
+            RecapContext.NameSwing(attacker, name, scripted: AttackScript(name) is { } own && own.Walk().Any(item => item.Block.Function == "BBApplyDamage"));
+    }
+
+    private string BasicAttackName(Entity attacker, BasicAttackOutcome outcome)
+    {
+        var data = _host.Spells.Data.Champion(attacker.ChampionName);
+        string Name(string key, string fallback) =>
+            data.Raw.TryGetValue(Amberline.Data.InibinReader.KeyHash(key), out var value) && value.Kind == Amberline.Data.InibinValueKind.String
+                ? value.AsString() : fallback;
+        if (outcome == BasicAttackOutcome.Critical) return Name("Data*CritAttack", $"{attacker.ChampionName}CritAttack");
+        return _landingSlots.GetValueOrDefault(attacker.NetId) is >= 1 and <= 3 and var slot
+            ? Name($"Data*ExtraAttack{slot}", $"{attacker.ChampionName}BasicAttack{slot + 1}")
+            : Name("Data*BaseAttack", attacker.ChampionName + "BasicAttack");
     }
 
     private bool _ignoreIncreaseMods;

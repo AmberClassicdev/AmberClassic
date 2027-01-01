@@ -36,6 +36,8 @@ public static class DeathRecapLiveChecks
     /// alias was in batch 105.
     /// </summary>
     private static readonly uint EzrealEssenceFluxHash = ProtocolEncoding.HashString("EzrealEssenceFlux");
+    /// <summary>The script that deals W's damage: the missile's, whose row has the cast (<see cref="EzrealEssenceFluxHash"/>) as parent.</summary>
+    private static readonly uint EzrealEssenceFluxMissileHash = ProtocolEncoding.HashString("EzrealEssenceFluxMissile");
     private static readonly uint EzrealTrueshotBarrageHash = ProtocolEncoding.HashString("EzrealTrueshotBarrage");
     private static readonly uint BlitzcrankStaticFieldHash = ProtocolEncoding.HashString("StaticField");
     private static readonly uint OriannaDetonateCommandHash = ProtocolEncoding.HashString("OrianaDetonateCommand");
@@ -185,11 +187,11 @@ public static class DeathRecapLiveChecks
         // Batch 192: the Sweep's recap row is the SweepingBlow origin (a shipped spell with no client buff; the recap catalogue names it since
         // the gate fix in DeathRecap.cs). Its hash is HashString("SweepingBlow"), not the WormAttack hash the earlier row lookup misread.
         // Batch 192: two records carry the Sweep origin; the age below names the first, the Sweep's landing on the victim in reach.
-        var sweepRow = snapshot.Records.First(row => row.Origin == DeathRecapOrigin.WorldScript(baron, "SweepingBlow"));
+        var sweepRow = snapshot.Damage().First(row => row.Origin == DeathRecapOrigin.WorldScript(baron, "SweepingBlow"));
         // Batch 192: the age is 11.0 s to float precision (the clock steps accumulate rounding); the expected value is unchanged.
         TestAssert.Near(11.0, runtime.Combat.CurrentTime - sweepRow.Timestamp, 1e-9, "the Sweep row is eleven seconds old");
         TestAssert.Near(victim.MatchStatistics.TotalDamageTaken - before,
-            snapshot.Records.Sum(row => row.TotalDamage), 1e-9,
+            snapshot.Damage().Sum(row => row.TotalDamage), 1e-9,
             "every resolved amount is counted once, including lethal overkill");
         foreach (var script in new[] { "WormAttack", "SweepingBlow", "Propel", "WrathDamage" })
         {
@@ -197,15 +199,15 @@ public static class DeathRecapLiveChecks
             TestAssert.Equal(SpellPackets.BuffNameHash(script), origin.SourceScriptNameHash);
             TestAssert.Equal(script is "WormAttack" or "SweepingBlow"
                 ? DeathRecapEventSource.Spell : DeathRecapEventSource.Buff, origin.EventSource);
-            var contributions = snapshot.Records.Where(row => row.Origin == origin).ToArray();
+            var contributions = snapshot.Damage().Where(row => row.Origin == origin).ToArray();
             TestAssert.True(contributions.Length > 0, $"{script} contributes to the recap (rows: " +
-                string.Join(", ", snapshot.Records.Select(row => $"{RecapRowName(baron, row)} {row.TotalDamage:F1} at {row.Timestamp:F2}")) + ")");
+                string.Join(", ", snapshot.Damage().Select(row => $"{RecapRowName(baron, row)} {row.TotalDamage:F1} at {row.Timestamp:F2}")) + ")");
             TestAssert.True(contributions.All(row => script == "WormAttack"
                 ? row.PhysicalDamage > 0 && row.MagicalDamage == 0
                 : row.MagicalDamage > 0 && row.PhysicalDamage == 0),
                 $"{script} retains the shipped damage category");
         }
-        TestAssert.Equal(DeathRecapOrigin.WorldScript(baron, "WrathDamage"), snapshot.Records[^1].Origin);
+        TestAssert.Equal(DeathRecapOrigin.WorldScript(baron, "WrathDamage"), snapshot.Damage()[^1].Origin);
 
         runtime.Delivery.Flush();
         runtime.Delivery.Flush();
@@ -222,11 +224,11 @@ public static class DeathRecapLiveChecks
         TestAssert.Equal(15.0f, BitConverter.ToSingle(packet.Plaintext.Span[9..]));
         TestAssert.Equal((int)DeathRecapSourceType.Minion, packet.Plaintext.Span[13] & 0x0F);
         var rows = DecodeRows(packet);
-        TestAssert.Equal(snapshot.Records.Count, rows.Count);
+        TestAssert.Equal(snapshot.Damage().Length, rows.Count);
         for (var index = 0; index < rows.Count; index++)
         {
             var row = rows[index];
-            var recorded = snapshot.Records[index];
+            var recorded = snapshot.Damage()[index];
             TestAssert.Equal(baron.NetId, row.Attacker);
             TestAssert.Equal(victim.NetId, row.Victim);
             TestAssert.Equal(baron.NetId, row.ParentCaster);
@@ -290,11 +292,14 @@ public static class DeathRecapLiveChecks
             TestAssert.False(victim.Alive);
             var snapshot = runtime.Combat.GetLastDeathRecap(victim.NetId)
                 ?? throw new InvalidOperationException("Burning did not create a recap");
-            TestAssert.Equal(2, snapshot.Records.Count);
-            TestAssert.Equal(DeathRecapOrigin.WorldScript(attacker, burn), snapshot.Records[^1].Origin);
-            TestAssert.Equal(burning.Payload.DamagePerTick, snapshot.Records[^1].TrueDamage);
+            TestAssert.Equal(2, snapshot.Damage().Length);
+            TestAssert.Equal(dragon
+                ? RecapRows.Row(attacker, DeathRecapEventSource.Spell, burn, DeathRecapEventSource.Spell, burn, 7, DeathRecapSourceType.Minion)
+                : RecapRows.Row(attacker, DeathRecapEventSource.Spell, burn, DeathRecapEventSource.Spell, "BlessingoftheLizardElder", 7),
+                snapshot.Damage()[^1].Origin);
+            TestAssert.Equal(burning.Payload.DamagePerTick, snapshot.Damage()[^1].TrueDamage);
             TestAssert.Near(victim.MatchStatistics.TotalDamageTaken,
-                snapshot.Records.Sum(row => row.TotalDamage), 1e-9);
+                snapshot.Damage().Sum(row => row.TotalDamage), 1e-9);
         }
     }
 
@@ -370,9 +375,16 @@ public static class DeathRecapLiveChecks
             TestAssert.False(victim.Alive, $"item {item} is the lethal producer");
             var snapshot = match.Runtime.Combat.GetLastDeathRecap(victim.NetId)
                 ?? throw new InvalidOperationException($"item {item} did not create a recap");
-            TestAssert.Equal(DeathRecapOrigin.Item(attacker, item), snapshot.Records.Single().Origin);
+            // The row names the script that deals the damage; its parent is the item, or the script of its active.
+            var script = item switch { 3131 => "LightstrikerApplicator", 3178 => "LightningRodChain", 3184 => "EntropyBurning", _ => "OdynsVeil" };
+            var (parent, level) = item switch
+            {
+                3131 => ("3131", 7), 3178 => ("3178", 7), 3184 => ("OdinEntropicClaymore", 0), _ => ("OdynsVeil", 0),
+            };
+            TestAssert.Equal(RecapRows.Row(attacker, script == parent ? DeathRecapEventSource.Item : DeathRecapEventSource.Spell, script,
+                DeathRecapEventSource.Item, parent, (byte)level), snapshot.Damage().Single().Origin);
             TestAssert.Near(victim.MatchStatistics.TotalDamageTaken,
-                snapshot.Records.Single().TotalDamage, 1e-9);
+                snapshot.Damage().Single().TotalDamage, 1e-9);
         }
     }
 
@@ -391,8 +403,8 @@ public static class DeathRecapLiveChecks
         TestAssert.False(victim.Alive, "the real reflect callback is lethal");
         var snapshot = match.Runtime.Combat.GetLastDeathRecap(victim.NetId)
             ?? throw new InvalidOperationException("Molten Shield did not create a recap");
-        TestAssert.Equal(DeathRecapOrigin.ChampionSpell(annie, 2, 2), snapshot.Records.Single().Origin);
-        TestAssert.Near(victim.MatchStatistics.TotalDamageTaken, snapshot.Records.Single().TotalDamage, 1e-9);
+        TestAssert.Equal(RecapRows.Spell(annie, "MoltenShield", 2), snapshot.Damage().Single().Origin);
+        TestAssert.Near(victim.MatchStatistics.TotalDamageTaken, snapshot.Damage().Single().TotalDamage, 1e-9);
     }
 
     [Check("death-recap.live-b4-shaco-clone-origins")]
@@ -429,9 +441,10 @@ public static class DeathRecapLiveChecks
             TestAssert.False(victim.Alive);
             var snapshot = match.Runtime.Combat.GetLastDeathRecap(victim.NetId)
                 ?? throw new InvalidOperationException("clone did not create a recap");
-            var row = snapshot.Records[^1];
-            TestAssert.Equal(itemProc ? DeathRecapOrigin.Item(clone, 3091)
-                : DeathRecapOrigin.ChampionSpell(owner, 3, 2), row.Origin);
+            var row = snapshot.Damage()[^1];
+            if (!itemProc) TestAssert.Equal(RecapRows.Spell(owner, "HallucinateFull", 2), row.Origin);
+            else TestAssert.Equal(RecapRows.Row(clone, DeathRecapEventSource.Spell, "WitsEnd", DeathRecapEventSource.Item, "3091", 7,
+                DeathRecapSourceType.Clone), row.Origin);
             TestAssert.Equal(itemProc ? clone.NetId : owner.NetId, row.AttackerNetId,
                 "the origin preserves the existing gameplay attribution");
             TestAssert.Near(victim.MatchStatistics.TotalDamageTaken - before, row.TotalDamage, 1e-9);
@@ -670,7 +683,7 @@ public static class DeathRecapLiveChecks
         TestAssert.False(victim.Alive, "Ignite's first periodic tick is lethal");
         var recap = match.Runtime.Combat.GetLastDeathRecap(victim.NetId)
             ?? throw new InvalidOperationException("Ignite did not create a recap");
-        var row = recap.Records.Single(record =>
+        var row = recap.Damage().Single(record =>
             record.Origin.SourceScriptNameHash == DeathRecapOrigin.SummonerDotHash);
         TestAssert.Equal(DeathRecapOrigin.SummonerDot(caster), row.Origin,
             "Ignite keeps its caster and named spell identity");
@@ -704,11 +717,11 @@ public static class DeathRecapLiveChecks
 
         var recap = match.Runtime.Combat.GetLastDeathRecap(victim.NetId)
             ?? throw new InvalidOperationException("named summoner damage did not create a recap");
-        TestAssert.Near(100.0, recap.Records.Sum(record => record.TotalDamage), 1e-9,
+        TestAssert.Near(100.0, recap.Damage().Sum(record => record.TotalDamage), 1e-9,
             "named summoner rows conserve the resolved damage sum");
-        TestAssert.Equal(DeathRecapOrigin.SummonerDot(caster), recap.Records[0].Origin,
+        TestAssert.Equal(DeathRecapOrigin.SummonerDot(caster), recap.Damage()[0].Origin,
             "the nonlethal row remains Ignite");
-        TestAssert.Equal(DeathRecapOrigin.SummonerSmite(caster), recap.Records[1].Origin,
+        TestAssert.Equal(DeathRecapOrigin.SummonerSmite(caster), recap.Damage()[1].Origin,
             "the lethal row remains Smite");
     }
 
@@ -758,21 +771,21 @@ public static class DeathRecapLiveChecks
 
         var recap = match.PacketsFor(1).Packets.Single(packet => Opcode(packet) == 0x24);
         var rows = DecodeRows(recap);
-        var spell = rows.Single(row => row.SourceHash == EzrealEssenceFluxHash);
+        var spell = rows.Single(row => row.SourceHash == EzrealEssenceFluxMissileHash);
         TestAssert.Equal((uint)DeathRecapEventSource.Spell, spell.SourceEvent,
             "W is a named Spell source");
-        TestAssert.Equal((uint)DeathRecapEventSource.Character, spell.ParentEvent,
-            "W uses the explicit character root parent");
-        TestAssert.Equal(0u, spell.ParentHash, "the character root has no script hash");
+        TestAssert.Equal((uint)DeathRecapEventSource.Spell, spell.ParentEvent,
+                "W's parent is a spell");
+        TestAssert.Equal(EzrealEssenceFluxHash, spell.ParentHash, "the parent is the cast that flew the missile");
         TestAssert.Equal(caster.NetId, spell.ParentCaster,
             "W retains the actual casting hero");
-        TestAssert.Equal(3u, (spell.ParentPacked >> 12) & 0x07,
+        TestAssert.Equal(2u, (spell.ParentPacked >> 12) & 0x07,
             "W retains the cast rank captured before impact");
         TestAssert.Equal(0u, (spell.ParentPacked >> 4) & 0x0F,
             "Order is the packed parent team");
         TestAssert.Equal((uint)DeathRecapSourceType.Hero, (spell.ParentPacked >> 8) & 0x0F,
             "the packed parent source is Hero");
-        TestAssert.Equal(EzrealEssenceFluxHash, spell.SourceHash,
+        TestAssert.Equal(EzrealEssenceFluxMissileHash, spell.SourceHash,
             "W uses its canonical damaging script hash");
         TestAssert.Near(expectedPostShield, spell.Magical, 1e-5,
             "W row retains the exact post-shield magic damage");
@@ -816,12 +829,12 @@ public static class DeathRecapLiveChecks
                 row.SourceHash == EzrealTrueshotBarrageHash);
             TestAssert.Equal((uint)DeathRecapEventSource.Spell, spell.SourceEvent,
                 "R is a named Spell source");
-            TestAssert.Equal((uint)DeathRecapEventSource.Character, spell.ParentEvent,
-                "R uses the explicit character root parent");
-            TestAssert.Equal(0u, spell.ParentHash, "R character root has no script hash");
+            TestAssert.Equal((uint)DeathRecapEventSource.Spell, spell.ParentEvent,
+                "R is the root of its own chain");
+            TestAssert.Equal(spell.SourceHash, spell.ParentHash, "the parent names the same script");
             TestAssert.Equal(caster.NetId, spell.ParentCaster,
                 "every R impact retains the same casting hero");
-            TestAssert.Equal(2u, (spell.ParentPacked >> 12) & 0x07,
+            TestAssert.Equal(1u, (spell.ParentPacked >> 12) & 0x07,
                 "every R impact retains the cast rank");
             TestAssert.Equal(1u, (spell.ParentPacked >> 4) & 0x0F,
                 "Chaos is the packed parent team");
@@ -911,16 +924,16 @@ public static class DeathRecapLiveChecks
             match.Runtime.Delivery.Flush();
             var snapshot = match.Runtime.Combat.GetLastDeathRecap(victim.NetId)
                 ?? throw new InvalidOperationException($"Ezreal W rank {rank} did not retain a recap");
-            var row = snapshot.Records.Single(record =>
-                record.Origin.SourceScriptNameHash == EzrealEssenceFluxHash);
-            TestAssert.Equal((byte)rank, row.Origin.SourceSpellLevel,
+            var row = snapshot.Damage().Single(record =>
+                record.Origin.SourceScriptNameHash == EzrealEssenceFluxMissileHash);
+            TestAssert.Equal((byte)(rank - 1), row.Origin.SourceSpellLevel,
                 $"Ezreal W rank {rank} retains its captured producer level");
             TestAssert.True(row.MagicalDamage > 0.0,
                 $"Ezreal W rank {rank} retains post-mitigation damage");
             var recap = match.PacketsFor(1).Packets.Single(packet => Opcode(packet) == 0x24);
             var wire = DecodeRows(recap).Single(record =>
-                record.SourceHash == EzrealEssenceFluxHash);
-            TestAssert.Equal((uint)rank, (wire.ParentPacked >> 12) & 0x07,
+                record.SourceHash == EzrealEssenceFluxMissileHash);
+            TestAssert.Equal((uint)rank - 1, (wire.ParentPacked >> 12) & 0x07,
                 $"Ezreal W rank {rank} is written unchanged to the three-bit native field");
         }
     }
@@ -979,12 +992,12 @@ public static class DeathRecapLiveChecks
                 "R uses the canonical StaticField hash");
             TestAssert.Equal((uint)DeathRecapEventSource.Spell, row.SourceEvent,
                 "R is a named Spell source");
-            TestAssert.Equal((uint)DeathRecapEventSource.Character, row.ParentEvent,
-                "R uses the explicit character root parent");
-            TestAssert.Equal(0u, row.ParentHash, "the character root has no script hash");
+            TestAssert.Equal((uint)DeathRecapEventSource.Spell, row.ParentEvent,
+                "R is the root of its own chain");
+            TestAssert.Equal(row.SourceHash, row.ParentHash, "the parent names the same script");
             TestAssert.Equal(caster.NetId, row.ParentCaster,
                 "R retains the actual casting hero");
-            TestAssert.Equal(2u, (row.ParentPacked >> 12) & 0x07,
+            TestAssert.Equal(1u, (row.ParentPacked >> 12) & 0x07,
                 "R retains the accepted rank after a learned-rank mutation");
             TestAssert.Equal(packedTeam, (row.ParentPacked >> 4) & 0x0F,
                 "R packs the caster team");
@@ -1055,12 +1068,12 @@ public static class DeathRecapLiveChecks
                 "R uses the canonical OrianaDetonateCommand hash");
             TestAssert.Equal((uint)DeathRecapEventSource.Spell, row.SourceEvent,
                 "R is a named Spell source");
-            TestAssert.Equal((uint)DeathRecapEventSource.Character, row.ParentEvent,
-                "R uses the explicit character root parent");
-            TestAssert.Equal(0u, row.ParentHash, "the character root has no script hash");
+            TestAssert.Equal((uint)DeathRecapEventSource.Spell, row.ParentEvent,
+                "R is the root of its own chain");
+            TestAssert.Equal(row.SourceHash, row.ParentHash, "the parent names the same script");
             TestAssert.Equal(caster.NetId, row.ParentCaster,
                 "every R impact retains the same casting hero");
-            TestAssert.Equal(2u, (row.ParentPacked >> 12) & 0x07,
+            TestAssert.Equal(1u, (row.ParentPacked >> 12) & 0x07,
                 "every R impact retains the accepted rank");
             TestAssert.Equal(1u, (row.ParentPacked >> 4) & 0x0F,
                 "Chaos is the packed parent team");
@@ -1129,12 +1142,12 @@ public static class DeathRecapLiveChecks
                 "R uses the canonical InfernalGuardian hash");
             TestAssert.Equal((uint)DeathRecapEventSource.Spell, row.SourceEvent,
                 "R is a named Spell source");
-            TestAssert.Equal((uint)DeathRecapEventSource.Character, row.ParentEvent,
-                "R uses the explicit character root parent");
-            TestAssert.Equal(0u, row.ParentHash, "the character root has no script hash");
+            TestAssert.Equal((uint)DeathRecapEventSource.Spell, row.ParentEvent,
+                "R is the root of its own chain");
+            TestAssert.Equal(row.SourceHash, row.ParentHash, "the parent names the same script");
             TestAssert.Equal(caster.NetId, row.ParentCaster,
                 "every R impact retains the casting hero");
-            TestAssert.Equal(2u, (row.ParentPacked >> 12) & 0x07,
+            TestAssert.Equal(1u, (row.ParentPacked >> 12) & 0x07,
                 "every R impact retains the accepted rank");
             TestAssert.Equal(0u, (row.ParentPacked >> 4) & 0x0F,
                 "Order is the packed parent team");
@@ -1187,12 +1200,12 @@ public static class DeathRecapLiveChecks
             "R uses the canonical BlindMonkRKick hash");
         TestAssert.Equal((uint)DeathRecapEventSource.Spell, row.SourceEvent,
             "R is a named Spell source");
-        TestAssert.Equal((uint)DeathRecapEventSource.Character, row.ParentEvent,
-            "R uses the explicit character root parent");
-        TestAssert.Equal(0u, row.ParentHash, "the character root has no script hash");
+        TestAssert.Equal((uint)DeathRecapEventSource.Spell, row.ParentEvent,
+                "R is the root of its own chain");
+        TestAssert.Equal(row.SourceHash, row.ParentHash, "the parent names the same script");
         TestAssert.Equal(caster.NetId, row.ParentCaster,
             "the primary kick retains the casting hero");
-        TestAssert.Equal(2u, (row.ParentPacked >> 12) & 0x07,
+        TestAssert.Equal(1u, (row.ParentPacked >> 12) & 0x07,
             "the primary kick retains the accepted rank");
         TestAssert.Equal(0u, (row.ParentPacked >> 4) & 0x0F,
             "Order is the packed parent team");
@@ -1271,13 +1284,13 @@ public static class DeathRecapLiveChecks
 
         var snapshot = match.Runtime.Combat.GetLastDeathRecap(victim.NetId)
             ?? throw new InvalidOperationException("the direct burst did not retain a death recap");
-        TestAssert.Equal(2, snapshot.Records.Count,
+        TestAssert.Equal(2, snapshot.Damage().Length,
             "the direct burst and real Tibbers aura retain separate recap records");
         // The direct burst and periodic burn both have Annie as their actual
         // attacker. History retains their damage order, so distinguish the
         // two named spell rows by the earlier burst and later aura timestamp.
-        var direct = snapshot.Records[0];
-        var aura = snapshot.Records[1];
+        var direct = snapshot.Damage()[0];
+        var aura = snapshot.Damage()[1];
         TestAssert.True(direct.Timestamp < aura.Timestamp &&
             direct.MagicalDamage > 0.0 && aura.MagicalDamage > 0.0,
             "direct R and the later burn remain distinct magic damage records");
@@ -1288,18 +1301,20 @@ public static class DeathRecapLiveChecks
             "the direct Annie R burst retains its canonical root");
         TestAssert.Equal(caster.NetId, direct.Origin.ParentCasterNetId,
             "the direct record retains Annie as caster");
-        TestAssert.Equal((byte)2, direct.Origin.SourceSpellLevel,
+        TestAssert.Equal((byte)1, direct.Origin.SourceSpellLevel,
             "the direct record retains the accepted R rank");
         TestAssert.Equal(caster.NetId, aura.AttackerNetId,
             "the periodic burn uses Annie as its actual attacker");
+        TestAssert.Equal(ProtocolEncoding.HashString("InfernalGuardianBurning"),
+            aura.Origin.SourceScriptNameHash, "the Tibbers aura is its own script's damage");
         TestAssert.Equal(AnnieInfernalGuardianHash,
-            aura.Origin.SourceScriptNameHash,
+            aura.Origin.ParentScriptNameHash,
             "the Tibbers aura uses the captured InfernalGuardian root");
         TestAssert.Equal(DeathRecapEventSource.Spell, aura.Origin.EventSource,
             "the Tibbers aura remains a spell-origin recap");
         TestAssert.Equal(caster.NetId, aura.Origin.ParentCasterNetId,
             "the Tibbers aura retains Annie as the captured spell owner");
-        TestAssert.Equal((byte)2, aura.Origin.SourceSpellLevel,
+        TestAssert.Equal((byte)1, aura.Origin.SourceSpellLevel,
             "the Tibbers aura retains the accepted R rank after Annie learns rank three");
         TestAssert.Equal(0, match.PacketsFor(1).Packets.Count(packet => Opcode(packet) == 0x24),
             "the owner-private recap remains queued while rehydration is incomplete");
@@ -1356,7 +1371,7 @@ public static class DeathRecapLiveChecks
 
         var snapshot = match.Runtime.Combat.GetLastDeathRecap(secondary.NetId)
             ?? throw new InvalidOperationException("the secondary collision did not retain a recap");
-        var row = snapshot.Records.Single();
+        var row = snapshot.Damage().Single();
         TestAssert.Equal(LeeSinBlindMonkRKickHash,
             row.Origin.SourceScriptNameHash,
             "the secondary collision uses the canonical BlindMonkRKick root");
@@ -1366,7 +1381,7 @@ public static class DeathRecapLiveChecks
             "the secondary collision retains Lee Sin as the damage attacker");
         TestAssert.Equal(caster.NetId, row.Origin.ParentCasterNetId,
             "the secondary collision retains the original R caster");
-        TestAssert.Equal((byte)2, row.Origin.SourceSpellLevel,
+        TestAssert.Equal((byte)1, row.Origin.SourceSpellLevel,
             "the secondary collision retains the accepted R rank after a learned-rank mutation");
         TestAssert.Equal((byte)0, row.Origin.ParentTeam,
             "the secondary collision packs Lee Sin's team");
@@ -1560,24 +1575,16 @@ public static class DeathRecapLiveChecks
         match.Runtime.Delivery.Flush();
         var snapshot = match.Runtime.Combat.GetLastDeathRecap(victim.NetId)
             ?? throw new InvalidOperationException("the Static Field pulse did not retain a recap");
-        var passiveRows = snapshot.Records.Where(record =>
-            record.Origin.SourceScriptNameHash == BlitzcrankStaticFieldHash)
-            .ToArray();
-        TestAssert.Equal(2, passiveRows.Length,
-            "the 0.01 warmup pulse and 2.5-second lethal pulse remain separate history rows");
-        TestAssert.True(passiveRows.All(record => record.MagicalDamage > 0.0),
-            "every Static Field pulse retains positive post-mitigation magic damage");
-        TestAssert.True(passiveRows.All(record => record.Origin.SourceSpellLevel == 1),
-            "every passive pulse captures Blitzcrank's learned Static Field rank");
+        // The pulses are one row: same script, same parent, the amounts added up. No cast runs, so the rank is 7 and the parent is the passive's.
+        var passive = snapshot.Damage().Single(record => record.Origin.SourceScriptNameHash == BlitzcrankStaticFieldHash);
+        TestAssert.True(passive.MagicalDamage > 0.0, "the Static Field row retains positive post-mitigation magic damage");
+        TestAssert.Equal(RecapRows.Row(caster, DeathRecapEventSource.Spell, "StaticField", DeathRecapEventSource.Character,
+            "CharScriptBlitzcrank", 7), passive.Origin);
         var recap = match.PacketsFor(1).Packets.Single(packet => Opcode(packet) == 0x24);
-        var wireRows = DecodeRows(recap).Where(record =>
-            record.SourceHash == BlitzcrankStaticFieldHash).ToArray();
-        TestAssert.Equal(passiveRows.Length, wireRows.Length,
-            "the wire preserves each positive Static Field history row");
-        TestAssert.True(wireRows.All(record => record.Magical > 0.0),
-            "every named Static Field wire row retains positive magic damage");
-        TestAssert.True(wireRows.All(record => ((record.ParentPacked >> 12) & 0x07) == 1),
-            "every passive wire row writes its captured rank into the native field");
+        var wire = DecodeRows(recap).Single(record => record.SourceHash == BlitzcrankStaticFieldHash);
+        TestAssert.Near(passive.MagicalDamage, wire.Magical, 1e-4, "the wire row carries the sum");
+        TestAssert.Equal(7u, (wire.ParentPacked >> 12) & 0x07, "the wire row has no rank");
+        TestAssert.Equal((uint)DeathRecapEventSource.Character, wire.ParentEvent, "the wire row names the character script");
     }
 
     [Check("death-recap.live-production-damage-owner-only")]
@@ -1627,8 +1634,8 @@ public static class DeathRecapLiveChecks
 
         var recap = ownerPackets.Single(packet => Opcode(packet) == 0x24);
         var rows = DecodeRows(recap);
-        TestAssert.Equal(4, rows.Count,
-            "rejected and unknown-attacker hits are absent from the history");
+        TestAssert.Equal(1, rows.Count,
+            "the attacker's hits are one row, and rejected and unknown-attacker hits are absent from it");
         TestAssert.Near(5.0, rows.Sum(row => row.Physical), 1e-6,
             "physical recap damage is post-shield");
         TestAssert.Near(7.0, rows.Sum(row => row.Magical), 1e-6,
@@ -1669,15 +1676,15 @@ public static class DeathRecapLiveChecks
             "a real pet basic hit follows the ordinary damage path");
         var basicSnapshot = match.Runtime.Combat.GetLastDeathRecap(basicVictim.NetId)
             ?? throw new InvalidOperationException("pet basic hit did not retain a recap");
-        var basicRow = basicSnapshot.Records.Single();
+        var basicRow = basicSnapshot.Damage().Single();
         TestAssert.Equal(pet.NetId, basicRow.AttackerNetId,
             "basic recap retains the pet as the actual attacker");
         TestAssert.Equal(DeathRecapEventSource.BasicAttack, basicRow.Origin.EventSource,
             "pet basic damage remains a BasicAttack origin");
         TestAssert.Equal(DeathRecapSourceType.Pet, basicRow.Origin.ParentSourceType,
             "pet basic damage retains the Pet source type");
-        TestAssert.Equal(0u, basicRow.Origin.ParentCasterNetId,
-            "basic damage has no forged hero caster");
+        TestAssert.Equal(pet.NetId, basicRow.Origin.ParentCasterNetId,
+            "the basic row's parent is the pet's own swing, no hero's");
 
         TestAssert.True(match.Runtime.Combat.ApplyHit(pet.NetId, forgedVictim.NetId,
             200.0, DamageType.True, DamageSourceKind.Spell,
@@ -1803,11 +1810,13 @@ public static class DeathRecapLiveChecks
                 "decoded recap stores the post-mitigation box damage");
             TestAssert.Equal((uint)DeathRecapEventSource.Spell, row.SourceEvent,
                 "box damage is a named spell recap row");
-            TestAssert.Equal(ProtocolEncoding.HashString("JackInTheBox"), row.SourceHash,
-                "box recap uses the shipped W script hash");
+            TestAssert.Equal(ProtocolEncoding.HashString("ShacoBoxSpell"), row.SourceHash,
+                "box recap names the box's shot");
+            TestAssert.Equal(ProtocolEncoding.HashString("JackInTheBox"), row.ParentHash,
+                "the shot's parent is the W that placed the box");
             TestAssert.Equal(owner.NetId, row.ParentCaster,
                 "box recap keeps the Shaco owner caster after delayed impact");
-            TestAssert.Equal(3u, (row.ParentPacked >> 12) & 0x07,
+            TestAssert.Equal(2u, (row.ParentPacked >> 12) & 0x07,
                 "decoded recap uses the impact-time rank-three W value");
             TestAssert.Equal(team == Team.Order ? 0u : 1u,
                 (row.ParentPacked >> 4) & 0x0F,
@@ -1851,14 +1860,13 @@ public static class DeathRecapLiveChecks
 
             var snapshot = match.Runtime.Combat.GetLastDeathRecap(victim.NetId);
             TestAssert.True(snapshot is not null, "the lethal auto attack creates a recap");
-            TestAssert.Equal(2, snapshot!.Records.Count,
+            TestAssert.Equal(2, snapshot!.Damage().Length,
                 "both the spell and genuine auto attack enter the recap");
-            var basic = snapshot.Records.Single(row => row.Origin.EventSource == DeathRecapEventSource.BasicAttack);
+            var basic = snapshot!.Damage().Single(row => row.Origin.ParentEventSource == DeathRecapEventSource.BasicAttack);
             TestAssert.Equal(caster.NetId, basic.AttackerNetId,
                 "the basic record retains its attacker");
-            var spell = snapshot.Records.Single(row => row.Origin.EventSource == DeathRecapEventSource.Spell);
-            TestAssert.Equal(ProtocolEncoding.HashString("EzrealMysticShot"), spell.Origin.SourceScriptNameHash);
-            TestAssert.Equal((byte)rank, spell.Origin.SourceSpellLevel);
+            var spell = snapshot!.Damage().Single(row => row.Origin.ParentEventSource == DeathRecapEventSource.Spell);
+            TestAssert.Equal(RecapRows.Spell(caster, "EzrealMysticShotMissile", rank, "EzrealMysticShot"), spell.Origin);
         }
     }
 
@@ -1893,17 +1901,12 @@ public static class DeathRecapLiveChecks
             "Yorick victim receives a later lethal hit");
         var recap = match.Runtime.Combat.GetLastDeathRecap(victim.NetId)
             ?? throw new InvalidOperationException("Yorick Q/W/E did not produce a recap");
-        TestAssert.True(recap.Records.Any(row => row.Origin.EventSource ==
-            DeathRecapEventSource.BasicAttack), "Yorick Q remains a basic attack row");
-        foreach (var (slot, rank) in new[] { (1, 3), (2, 4) })
+        foreach (var expected in new[]
         {
-            var expected = DeathRecapOrigin.ChampionSpell(owner, slot, rank);
-            TestAssert.True(recap.Records.Any(row => row.Origin.EventSource ==
-                DeathRecapEventSource.Spell &&
-                row.Origin.SourceScriptNameHash == expected.SourceScriptNameHash &&
-                row.Origin.SourceSpellLevel == expected.SourceSpellLevel),
-                $"Yorick slot {slot} keeps its direct spell origin and rank");
-        }
+            RecapRows.Spell(owner, "YorickSpectral", 2), RecapRows.Spell(owner, "YorickSummonDecayed", 3, "YorickDecayed"),
+            RecapRows.Spell(owner, "YorickRavenous", 4),
+        })
+            TestAssert.True(recap.Damage().Any(row => row.Origin == expected), $"Yorick keeps {expected}: {recap.Text()}");
 
         static void RetireYorickPets(MatchRuntime runtime, uint ownerNetId)
         {
@@ -1976,15 +1979,12 @@ public static class DeathRecapLiveChecks
                 $"{kind} victim receives the later lethal hit");
             var recap = match.Runtime.Combat.GetLastDeathRecap(victim.NetId)
                 ?? throw new InvalidOperationException($"{kind} did not produce a recap");
-            var row = recap.Records.Single(record => record.Origin.EventSource ==
-                DeathRecapEventSource.Spell);
-            var expectedOrigin = DeathRecapOrigin.ChampionSpell(owner, slot, rank);
+            var row = recap.Damage().Single(record => record.AttackerNetId == owner.NetId);
+            // Whatever deals the hit, the parent is the cast that made the ghoul.
+            var expectedOrigin = RecapRows.Spell(owner, $"Yorick{kind}Logic", rank, $"Yorick{kind}");
             TestAssert.Equal(owner.NetId, row.AttackerNetId,
                 $"{kind} preserves the existing owner-attributed attacker");
-            TestAssert.Equal(expectedOrigin.SourceScriptNameHash,
-                row.Origin.SourceScriptNameHash, $"{kind} recap script hash");
-            TestAssert.Equal((byte)rank, row.Origin.SourceSpellLevel,
-                $"{kind} recap keeps the ghoul's captured rank");
+            TestAssert.Equal(expectedOrigin, row.Origin, $"{kind} recap origin");
         }
     }
 
@@ -2020,15 +2020,11 @@ public static class DeathRecapLiveChecks
             "victim receives the later lethal hit");
         var recap = match.Runtime.Combat.GetLastDeathRecap(victim.NetId)
             ?? throw new InvalidOperationException("revenant did not produce a recap");
-        var row = recap.Records.Single(record => record.Origin.EventSource ==
-            DeathRecapEventSource.Spell);
-        var expectedOrigin = DeathRecapOrigin.ChampionSpell(owner, 3, recapLevel);
+        var row = recap.Damage().Single(record => record.AttackerNetId == owner.NetId);
+        var expectedOrigin = RecapRows.Spell(owner, "YorickRAPetBuff2", recapLevel, "YorickReviveAlly");
         TestAssert.Equal(owner.NetId, row.AttackerNetId,
             "revenant keeps the existing owner-attributed attacker");
-        TestAssert.Equal(expectedOrigin.SourceScriptNameHash,
-            row.Origin.SourceScriptNameHash, "revenant recap script hash");
-        TestAssert.Equal((byte)recapLevel, row.Origin.SourceSpellLevel,
-            "revenant recap keeps the level its child cast ran at");
+        TestAssert.Equal(expectedOrigin, row.Origin, "the revenant's row keeps the cast and the level its child cast ran at");
     }
 
     [Check("death-recap.live-filter-respawn-end-and-revival")]
@@ -2055,8 +2051,10 @@ public static class DeathRecapLiveChecks
             var rows = DecodeRows(recap);
             // The killer is Orianna, whose passive (her script since batch 112) adds a spell row for the swing, so the live killer owns
             // two rows: the passive's magic damage and the lethal hit itself. What the filter removes is every row of the other attackers.
-            TestAssert.True(rows.Count > 0 && rows.All(row => row.Attacker == killer.NetId),
-                "removed and unknown attackers are filtered: every row left is the live killer's");
+            // Riot's recaps keep the rows of units that are gone (160 minion rows of the replays name one): only the unknown attacker has none.
+            TestAssert.True(rows.Count > 0 && rows.All(row => row.Attacker == killer.NetId || row.Attacker == removedAttacker.NetId) &&
+                rows.Any(row => row.Attacker == removedAttacker.NetId),
+                "the unknown attacker is filtered, the one that left is not");
             TestAssert.Equal(1, rows.Count(row => row.True > 1999.0), "the live killer row remains available");
 
             match.PacketsFor(0).Packets.Clear();
@@ -2257,22 +2255,11 @@ public static class DeathRecapLiveChecks
         var recap = Array.IndexOf(opcodes, (byte)0x24);
         TestAssert.True(recap >= 0, "reconnected dead owner receives its recap");
         var recapPayload = WirePayload(reconnectEvents[recap], runtime.Cipher);
-        var rowCount = BinaryPrimitives.ReadInt32LittleEndian(recapPayload.AsSpan(0x15));
-        var namedRow = false;
-        for (var row = 0; row < rowCount; row++)
-        {
-            var offset = 0x19 + row * 0x2F;
-            var sourceEvent = BinaryPrimitives.ReadUInt32LittleEndian(recapPayload.AsSpan(offset + 27));
-            var sourceHash = BinaryPrimitives.ReadUInt32LittleEndian(recapPayload.AsSpan(offset + 31));
-            var parentHash = BinaryPrimitives.ReadUInt32LittleEndian(recapPayload.AsSpan(offset + 35));
-            var parentCaster = BinaryPrimitives.ReadUInt32LittleEndian(recapPayload.AsSpan(offset + 39));
-            var packed = BinaryPrimitives.ReadUInt32LittleEndian(recapPayload.AsSpan(offset + 43));
-            namedRow |= sourceEvent == (uint)DeathRecapEventSource.Spell &&
-                sourceHash == EzrealEssenceFluxHash && parentHash == 0 &&
-                parentCaster == killer.NetId && (packed & 0x0F) == (uint)DeathRecapEventSource.Character &&
-                ((packed >> 4) & 0x0F) == 1 && ((packed >> 8) & 0x0F) == (uint)DeathRecapSourceType.Hero &&
-                ((packed >> 12) & 0x07) == 1;
-        }
+        // The hit is given its origin by the caller here, so its parent is the character, with the slot's spell name.
+        var namedRow = DecodeRows(recapPayload).Any(row => row.SourceEvent == (uint)DeathRecapEventSource.Spell &&
+            row.SourceHash == EzrealEssenceFluxHash && row.ParentHash == 0 && row.ParentCaster == killer.NetId &&
+            row.ParentEvent == (uint)DeathRecapEventSource.Character && ((row.ParentPacked >> 4) & 0x0F) == 1 &&
+            ((row.ParentPacked >> 8) & 0x0F) == (uint)DeathRecapSourceType.Hero && ((row.ParentPacked >> 12) & 0x07) == 1);
         TestAssert.True(namedRow,
             "reconnect decodes the named Ezreal origin in the owner snapshot");
         foreach (var required in new byte[] { 0x62, 0x57, 0x74, 0x18 })
@@ -2353,26 +2340,37 @@ public static class DeathRecapLiveChecks
     private static IReadOnlyList<(uint Attacker, uint Victim, double Physical,
         double Magical, double True, uint SourceEvent, uint SourceHash,
         uint ParentHash, uint ParentCaster, uint ParentEvent, uint ParentPacked)> DecodeRows(
-        PlaintextPacket packet)
+        PlaintextPacket packet) => DecodeRows(packet.Plaintext.Span);
+
+    private static IReadOnlyList<(uint Attacker, uint Victim, double Physical,
+        double Magical, double True, uint SourceEvent, uint SourceHash,
+        uint ParentHash, uint ParentCaster, uint ParentEvent, uint ParentPacked)> DecodeRows(
+        ReadOnlySpan<byte> bytes)
     {
-        var bytes = packet.Plaintext.Span;
         var count = BinaryPrimitives.ReadInt32LittleEndian(bytes[0x15..]);
         var rows = new List<(uint, uint, double, double, double, uint, uint, uint, uint, uint, uint)>(count);
+        var offset = 0x19;
         for (var index = 0; index < count; index++)
         {
-            var offset = 0x19 + index * 0x2F;
-            rows.Add((
-                BinaryPrimitives.ReadUInt32LittleEndian(bytes[(offset + 7)..]),
-                BinaryPrimitives.ReadUInt32LittleEndian(bytes[(offset + 11)..]),
-                BitConverter.ToSingle(bytes[(offset + 15)..]),
-                BitConverter.ToSingle(bytes[(offset + 19)..]),
-                BitConverter.ToSingle(bytes[(offset + 23)..]),
-                BinaryPrimitives.ReadUInt32LittleEndian(bytes[(offset + 27)..]),
-                BinaryPrimitives.ReadUInt32LittleEndian(bytes[(offset + 31)..]),
-                BinaryPrimitives.ReadUInt32LittleEndian(bytes[(offset + 35)..]),
-                BinaryPrimitives.ReadUInt32LittleEndian(bytes[(offset + 39)..]),
-                BinaryPrimitives.ReadUInt32LittleEndian(bytes[(offset + 43)..]) & 0x0F,
-                BinaryPrimitives.ReadUInt32LittleEndian(bytes[(offset + 43)..])));
+            // A buff's row has no amount, a heal's has one; only the damage rows are returned, oldest first.
+            var kind = bytes[offset + 6] switch
+            {
+                CombatPackets.RecapBuffEvent => DeathRecapEvent.Buff, CombatPackets.RecapHealEvent => DeathRecapEvent.Heal, _ => DeathRecapEvent.Damage,
+            };
+            if (kind == DeathRecapEvent.Damage)
+                rows.Insert(0, (
+                    BinaryPrimitives.ReadUInt32LittleEndian(bytes[(offset + 7)..]),
+                    BinaryPrimitives.ReadUInt32LittleEndian(bytes[(offset + 11)..]),
+                    BitConverter.ToSingle(bytes[(offset + 15)..]),
+                    BitConverter.ToSingle(bytes[(offset + 19)..]),
+                    BitConverter.ToSingle(bytes[(offset + 23)..]),
+                    BinaryPrimitives.ReadUInt32LittleEndian(bytes[(offset + 27)..]),
+                    BinaryPrimitives.ReadUInt32LittleEndian(bytes[(offset + 31)..]),
+                    BinaryPrimitives.ReadUInt32LittleEndian(bytes[(offset + 35)..]),
+                    BinaryPrimitives.ReadUInt32LittleEndian(bytes[(offset + 39)..]),
+                    BinaryPrimitives.ReadUInt32LittleEndian(bytes[(offset + 43)..]) & 0x0F,
+                    BinaryPrimitives.ReadUInt32LittleEndian(bytes[(offset + 43)..])));
+            offset += CombatPackets.RecapRecordBytes(kind);
         }
         return rows;
     }

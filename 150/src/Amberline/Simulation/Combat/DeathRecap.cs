@@ -43,7 +43,9 @@ public readonly record struct DeathRecapOrigin(
     uint ParentCasterNetId,
     byte ParentTeam,
     DeathRecapSourceType ParentSourceType,
-    byte SourceSpellLevel = 0)
+    byte SourceSpellLevel = 0,
+    // Patch 150: read off the running scripts by RecapContext, with Riot's own naming of the row and its root.
+    bool Resolved = false)
 {
     // A champion's row is named by what the scripts' damage carries (BbHookFrame.SpellSlot/SpellRank and
     // BbSpellHost.RecapOrigin, batches 148/149/154): ChampionSpell hashes the shipped spell name of the slot the
@@ -294,7 +296,8 @@ public readonly record struct DeathRecapOrigin(
         {
             if (ParentTeam > 2 || ParentSourceType > DeathRecapSourceType.Clone ||
                 SourceSpellLevel > 7)
-                return false;
+                return Resolved && ParentTeam <= 2 && ParentSourceType == DeathRecapSourceType.Unknown && SourceSpellLevel <= 7;
+            if (Resolved) return true;
             if (EventSource == DeathRecapEventSource.BasicAttack)
                 return ParentEventSource == DeathRecapEventSource.BasicAttack &&
                     SourceScriptNameHash == 0 && ParentScriptNameHash == 0 &&
@@ -343,6 +346,7 @@ public readonly record struct DeathRecapOrigin(
     {
         ArgumentNullException.ThrowIfNull(source);
         if (!IsSafe) return false;
+        if (Resolved) return true;
         if (WorldScripts.Value.TryGetValue(SourceScriptNameHash, out var script))
             return ParentCasterNetId == source.NetId && ParentTeam == (byte)source.Team &&
                 ParentSourceType == sourceType && sourceType == WorldScriptSourceType(source, script.Name);
@@ -375,7 +379,15 @@ public readonly record struct DeathRecapOrigin(
     }
 }
 
-/// <summary>One final-resolved damage contribution for a victim.</summary>
+/// <summary>What a recap row tells: damage taken, a buff received or health given back.</summary>
+public enum DeathRecapEvent : byte
+{
+    Damage = 0,
+    Buff = 1,
+    Heal = 2,
+}
+
+/// <summary>One final-resolved damage contribution for a victim, a buff it received or a heal.</summary>
 /// <param name="ProjectToParentWhenAttackerUnavailable">
 /// A validated named pet or clone spell may use its live owner as the recap
 /// wire source when the actual attacker retires before delivery. The actual
@@ -389,7 +401,9 @@ public readonly record struct DeathRecapRecord(
     double MagicalDamage,
     double TrueDamage,
     DeathRecapOrigin Origin,
-    bool ProjectToParentWhenAttackerUnavailable = false)
+    bool ProjectToParentWhenAttackerUnavailable = false,
+    DeathRecapEvent Event = DeathRecapEvent.Damage,
+    double Healed = 0.0)
 {
     public double TotalDamage => PhysicalDamage + MagicalDamage + TrueDamage;
 }
@@ -429,40 +443,93 @@ public sealed class DeathRecapSnapshot
     public IReadOnlyList<DeathRecapRecord> Records { get; }
 }
 
-/// <summary>Bounded incoming damage history owned by one victim hero.</summary>
+/// <summary>
+/// What happened to one champion since its last death, and the part of it a recap tells. Read off the 2 447 recaps of Riot's 1.0.0.148 to
+/// 1.0.0.151 replays (118 of them 1.0.0.150), with the two numbers of Game.cfg (<c>DeathRecapMinimumTimeWindow</c> 15,
+/// <c>DeathRecapExtensionTimeWindow</c> 5): going back from the death, a hit or a heal at most 15 s old counts, and each one that counts
+/// reaches 5 s further back. The time sent is the age of the oldest one counted (2 304 of the 2 447; some of the others are cut at
+/// 60 rows or come from replays without the damage packets, the rest is not explained). Buffs do not reach further back, but every one inside the reach is a row.
+/// </summary>
 internal sealed class DeathRecapHistory
 {
-    // Shipped Game.cfg minimum (DeathRecapMinimumTimeWindow 15). No extension is applied: its predicate
-    // is unrecovered (the 5 s DeathRecapExtensionTimeWindow stays unused).
-    // Reconstruction: the fixed-window selection and the 128-record cap are emulator policy (retail's extension predicate is unrecovered). The client keeps its
-    // own per-hero attacker list (its damage-taken handler, cap about 100 entries), which holds
-    // neither the recap origins nor the rows this history sends, so that number does not carry over.
-    public const double WindowSeconds = 15.0;
-    public const int MaximumRecords = 128;
+    public const double MinimumWindowSeconds = 15.0;
+    public const double ExtensionSeconds = 5.0;
+    /// <summary>No recap of Riot's has more rows: the collection ends at the first event that would need a 61st.</summary>
+    public const int MaximumRows = 60;
+    private const int TrimAt = 1024;
 
-    private readonly List<DeathRecapRecord> _records = new(MaximumRecords);
+    private readonly record struct Key(DeathRecapEvent Event, uint Attacker, DeathRecapOrigin Origin);
+
+    // Hits and heals, oldest first.
+    private readonly List<DeathRecapRecord> _events = new();
+    // Only the last time a buff was given matters: its row carries that time and no amount.
+    private readonly Dictionary<Key, DeathRecapRecord> _buffs = new();
 
     public void Add(DeathRecapRecord record, double now)
     {
-        Trim(now);
-        _records.Add(record);
-        if (_records.Count > MaximumRecords)
-            _records.RemoveRange(0, _records.Count - MaximumRecords);
+        if (record.Event == DeathRecapEvent.Buff) _buffs[KeyOf(record)] = record;
+        else _events.Add(record);
+        if (_events.Count + _buffs.Count >= TrimAt && (_events.Count + _buffs.Count) % TrimAt == 0) Trim(now);
     }
 
-    public IReadOnlyList<DeathRecapRecord> Snapshot(double now)
+    /// <summary>The recap of a death now: the time it covers and its rows, the newest first.</summary>
+    public (double Window, IReadOnlyList<DeathRecapRecord> Rows) Snapshot(double now)
     {
-        Trim(now);
-        return _records.ToArray();
+        var (first, reach) = Reach(now);
+        var events = _events.Skip(first).Concat(_buffs.Values.Where(buff => now - buff.Timestamp <= reach))
+            .Select((record, order) => (record, order))
+            .OrderByDescending(item => item.record.Timestamp).ThenByDescending(item => item.order);
+        var rows = new List<DeathRecapRecord>();
+        var index = new Dictionary<Key, int>();
+        var window = 0.0;
+        foreach (var (record, _) in events)
+        {
+            var key = KeyOf(record);
+            if (index.TryGetValue(key, out var row))
+                rows[row] = rows[row] with
+                {
+                    PhysicalDamage = rows[row].PhysicalDamage + record.PhysicalDamage,
+                    MagicalDamage = rows[row].MagicalDamage + record.MagicalDamage,
+                    TrueDamage = rows[row].TrueDamage + record.TrueDamage,
+                    Healed = rows[row].Healed + record.Healed,
+                };
+            else
+            {
+                if (rows.Count == MaximumRows) break;
+                index[key] = rows.Count;
+                rows.Add(record);
+            }
+            if (record.Event != DeathRecapEvent.Buff) window = now - record.Timestamp;
+        }
+        return (window, rows);
     }
 
-    public void Clear() => _records.Clear();
+    // The hits of minions and towers are one row per source whichever of them struck (the last one is named); everyone else has rows of its own.
+    private static Key KeyOf(DeathRecapRecord record)
+    {
+        var crowd = record.Event == DeathRecapEvent.Damage &&
+                    record.Origin.ParentSourceType is DeathRecapSourceType.Minion or DeathRecapSourceType.Tower;
+        return new Key(record.Event, crowd ? 0 : record.AttackerNetId,
+            crowd ? record.Origin with { ParentCasterNetId = 0 } : record.Origin);
+    }
 
+    private (int First, double Reach) Reach(double now)
+    {
+        var reach = MinimumWindowSeconds;
+        var first = _events.Count;
+        while (first > 0 && now - _events[first - 1].Timestamp is var age && age <= reach)
+        {
+            reach = Math.Max(reach, age + ExtensionSeconds);
+            first--;
+        }
+        return (first, reach);
+    }
+
+    // What is out of reach now stays so: later hits only come after it.
     private void Trim(double now)
     {
-        var first = 0;
-        while (first < _records.Count && now - _records[first].Timestamp > WindowSeconds)
-            first++;
-        if (first > 0) _records.RemoveRange(0, first);
+        var (first, reach) = Reach(now);
+        _events.RemoveRange(0, first);
+        foreach (var (key, _) in _buffs.Where(buff => now - buff.Value.Timestamp > reach).ToArray()) _buffs.Remove(key);
     }
 }

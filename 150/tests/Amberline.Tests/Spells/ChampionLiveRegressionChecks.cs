@@ -69,7 +69,7 @@ public static partial class ChampionLiveRegressionChecks
             "the empowered lethal hit lands");
         var recap = match.Runtime.Combat.GetLastDeathRecap(enemy.NetId)
             ?? throw new InvalidOperationException("lethal Power Fist hit produced no recap");
-        var row = recap.Records.Single();
+        var row = Network.RecapRows.Damage(recap).Single();
         // 132 PowerFistAttack.luaobj carries IsDeathRecapSource, so the recap names the empowered hit as the Power Fist spell (126: the basic attack).
         TestAssert.True(row.Origin.EventSource == DeathRecapEventSource.Spell,
             "the empowered hit is recorded as the named spell (132 IsDeathRecapSource)");
@@ -110,12 +110,9 @@ public static partial class ChampionLiveRegressionChecks
             "the empowered Vayne hit lands");
         var recap = match.Runtime.Combat.GetLastDeathRecap(enemy.NetId)
             ?? throw new InvalidOperationException("lethal Vayne hit produced no recap");
-        var row = recap.Records.Single();
-        var expected = DeathRecapOrigin.ChampionSpell(hero, 0, 1);
-        TestAssert.Equal(expected.SourceScriptNameHash, row.Origin.SourceScriptNameHash,
-            "Tumble keeps its spell script hash in the recap");
-        TestAssert.Equal(expected.SourceSpellLevel, row.Origin.SourceSpellLevel,
-            "Tumble keeps its learned rank in the recap");
+        var row = Network.RecapRows.Damage(recap).Single();
+        // The empowered attack is a spell of its own (VayneTumbleAttack, rows of the replays), and its own root.
+        TestAssert.Equal(Network.RecapRows.Spell(hero, "VayneTumbleAttack", 1), row.Origin, "Tumble's attack keeps its name and rank in the recap");
         TestAssert.False(hero.Buffs.Any(buff => buff.Name == "VayneTumbleBonus"),
             "the lethal hit consumes Tumble's empowerment");
     }

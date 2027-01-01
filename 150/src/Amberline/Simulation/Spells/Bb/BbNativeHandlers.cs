@@ -453,7 +453,8 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         // (Boots of Mobility needs a second free slot for its debuff) exactly as the hand-written control spells do.
         if (!target.Alive && caster.Team != target.Team) return; // Reconstruction: no control on a corpse (BbBuffRuntime.Add; retail's add to a corpse is not recovered)
         if (!ChampionSpellSupport.CanAddControl(caster, target, "Stun")) return;
-        ChampionSpellSupport.AddBuff(Spells, target, "Stun", BuffType.Stun, duration, caster.NetId, null, mitigate: true);
+        RecordControl(target, caster, "Stun",
+            ChampionSpellSupport.AddBuff(Spells, target, "Stun", BuffType.Stun, duration, caster.NetId, null, mitigate: true));
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -472,8 +473,8 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         // Reconstruction: the 64-slot buff table is a client limit the scripts never guard, and retail's outcome on a full table is not recovered (see ApplyStun).
         if (!target.Alive && caster.Team != target.Team) return; // Reconstruction: no control on a corpse (BbBuffRuntime.Add; retail's add to a corpse is not recovered)
         if (!ChampionSpellSupport.CanAddControl(caster, target, "Silence")) return;
-        ChampionSpellSupport.AddBuff(Spells, target, "Silence", BuffType.Silence, duration, caster.NetId,
-            new BuffPayload { Silence = true }, mitigate: true);
+        RecordControl(target, caster, "Silence", ChampionSpellSupport.AddBuff(Spells, target, "Silence", BuffType.Silence, duration, caster.NetId,
+            new BuffPayload { Silence = true }, mitigate: true));
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -506,6 +507,13 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         if (buff is not null && attacker.UnitType == UnitType.Hero) Spells.Combat.RecordSupportAssist(attacker, target, 10.0);
         // Batch 945: and Taunt.luaobj's OnBuffActivate particles, by the taunter's mark (DrawTauntEffects).
         if (buff is not null) DrawTauntEffects(attacker, target, buff);
+        RecordControl(target, attacker, "Taunt", buff);
+    }
+
+    /// <summary>A control this engine adds itself is a row of the death recap like any buff a script adds.</summary>
+    private void RecordControl(Entity target, Entity caster, string name, BuffState? buff)
+    {
+        if (buff is not null) Spells.Combat.RecordRecapBuff(target, caster, name);
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -531,6 +539,7 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         // MoveSpeedMult. ChampionSpellSupport.AddBuff records the 10 s assist marker Fear.luaobj's activation applies.
         var payload = new BuffPayload { ActionDisabled = true, MoveSpeedMult = -0.4, FearOrigin = target.Position, NextWander = Spells.CurrentTime };
         var fear = ChampionSpellSupport.AddBuff(Spells, target, "Fear", BuffType.Fear, duration, caster.NetId, payload, mitigate: true);
+        RecordControl(target, caster, "Fear", fear);
         // Batch 884 ("Volibear's E fails to fear minions and monsters"): the 1.0.0.132 Fear.luaobj draws its particle itself. Its OnBuffActivate
         // creates Global_Fear.troy bound to the feared unit for every client (GlobalFear_Surprise.troy, plus Party_HornConfetti_Instant.troy on the
         // attacker's BUFFBONE_CSTM_HORN facing it, when the attacker's skin is 6) and its OnBuffDeactivate removes both; its AutoBuffActivateEffect
@@ -564,8 +573,8 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         // (BbBuffRuntime.ApplyStatus): the client's SetRooted clears CanMove and CanAttack, so Rammus cannot
         // attack in the 0.5 s his Powerball roots him for (PowerBall/PowerballStun, the two shipped callers). Root.luaobj records
         // no assist marker.
-        ChampionSpellSupport.AddBuff(Spells, target, "Root", BuffType.Snare, duration, caster.NetId,
-            new BuffPayload { MovementDisabled = true, Disarmed = true }, mitigate: true);
+        RecordControl(target, caster, "Root", ChampionSpellSupport.AddBuff(Spells, target, "Root", BuffType.Snare, duration, caster.NetId,
+            new BuffPayload { MovementDisabled = true, Disarmed = true }, mitigate: true));
     }
 
     private void ApplyNearSight(BbCall call)
@@ -1418,6 +1427,7 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
         // The incoming-heal multiplier (Grievous-style reductions) applies to every heal, as for the hand-written heals.
         Healing.Apply(target, delta * Math.Max(0.0, Spells.Combat.HealingMultiplier(target)), healer);
         if (target.Health <= before) return;
+        Spells.Combat.RecordRecapHeal(target, healer ?? target, target.Health - before);
         if (target.UnitType == UnitType.Hero) Spells.SendChampionStats(target);
         else if (Spells.Effects.IsReferenceReady(target)) Spells.Effects.SendHealth(target, target.Health);
     }
@@ -1819,6 +1829,8 @@ internal sealed partial class BbNativeHandlers : IBbNativeHandler
                                       _host.ExtraSpellName(owner, critNumber) is { Length: > 0 } critName
             ? new ScriptAttackOverride(critNumber + SpellSystem.ExtraSpellSlotStart, critName, Math.Max(1, level), origin.Item1, origin.Item2)
             : null;
+        RecapContext.KeepAttack(owner.ScriptAttackOverride);
+        if (owner.CritAttackOverride150 is { } critAttack) RecapContext.KeepAttack(critAttack);
         // The client flies a missile only for CastType 1, 2 and 3 (the spell data's cast-type field): a CastType 0 attack
         // spell lands when its cast frame runs and its MissileSpeed is unused data. Righteous Fury lists 780 on a CastType 0 spell
         // (the client hits at the cast frame), so a speed here delayed the hit and its passive by the flight of an arrow that is

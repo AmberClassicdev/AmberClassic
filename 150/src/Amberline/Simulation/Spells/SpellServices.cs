@@ -14,6 +14,10 @@ public interface ISpellCombatService
     /// <summary>NOT RETAIL, patch 150: a basic attack that lands at once, with no attack packet (BBLeapAttack150). False when it cannot.</summary>
     bool LeapAttack150(Entity attacker, Entity target) => false;
     bool IsTargetable(Entity target, Entity? observer);
+    /// <summary>Patch 150: a buff was added to or renewed on a champion, one row of its death recap (its own root: RecapContext.IsRoot).</summary>
+    void RecordRecapBuff(Entity target, Entity caster, string name, bool ownRoot = false) { }
+    /// <summary>Patch 150: a script gave a champion this much health back, one row of its death recap.</summary>
+    void RecordRecapHeal(Entity target, Entity healer, double restored) { }
     /// <summary>Returns the live incoming-heal multiplier for a unit.</summary>
     double HealingMultiplier(Entity target);
     bool ApplyDamage(Entity source, Entity target, double amount, DamageType type,

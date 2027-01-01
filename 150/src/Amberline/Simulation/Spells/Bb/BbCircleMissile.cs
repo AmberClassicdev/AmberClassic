@@ -1,4 +1,5 @@
 using Amberline.Core;
+using Amberline.Simulation.Combat;
 using Amberline.Data;
 using Amberline.Network.Protocol;
 using Amberline.Scripting.BuildingBlocks;
@@ -51,6 +52,9 @@ internal sealed class BbCircleMissile : ISharedSpellProjectile
     private double _launchAngle;
     private bool _launched;
 
+    // What made this missile: its hits and its own casts keep that root in the death recap.
+    private readonly RecapContext.Chain? _recapChain = RecapContext.Capture();
+
     public BbCircleMissile(Action<BbCircleMissile> forget, BbSpellHost host, BbScript script, string spellName, Entity caster, int slot, int rank,
         SpellCastInfo castInfo, SpellData data, Entity? centerUnit, Position2 center, Position2 launchFrom)
     {
@@ -89,6 +93,7 @@ internal sealed class BbCircleMissile : ISharedSpellProjectile
 
     public bool Tick(SpellSystem system, double dt)
     {
+        using var recap = RecapContext.Resume(_recapChain);
         if (Cancelled)
         {
             _forget(this);
